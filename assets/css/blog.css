@@ -207,8 +207,8 @@ body > header.is-scrolled {
 
 /* ---------- blog index masthead ---------- */
 .profile {
-    max-width: 780px;
-    margin: 0 0 36px;
+    max-width: 740px;
+    margin: 0 0 32px;
 }
 .profile h1 {
     margin: 0;
@@ -254,8 +254,7 @@ body > header.is-scrolled {
 
 /* ---------- optional active topic chip (?tag=...) ---------- */
 .list-tag-bar {
-    max-width: 780px;
-    margin: -14px 0 18px;
+    margin: -12px 0 16px;
 }
 .active-tag {
     display: inline-flex;
@@ -287,19 +286,27 @@ body > header.is-scrolled {
 }
 .active-tag-clear:hover { background: var(--surface-hover); color: var(--heading); }
 
-/* ---------- post list: clean single-column hairline rows ---------- */
+/* ---------- post list: single-column horizontal rows with cover thumbnail ---------- */
 .post-list {
     display: flex;
     flex-direction: column;
-    max-width: 780px;
 }
 
 .post-entry {
-    padding: 24px 0;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 36px;
+    padding: 26px 0;
     border-bottom: 1px solid var(--border);
 }
 .post-entry:first-of-type {
-    padding-top: 4px;
+    border-top: 1px solid var(--border);
+}
+
+.entry-body {
+    flex: 1 1 auto;
+    min-width: 0;
 }
 
 /* Meta lines are <span> segments; a line only breaks between segments. */
@@ -313,7 +320,7 @@ body > header.is-scrolled {
 .entry-meta > span + span::before, .post-meta > span + span::before { content: '·'; margin: 0 8px; opacity: 0.6; }
 
 .entry-meta {
-    margin-bottom: 6px;
+    margin-bottom: 7px;
     font-size: 0.8rem;
     color: var(--secondary);
     font-variant-numeric: tabular-nums;
@@ -361,6 +368,27 @@ body > header.is-scrolled {
     text-underline-offset: 3px;
 }
 
+.entry-cover-link {
+    flex: 0 0 240px;
+    width: 240px;
+    display: block;
+}
+.entry-cover {
+    /* Covers are 880x495 (16:9); see blogs/README.md. */
+    display: block;
+    width: 100%;
+    height: auto;
+    aspect-ratio: 16 / 9;
+    object-fit: cover;
+    background: var(--figure-bg);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    transition: border-color 0.2s ease, transform 0.2s ease;
+}
+.post-entry:hover .entry-cover {
+    border-color: var(--border-strong);
+}
+
 .list-empty {
     padding: 40px 24px;
     text-align: center;
@@ -382,6 +410,10 @@ body > header.is-scrolled {
 .list-empty button:hover { background: var(--surface-hover); }
 
 /* Tone down white-background figures gently in dark mode */
+:root[data-theme="dark"] .entry-cover {
+    filter: brightness(0.88) contrast(1.02);
+    border-color: var(--border);
+}
 :root[data-theme="dark"] .post-content figure img {
     filter: brightness(0.88) contrast(1.02);
     border-color: var(--border);
@@ -1067,6 +1099,11 @@ a.cite-card-title:hover {
 .footer a:hover { color: var(--primary); text-decoration: underline; text-underline-offset: 3px; }
 
 /* ---------- responsive ---------- */
+@media (max-width: 900px) {
+    .post-entry { gap: 24px; }
+    .entry-cover-link { flex: 0 0 200px; width: 200px; }
+}
+
 @media (max-width: 768px) {
     :root { --gutter: 18px; --header-h: 54px; }
     .logo > a { font-size: 1.04rem; gap: 7px; }
@@ -1080,7 +1117,13 @@ a.cite-card-title:hover {
     .profile-desc { font-size: 0.94rem; }
     .list-tag-bar { margin: -8px 0 14px; }
 
-    .post-entry { padding: 20px 0; }
+    .post-entry {
+        flex-direction: column-reverse;
+        align-items: stretch;
+        gap: 14px;
+        padding: 22px 0;
+    }
+    .entry-cover-link { flex: 0 0 auto; width: 100%; }
     .entry-header h2 { font-size: 1.08rem; }
 
     .post-header { padding-bottom: 18px; margin-bottom: 22px; }
