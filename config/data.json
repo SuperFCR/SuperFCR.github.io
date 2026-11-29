@@ -49,11 +49,11 @@
   ],
   "biography": "✨ Always open to research collaborations, academic discussions, and research internship opportunities. Feel free to reach out via <a class=\"bio-email\" href=\"mailto:chaoran.feng@stu.pku.edu.cn\">chaoran.feng@stu.pku.edu.cn</a>.",
   "research": {
-    "intro": "I am a Ph.D. student (M.S.–Ph.D. track) at Peking University, working with <a href=\"https://zhoudaquan.github.io/homepage.io/index.html\">Prof. Daquan Zhou</a> at <a href=\"https://github.com/DAGroup-PKU\">DAGroup</a> for my Ph.D., and previously advised by <a href=\"https://yuanli2333.github.io/\">Prof. Li Yuan</a> and <a href=\"https://scholar.google.com/citations?user=fn6hJx0AAAAJ&amp;hl=en\">Prof. Yonghong Tian</a> at <a href=\"https://yuanli2333.github.io/\">YuanGroup</a> during my M.S. My research centers on post-training reinforcement learning, agentic AI, multimodal generation, and world models:",
+    "intro": "I am a Ph.D. student (M.S.–Ph.D. track) at Peking University, working with <a href=\"https://zhoudaquan.github.io/homepage.io/index.html\">Prof. Daquan Zhou</a> at <a href=\"https://github.com/DAGroup-PKU\">DAGroup</a> for my Ph.D., and previously advised by <a href=\"https://yuanli2333.github.io/\">Prof. Li Yuan</a> and <a href=\"https://scholar.google.com/citations?user=fn6hJx0AAAAJ&amp;hl=en\">Prof. Yonghong Tian</a> at <a href=\"https://yuanli2333.github.io/\">YuanGroup</a> during my M.S. Grounded in 3D vision, video/multimodal generation, and world models, I use reward modeling and post-training RL to improve geometric and physical consistency, and extend this paradigm with verifiable environment feedback toward Coding Agents and CUA/RUA:",
     "topics": [
-      "Post-Training RL & Agentic AI",
-      "Multimodal & Video Generation",
-      "World Models & 3D Vision"
+      "Coding Agents & CUA/RUA",
+      "Post-Training RL & Reward Modeling",
+      "Video Generation & World Models"
     ]
   },
   "projectCategories": [

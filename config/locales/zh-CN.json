@@ -11,7 +11,7 @@
   },
   "meta": {
     "title": "冯超然｜学术主页",
-    "description": "冯超然的个人学术主页，北京大学博士研究生，研究方向涵盖后训练 RL、Agentic AI、多模态生成与世界模型。"
+    "description": "冯超然的个人学术主页，北京大学博士研究生，研究方向涵盖 Coding Agents、CUA/RUA、后训练 RL、视频生成与世界模型。"
   },
   "ui": {
     "themeToggleLabel": "切换浅色/深色模式",
@@ -98,11 +98,11 @@
     ],
     "biography": "✨ 长期欢迎科研合作、学术交流及研究实习机会，欢迎通过 <a class=\"bio-email\" href=\"mailto:chaoran.feng@stu.pku.edu.cn\">chaoran.feng@stu.pku.edu.cn</a> 与我联系。",
     "research": {
-      "intro": "我就读于北京大学信息工程学院（硕博连读），博士阶段在 <a href=\"https://github.com/DAGroup-PKU\">DAGroup</a> 师从<a href=\"https://zhoudaquan.github.io/homepage.io/index.html\">周大权教授</a>，硕士阶段在 <a href=\"https://yuanli2333.github.io/\">YuanGroup</a> 师从<a href=\"https://yuanli2333.github.io/\">袁粒教授</a>与<a href=\"https://scholar.google.com/citations?user=fn6hJx0AAAAJ&amp;hl=en\">田永鸿教授</a>。我的研究围绕后训练强化学习、Agentic AI、多模态生成与世界模型展开，目前主要关注以下方向：",
+      "intro": "我就读于北京大学信息工程学院（硕博连读），博士阶段在 <a href=\"https://github.com/DAGroup-PKU\">DAGroup</a> 师从<a href=\"https://zhoudaquan.github.io/homepage.io/index.html\">周大权教授</a>，硕士阶段在 <a href=\"https://yuanli2333.github.io/\">YuanGroup</a> 师从<a href=\"https://yuanli2333.github.io/\">袁粒教授</a>与<a href=\"https://scholar.google.com/citations?user=fn6hJx0AAAAJ&amp;hl=en\">田永鸿教授</a>。我的研究立足于三维视觉、视频与多模态生成及世界模型，通过奖励建模与后训练 RL 提升几何与物理一致性；在此基础上，正进一步探索以可验证环境反馈驱动的 Agentic AI，涵盖 Coding Agents 以及面向数字与物理交互的 CUA/RUA：",
       "topics": [
-        "后训练 RL 与 Agentic AI",
-        "多模态与视频生成",
-        "世界模型与三维视觉"
+        "Coding Agents 与 CUA/RUA",
+        "后训练 RL 与奖励建模",
+        "视频生成与世界模型"
       ]
     },
     "news": [

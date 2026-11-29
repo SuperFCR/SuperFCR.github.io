@@ -4,7 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <base href="../">
-    <meta name="description" content="冯超然的个人学术主页，北京大学博士研究生，研究方向涵盖后训练 RL、Agentic AI、多模态生成与世界模型。">
+    <meta name="description" content="冯超然的个人学术主页，北京大学博士研究生，研究方向涵盖 Coding Agents、CUA/RUA、后训练 RL、视频生成与世界模型。">
     <title>冯超然｜学术主页</title>
     <link rel="canonical" href="https://www.falcary.com/zh/">
     <link rel="alternate" hreflang="en" href="https://www.falcary.com/">
@@ -17,7 +17,7 @@
     <meta property="og:type" content="profile">
     <meta property="og:site_name" content="Chaoran Feng">
     <meta property="og:title" content="冯超然｜学术主页">
-    <meta property="og:description" content="冯超然的个人学术主页，北京大学博士研究生，研究方向涵盖后训练 RL、Agentic AI、多模态生成与世界模型。">
+    <meta property="og:description" content="冯超然的个人学术主页，北京大学博士研究生，研究方向涵盖 Coding Agents、CUA/RUA、后训练 RL、视频生成与世界模型。">
     <meta property="og:url" content="https://www.falcary.com/zh/">
     <meta property="og:locale" content="zh_CN">
     <meta property="og:image" content="https://www.falcary.com/assets/imgs/bio.jpg">
@@ -690,8 +690,8 @@
             text-wrap: pretty;
         }
         .research-topics {
-            display: grid;
-            grid-template-columns: repeat(3, minmax(0, 1fr));
+            display: flex;
+            flex-wrap: wrap;
             gap: 8px;
             list-style: none;
             margin: 0;
@@ -699,6 +699,7 @@
         }
         .research-topic {
             display: flex;
+            flex: 1 0 auto;
             align-items: center;
             min-width: 0;
             padding: 10px 12px;
@@ -1395,7 +1396,7 @@
                 row-gap: 6px;
                 padding: 11px 14px 11px 16px;
             }
-            .research-topics { grid-template-columns: 1fr; }
+            .research-topics { flex-direction: column; }
             .experience-grid { grid-template-columns: 1fr; }
             html[lang="zh-CN"] .experience-card {
                 align-items: center;
@@ -1581,11 +1582,11 @@
     <!-- Research Interests -->
     <section class="research-section">
         <h2 data-section-id="research">🔬 研究方向</h2>
-        <p class="research-intro">我就读于北京大学信息工程学院（硕博连读），博士阶段在 <a href="https://github.com/DAGroup-PKU">DAGroup</a> 师从<a href="https://zhoudaquan.github.io/homepage.io/index.html">周大权教授</a>，硕士阶段在 <a href="https://yuanli2333.github.io/">YuanGroup</a> 师从<a href="https://yuanli2333.github.io/">袁粒教授</a>与<a href="https://scholar.google.com/citations?user=fn6hJx0AAAAJ&amp;hl=en">田永鸿教授</a>。我的研究围绕后训练强化学习、Agentic AI、多模态生成与世界模型展开，目前主要关注以下方向：</p>
+        <p class="research-intro">我就读于北京大学信息工程学院（硕博连读），博士阶段在 <a href="https://github.com/DAGroup-PKU">DAGroup</a> 师从<a href="https://zhoudaquan.github.io/homepage.io/index.html">周大权教授</a>，硕士阶段在 <a href="https://yuanli2333.github.io/">YuanGroup</a> 师从<a href="https://yuanli2333.github.io/">袁粒教授</a>与<a href="https://scholar.google.com/citations?user=fn6hJx0AAAAJ&amp;hl=en">田永鸿教授</a>。我的研究立足于三维视觉、视频与多模态生成及世界模型，通过奖励建模与后训练 RL 提升几何与物理一致性；在此基础上，正进一步探索以可验证环境反馈驱动的 Agentic AI，涵盖 Coding Agents 以及面向数字与物理交互的 CUA/RUA：</p>
         <ul class="research-topics">
-            <li class="research-topic">后训练 RL 与 Agentic AI</li>
-            <li class="research-topic">多模态与视频生成</li>
-            <li class="research-topic">世界模型与三维视觉</li>
+            <li class="research-topic">Coding Agents 与 CUA/RUA</li>
+            <li class="research-topic">后训练 RL 与奖励建模</li>
+            <li class="research-topic">视频生成与世界模型</li>
         </ul>
     </section>
 

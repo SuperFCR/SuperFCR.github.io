@@ -4,7 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
 
-    <meta name="description" content="Academic homepage of Chaoran Feng, a Ph.D. student at Peking University researching post-training RL, agentic AI, multimodal generation, and world models.">
+    <meta name="description" content="Academic homepage of Chaoran Feng, a Ph.D. student at Peking University researching Coding Agents, CUA/RUA, agentic post-training RL, video generation, and world models.">
     <title>Chaoran Feng | Academic Homepage</title>
     <link rel="canonical" href="https://www.falcary.com/">
     <link rel="alternate" hreflang="en" href="https://www.falcary.com/">
@@ -17,7 +17,7 @@
     <meta property="og:type" content="profile">
     <meta property="og:site_name" content="Chaoran Feng">
     <meta property="og:title" content="Chaoran Feng | Academic Homepage">
-    <meta property="og:description" content="Academic homepage of Chaoran Feng, a Ph.D. student at Peking University researching post-training RL, agentic AI, multimodal generation, and world models.">
+    <meta property="og:description" content="Academic homepage of Chaoran Feng, a Ph.D. student at Peking University researching Coding Agents, CUA/RUA, agentic post-training RL, video generation, and world models.">
     <meta property="og:url" content="https://www.falcary.com/">
     <meta property="og:locale" content="en_US">
     <meta property="og:image" content="https://www.falcary.com/assets/imgs/bio.jpg">
@@ -690,8 +690,8 @@
             text-wrap: pretty;
         }
         .research-topics {
-            display: grid;
-            grid-template-columns: repeat(3, minmax(0, 1fr));
+            display: flex;
+            flex-wrap: wrap;
             gap: 8px;
             list-style: none;
             margin: 0;
@@ -699,6 +699,7 @@
         }
         .research-topic {
             display: flex;
+            flex: 1 0 auto;
             align-items: center;
             min-width: 0;
             padding: 10px 12px;
@@ -1395,7 +1396,7 @@
                 row-gap: 6px;
                 padding: 11px 14px 11px 16px;
             }
-            .research-topics { grid-template-columns: 1fr; }
+            .research-topics { flex-direction: column; }
             .experience-grid { grid-template-columns: 1fr; }
             html[lang="zh-CN"] .experience-card {
                 align-items: center;
@@ -1581,11 +1582,11 @@
     <!-- Research Interests -->
     <section class="research-section">
         <h2 data-section-id="research">🔬 Research Interests</h2>
-        <p class="research-intro">I am a Ph.D. student (M.S.–Ph.D. track) at Peking University, working with <a href="https://zhoudaquan.github.io/homepage.io/index.html">Prof. Daquan Zhou</a> at <a href="https://github.com/DAGroup-PKU">DAGroup</a> for my Ph.D., and previously advised by <a href="https://yuanli2333.github.io/">Prof. Li Yuan</a> and <a href="https://scholar.google.com/citations?user=fn6hJx0AAAAJ&amp;hl=en">Prof. Yonghong Tian</a> at <a href="https://yuanli2333.github.io/">YuanGroup</a> during my M.S. My research centers on post-training reinforcement learning, agentic AI, multimodal generation, and world models:</p>
+        <p class="research-intro">I am a Ph.D. student (M.S.–Ph.D. track) at Peking University, working with <a href="https://zhoudaquan.github.io/homepage.io/index.html">Prof. Daquan Zhou</a> at <a href="https://github.com/DAGroup-PKU">DAGroup</a> for my Ph.D., and previously advised by <a href="https://yuanli2333.github.io/">Prof. Li Yuan</a> and <a href="https://scholar.google.com/citations?user=fn6hJx0AAAAJ&amp;hl=en">Prof. Yonghong Tian</a> at <a href="https://yuanli2333.github.io/">YuanGroup</a> during my M.S. Grounded in 3D vision, video/multimodal generation, and world models, I use reward modeling and post-training RL to improve geometric and physical consistency, and extend this paradigm with verifiable environment feedback toward Coding Agents and CUA/RUA:</p>
         <ul class="research-topics">
-            <li class="research-topic">Post-Training RL &amp; Agentic AI</li>
-            <li class="research-topic">Multimodal &amp; Video Generation</li>
-            <li class="research-topic">World Models &amp; 3D Vision</li>
+            <li class="research-topic">Coding Agents &amp; CUA/RUA</li>
+            <li class="research-topic">Post-Training RL &amp; Reward Modeling</li>
+            <li class="research-topic">Video Generation &amp; World Models</li>
         </ul>
     </section>
 

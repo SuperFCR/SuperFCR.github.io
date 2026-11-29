@@ -692,8 +692,8 @@
             text-wrap: pretty;
         }
         .research-topics {
-            display: grid;
-            grid-template-columns: repeat(3, minmax(0, 1fr));
+            display: flex;
+            flex-wrap: wrap;
             gap: 8px;
             list-style: none;
             margin: 0;
@@ -701,6 +701,7 @@
         }
         .research-topic {
             display: flex;
+            flex: 1 0 auto;
             align-items: center;
             min-width: 0;
             padding: 10px 12px;
@@ -1397,7 +1398,7 @@
                 row-gap: 6px;
                 padding: 11px 14px 11px 16px;
             }
-            .research-topics { grid-template-columns: 1fr; }
+            .research-topics { flex-direction: column; }
             .experience-grid { grid-template-columns: 1fr; }
             html[lang="zh-CN"] .experience-card {
                 align-items: center;
