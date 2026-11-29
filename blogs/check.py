@@ -468,57 +468,47 @@ def check_list(page, posts):
         where = f'entry {slug}'
 
         key = entry.attrs.get('data-type')
-        badge = entry.find('span', cls='post-type')
-        if key not in TYPES or not badge or f'type-{key}' not in badge.classes or clean(badge.text()) != TYPES[key][0]:
-            err(page, f'{where}: data-type and badge must be the same valid type')
+        if key not in TYPES:
+            err(page, f'{where}: data-type must be one of {", ".join(TYPES)}')
         elif key != post.get('type'):
-            err(page, f'{where}: type {key} differs from the post ({post.get("type")})')
-        topics = entry.find(cls='entry-topics')
-        topics = [clean(s.text()) for s in topics.find_all('span')] if topics else []
-        if not 1 <= len(topics) <= 2:
-            err(page, f'{where}: use one or two topics')
-        elif post.get('tags', [])[:len(topics)] != topics:
-            err(page, f'{where}: topics {topics} must be the first post-tags of the post {post.get("tags")}')
+            err(page, f'{where}: data-type {key} differs from the post ({post.get("type")})')
+
+        tags_attr = [t.strip() for t in (entry.attrs.get('data-tags') or '').split(',') if t.strip()]
+        if tags_attr != post.get('tags', []):
+            err(page, f'{where}: data-tags {tags_attr} must match the post-tags {post.get("tags")}')
+
         h2 = entry.find('h2')
         if not h2 or clean(h2.text()) != post.get('title'):
             err(page, f'{where}: title differs from the post')
-        if link.attrs.get('aria-label') != post.get('title'):
-            err(page, f'{where}: aria-label must be the post title')
         summary = entry.find('p', cls='entry-content')
         if not summary or not clean(summary.text()):
             err(page, f'{where}: missing summary')
 
-        footer = entry.find('footer', cls='entry-footer')
-        parts = [clean(n.text()) for n in footer.children if isinstance(n, Node)] if footer else []
-        langs = 'EN · 中文' if 'zh' in posts[slug] else 'EN'
+        meta = entry.find(cls='entry-meta')
+        parts = [clean(n.text()) for n in meta.children if isinstance(n, Node)] if meta else []
         want = [f'{MONTHS[post["date"][1] - 1]} {post["date"][2]}, {post["date"][0]}' if 'date' in post else '?',
-                f'{post.get("read", "?")} min read', langs]
+                f'{post.get("read", "?")} min read']
         if parts != want:
-            err(page, f'{where}: footer must be ' + ''.join(f'<span>{p}</span>' for p in want))
+            err(page, f'{where}: entry-meta must be <span class="entry-date">{want[0]}</span><span>{want[1]}</span>')
         if 'date' in post:
             dates.append(post['date'])
 
-        cover = entry.find('img', cls='entry-cover')
-        src = cover.attrs.get('src') if cover else None
-        if src != f'./{slug}/cover.webp':
-            err(page, f'{where}: cover must be ./{slug}/cover.webp')
-        elif (BLOGS / slug / 'cover.webp').exists():
-            file = BLOGS / slug / 'cover.webp'
-            if image_size(file) != COVER_SIZE:
-                err(page, f'{where}: cover must be {COVER_SIZE[0]}x{COVER_SIZE[1]}, got {image_size(file)}')
-            if (cover.attrs.get('width'), cover.attrs.get('height')) != tuple(map(str, COVER_SIZE)):
-                err(page, f'{where}: cover <img> needs width="{COVER_SIZE[0]}" height="{COVER_SIZE[1]}"')
-            check_file_size(page, file)
+        actions = entry.find(cls='entry-actions')
+        action_links = [(a.attrs.get('href', ''), clean(a.text())) for a in (actions.find_all('a') if actions else [])]
+        want_actions = [(f'./{slug}/', 'Read')]
+        if 'zh' in posts[slug]:
+            want_actions.append((f'./{slug}/zh/', '中文'))
+        if action_links != want_actions:
+            err(page, f'{where}: entry-actions links must be {want_actions}, got {action_links}')
+
+        if entry.find('img', cls='entry-cover'):
+            err(page, f'{where}: list entries do not show cover images; remove <img class="entry-cover">')
 
     for slug in posts:
         if slug not in seen and slug not in NOT_LISTED:
             err(page, f'post {slug} is missing from the list')
     if dates != sorted(dates, reverse=True):
         err(page, 'entries must be ordered from newest to oldest')
-    count = dom.find(cls='list-count')
-    n = len(entries)
-    if not count or clean(count.text()) != f'{n} {"post" if n == 1 else "posts"}':
-        err(page, f'list-count must read "{n} {"post" if n == 1 else "posts"}"')
 
 
 def main():
@@ -548,8 +538,8 @@ def main():
                     err(zh, 'inline citation usage must match the English version')
                 if a.get('ref_count') != b.get('ref_count'):
                     err(zh, 'reference list count must match the English version')
-        if not (d / 'cover.webp').exists() and d.name not in NOT_LISTED:
-            err(d, 'missing cover.webp')
+        if (d / 'cover.webp').exists():
+            check_file_size(en, d / 'cover.webp')
 
     index = BLOGS / 'index.html'
     check_list(index, posts)

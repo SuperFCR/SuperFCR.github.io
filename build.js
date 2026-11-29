@@ -163,6 +163,13 @@ const contentDate = (() => {
 // The homepage lists the newest blog posts, read from the blog index so a new
 // post only has to be added there. Entries are already ordered newest first.
 const LATEST_POST_COUNT = 3;
+const BLOG_TYPE_LABELS = {
+    'deep-dive': 'Deep Dive',
+    'tech-report': 'Tech Report',
+    'tutorial': 'Tutorial',
+    'paper-notes': 'Paper Notes',
+    'tool': 'Tool'
+};
 const latestPosts = (() => {
     const indexPath = fromRoot('blogs', 'index.html');
     if (!fs.existsSync(indexPath)) return [];
@@ -171,15 +178,17 @@ const latestPosts = (() => {
         const entry = $(element);
         const href = entry.find('a.entry-link').attr('href') || '';
         const slug = href.replace(/^\.\//, '').replace(/\/$/, '');
-        const date = new Date(entry.find('.entry-footer span').first().text().trim());
+        const dateText = entry.find('.entry-date, .entry-footer span').first().text().trim();
+        const date = new Date(dateText);
         if (!slug || Number.isNaN(date.getTime())) {
             throw new Error(`Cannot read blog entry: ${href || entry.find('h2').text()}`);
         }
+        const typeKey = entry.attr('data-type');
         return {
             slug,
             title: entry.find('.entry-header h2').text().trim(),
-            typeKey: entry.attr('data-type'),
-            typeLabel: entry.find('.post-type').first().text().trim(),
+            typeKey,
+            typeLabel: entry.find('.post-type').first().text().trim() || BLOG_TYPE_LABELS[typeKey] || typeKey,
             date,
             hasChinese: fs.existsSync(fromRoot('blogs', slug, 'zh', 'index.html'))
         };

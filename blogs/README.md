@@ -10,17 +10,16 @@
 blogs/
 ├── README.md                 # 本文件
 ├── check.py                  # 规范检查脚本（只用 Python 标准库）
-├── index.html                # 文章列表（只有英文）
+├── index.html                # 文章列表（单列纯文字逐条排布，只有英文）
 ├── example/                  # 示例文章：新文章从它复制；不上列表页，带 noindex
 └── <slug>/                   # 一篇文章一个目录
     ├── index.html            # 英文版（必有）
     ├── zh/index.html         # 中文版（可选）
-    ├── cover.webp            # 列表页封面，880×495
     └── fig-*.webp / fig-*.svg  # 文中插图
 
 assets/css/blog.css           # 所有 blog 页面共用的样式（含深色模式）
 assets/js/blog-theme.js       # 亮暗切换
-assets/js/blog-list.js        # 列表页的类型/主题筛选、搜索和计数
+assets/js/blog-list.js        # 列表页支持文章页底部的 ?tag=... 主题过滤
 assets/js/blog-post.js        # 文章页增强（桌面端左侧自动手风琴目录、代码复制、阅读进度、图片放大、行内引用悬浮卡片、避头标点保护）
 assets/imgs/logo.svg          # 站点图标（星芒轨道），用于顶部导航品牌位
 assets/imgs/favicon.png       # 由 logo.svg 生成的 192px PNG，主页和 blog 共用
@@ -29,43 +28,38 @@ assets/imgs/favicon.png       # 由 logo.svg 生成的 192px PNG，主页和 blo
 ## 新建一篇文章
 
 1. **定 slug**：只用小写字母、数字和连字符，例如 `world-r1`、`v-jepa-2`。发布后不再改，改了旧链接会失效。
-2. **复制示例**：`cp -r blogs/example blogs/<slug>`，然后删掉示例的 `cover.webp`、`fig-pipeline.webp`，以及两个版本 `<head>` 里的 `<meta name="robots" content="noindex">`（这一行只给示例页用）。
+2. **复制示例**：`cp -r blogs/example blogs/<slug>`，然后删掉示例的图片以及两个版本 `<head>` 里的 `<meta name="robots" content="noindex">`（这一行只给示例页用）。
 3. **改 `<head>`**：标题、description、canonical；有中文版时再改 3 个 hreflang 链接。只有英文版时按「双语规则」删掉对应部分。
 4. **写正文**：英文版和中文版的章节结构保持一致，`id` 用同一套英文锚点。这样两版目录对得上，切换语言时也不会迷路。
-5. **放图片、做封面**：见下面「图片」和「封面」两节。
-6. **加到列表页**：在 `blogs/index.html` 里复制一个 `post-entry`，按日期从新到旧放好，同时把 `list-count` 改成新的篇数（例如 `2 posts`）。脚本运行后会重新计数，这里写的是脚本加载前显示的初始值。
-7. **检查**：`python3 blogs/check.py` 到 0 errors，再按「发布前检查」里的人工项看一遍，然后 commit 并 push 到 `main`。GitHub Pages 通常一两分钟内就会更新。
+5. **放图片**：见下面「图片」一节（列表页为纯文字单列排布，不需要生成 `cover.webp`）。
+6. **加到列表页**：在 `blogs/index.html` 里复制一个 `post-entry`，按日期从新到旧放好。
+7. **检查**：`python3 blogs/check.py` 到 0 errors，再按「发布前检查」里的人工项看一遍，展示本地效果并经用户确认后再 commit 并 push 到 `main`。
 
-列表条目的格式：
+列表条目的格式（极简纯文字单列逐条排布，不展示封面图，无顶部筛选/搜索栏）：
 
 ```html
-<article class="post-entry" data-type="paper-notes">
-    <div class="entry-body">
-        <div class="entry-top"><span class="post-type type-paper-notes">Paper Notes</span><span class="entry-topics"><span>World Models</span><span>RL</span></span></div>
-        <header class="entry-header"><h2>English Title</h2></header>
-        <p class="entry-content">One or two sentences on what the post covers.</p>
-        <footer class="entry-footer"><span>June 8, 2026</span><span>25 min read</span><span>EN · <span lang="zh-CN">中文</span></span></footer>
-    </div>
-    <img class="entry-cover" src="./<slug>/cover.webp" width="880" height="495" alt="" loading="lazy">
-    <a class="entry-link" href="./<slug>/" aria-label="English Title"></a>
+<article class="post-entry" data-type="paper-notes" data-tags="World Models,RL">
+    <div class="entry-meta"><span class="entry-date">June 8, 2026</span><span>25 min read</span></div>
+    <header class="entry-header"><h2><a class="entry-link" href="./<slug>/">English Title</a></h2></header>
+    <p class="entry-content">One or two sentences on what the post covers.</p>
+    <div class="entry-actions"><a href="./<slug>/">Read</a><a href="./<slug>/zh/" lang="zh-CN">中文</a></div>
 </article>
 ```
 
-- `data-type` 和类型徽章的 class 必须是下面四种之一，两处一致，也和文章页的徽章一致。
-- 主题词 1–2 个，用英文、首字母大写，尽量复用已有的（如 `World Models`、`Representation`、`RL`、`Video Generation`、`3D Vision`、`Coding Agents`）。它们必须是文章页 `post-tags` 的前几个；文章页可以再多加几个。
-- 标题和 `aria-label` 都与英文版文章标题完全一致。
-- 摘要写 1–2 句，卡片上最多显示两行。
-- 页脚三段依次是日期、阅读时间、语言，和文章页的元信息一致。语言只有英文时写 `EN`，有中文版时写 `EN · <span lang="zh-CN">中文</span>`。列表页不写作者。
+- `data-type` 必须是下面五种类型之一，与文章页的徽章一致（个人主页底部的最新博客卡片由 `build.js` 读取该属性生成类型标签）。
+- `data-tags` 用英文逗号拼接，与文章页底部的 `post-tags` 顺序和内容完全一致（用于从文章页点击标签跳转 `/blogs/?tag=...` 时过滤）。
+- 标题与英文版文章标题完全一致，`<a class="entry-link" href="./<slug>/">` 包裹在 `<h2>` 内。
+- 摘要写 1–2 句。
+- `.entry-meta` 两段依次是日期和阅读时间，与文章页元信息一致；`.entry-actions` 放 `<a href="./<slug>/">Read</a>`，有中文版时紧跟 `<a href="./<slug>/zh/" lang="zh-CN">中文</a>`（只有英文版时只留 `Read`）。
 - 阅读时间：英文按每分钟约 230 词估算，中文按每分钟约 400 字，四舍五入到整数分钟，最少 1 分钟。代码块不计入。脚本会核对，误差超过 1 分钟会报错。
 
 ### 列表页只放真实文章
 
 - 不放占位条目，也不放示例文章。页面里出现 `Placeholder`、`TODO`、`TBD`、`Lorem ipsum` 时脚本会报错。
-- 篇数少的时候不需要凑数：类型不足两种时，筛选栏会自动隐藏。
 
 ## 文章类型
 
-每篇文章只选一种类型。类型决定徽章颜色，列表页可以按类型筛选。
+每篇文章只选一种类型。类型决定文章页与个人主页博客卡片的徽章颜色。
 
 | 类型 | key（`data-type` / `type-*`） | 中文名 | 适用 |
 |---|---|---|---|
@@ -212,59 +206,9 @@ require('sharp')('paper-fig.svg', { density: 288 })
 - 转换后务必实际看图核对有无缺字、公式乱码或裁边；若复杂 SVG 被 `librsvg` 漏渲染元素，改用 `~/.local/lib/chromium-deps/shot.sh` 截图后再用 `sharp` 压成 `.webp`。
 - 论文原图转出的 `.webp` 必须在图注注明出处（`Source: ...` / `来源：...`），且不要加 `.svg` 专用的 `Open full size` / `查看原图` 链接。
 
-## 封面
+## 封面（可选归档）
 
-所有文章列表页封面统一采用**编辑部孔版印刷科学几何插画（Archival Risograph Scientific Illustration）**体系，确保列表页 7+ 篇文章在浅色与深色模式下呈现一致的出版物画册质感（类似 Anthropic Research / Stripe Press / Quanta Magazine）。
-
-### 1. 尺寸与文件规范
-
-- 固定 **880×495（16:9）** 的 WebP，存放于 `blogs/<slug>/cover.webp`，单张 `< 300 KB`（通常 50–120 KB）。列表页按 16:9 显示，尺寸不对会被裁切且 `blogs/check.py` 会报错。
-- **不放任何文字、字母、数字、数学符号、假字或 UI 边框**：文章标题、类型和元信息已位于卡片左侧，封面只承载纯视觉几何隐喻；不再使用扁平 PPT 流程图、圆角文字胶囊或直接把论文 pipeline 缩小当封面。
-
-### 2. 统一视觉语言（四色 + 暖棉纸）
-
-| 视觉要素 | 色值 / 材质 | 职责 |
-|---|---|---|
-| 纸张底色 | 暖米白棉纸 `#f6f3ea` | 极轻纸张肌理与充足留白，无边框、无卡片投影 |
-| 普鲁士深蓝 | `#205488` | 核心几何体、精细建筑/数学线框、主结构与流线 |
-| 哑光青绿 | `#0f766e` | 半透明次级层次、测地线/流形带、辅助通道与叠色 |
-| 陶土赭橙 | `#c2410c` | 单一高对比焦点（反射面、对齐带、反馈环或主传输束，克制使用） |
-| 冷石板灰 | `#64748b` | 圆规辅助弧、十字准星、坐标网格与半调网点阴影（halftone dots） |
-
-- **构图原则**：每篇文章只提炼 **1 个核心机理的几何隐喻**（例如：QK-Norm 用超球面浑仪与反射平面；Looped Transformer 用堆叠核心板与正反双环回路；Distributed Training 用 2×2 切片立方体与对角通信带；Flow Matching RL 用网点高斯云经流线分叉收敛至目标环），确保在列表页 `240px–420px` 宽度下依然一眼可辨。
-
-### 3. 生图 Prompt 模板与转码入库
-
-使用图像生成工具（如内置 `image-generator`）生成 16:9 样图时，复用以下英文锚点模板，并将既有任意一篇封面（如 `blogs/qk-norm-geometry/cover.webp`）作为风格参考，只替换 `[SUBJECT]` 部分：
-
-```text
-Generate a single 16:9 widescreen editorial cover illustration matching the EXACT
-visual style, warm cream-ivory cotton paper texture, line weight, halftone shading,
-and color palette of blogs/qk-norm-geometry/cover.webp (Anthropic Research / Stripe
-Press / Quanta Magazine modern risograph scientific illustration).
-
-STRICT STYLE ANCHOR:
-- Background: warm cream-ivory cotton archival paper (#f6f3ea) with very subtle paper
-  grain, clean generous negative space, NO border or frame.
-- Palette ONLY: deep Prussian blue (#205488), muted translucent teal (#0f766e), bold
-  terracotta-ochre (#c2410c), and fine slate-gray (#64748b) geometric compass /
-  construction lines and stippled halftone dot shading.
-- Strictly ZERO text, ZERO letters, ZERO numbers, ZERO symbols, ZERO UI chrome.
-
-SUBJECT:
-[Describe one clear geometric/architectural metaphor for the post's core mechanism.]
-```
-
-出图后先目检确认**无残留文字/乱码、无外框、纸色和四色比例与既有封面一致**，再用 `sharp` 统一压成 `880×495` WebP：
-
-```bash
-node -e "
-require('sharp')('raw-cover.jpg')
-  .resize(880, 495, { fit: 'cover', position: 'centre' })
-  .webp({ quality: 86, effort: 6 })
-  .toFile('blogs/<slug>/cover.webp')
-"
-```
+列表页已采用**极简纯文字单列逐条排布**，不再展示封面图，新文章无需生成 `cover.webp`。历史文章目录中保留的 `cover.webp`（880×495 WebP，暖棉纸孔版印刷科学几何插画）仅作归档备查。
 
 ## 改样式或脚本之后
 
@@ -310,6 +254,4 @@ python3 blogs/check.py
 - [ ] 通读语感与语言习惯：无半中半英强行拼接术语、无夸张 AI/公众号腔、无密集嵌套括号与满屏灰底数字块。
 - [ ] 多视口渲染无横向溢出（尤其 `390px` 手机端 `hasHScroll = false`）、桌面主轴严格居中（`centerShift = 0`）、`h2`/`h3` 与 TOC 单行不折行。
 - [ ] 无 KaTeX 公式报错、无破图、无第二行开头孤立标点（`orphanPunctCount = 0`），新增图表截图已实际目检且字体清晰。
-- [ ] 封面在列表页的小尺寸下看得清，和其他封面放在一起不显得杂乱。
-- [ ] 有中文版时，两个版本的语言胶囊互相跳转正确。
-- [ ] 点一下对应的类型筛选按钮，确认这篇能被筛出来（类型不少于两种时才有筛选栏）。
+- [ ] 有中文版时，列表页的 `中文` 链接以及两个版本的语言胶囊互相跳转正确。
