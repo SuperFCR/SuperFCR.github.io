@@ -53,7 +53,8 @@
       "agentic_ai": "Agentic AI",
       "t2i_model": "Multimodal Generation",
       "3d_reconstruction": "3D Vision & World Modeling",
-      "neuromorphic_vision": "Neuromorphic Vision"
+      "neuromorphic_vision": "Neuromorphic Vision",
+      "survey": "Survey"
     },
     "paperFilterLabel": "Filter research papers by topic",
     "paperFilterAll": "All",

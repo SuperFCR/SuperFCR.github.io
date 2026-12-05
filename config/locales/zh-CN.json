@@ -54,7 +54,8 @@
       "agentic_ai": "Agentic AI",
       "t2i_model": "多模态生成",
       "3d_reconstruction": "三维视觉与世界建模",
-      "neuromorphic_vision": "神经形态视觉"
+      "neuromorphic_vision": "神经形态视觉",
+      "survey": "综述"
     },
     "paperFilterLabel": "按研究方向筛选论文",
     "paperFilterAll": "全部",
@@ -198,6 +199,11 @@
         },
         {
           "description": "一种适用于位姿噪声和大尺度无界场景的事件流神经辐射场三维重建方法。"
+        }
+      ],
+      "survey": [
+        {
+          "description": "一篇 82 页的综述，提出视频生成正从开放式内容创作转向忠实的条件渲染。沿 Specification Ladder 组织外部输入（文本、主体参考、组合条件，以及预先给定或流式输入的结构代理），梳理 340 余篇工作，对比 72 个代表性系统与 30 个基准。"
         }
       ]
     },
