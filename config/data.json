@@ -356,7 +356,7 @@
       {
         "analyticsId": "generative_renderers_survey",
         "title": "🎬 Video Models as Generative Renderers: Foundations, Interfaces, Systems, and Beyond",
-        "authors": "Xinye Li<sup>#</sup>, Liuzhou Zhang, Te Sun, ..., <u><b>Chaoran Feng</b></u>, et al. (42 authors)",
+        "authors": "Xinye Li<sup>#</sup>, Liuzhou Zhang, Te Sun, ..., <u><b>Chaoran Feng</b></u>, ..., Linfeng Zhang, Wai Lam",
         "description": "A comprehensive 82-page survey framing video generation as conditional generative rendering along a Tier 0–3 specification ladder, synthesizing 340+ works and 72 systems.",
         "venue": "arXiv 2026",
         "image": "./assets/pipelines/Pipeline_generative_renderers.webp",
