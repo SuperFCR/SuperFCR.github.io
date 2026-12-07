@@ -1,18 +1,45 @@
-// Site colour scheme (shared across homepage & blog): a saved choice wins,
-// otherwise follow the system preference. Loaded synchronously in <head> so
-// pages never flash the wrong theme.
+// Site colour scheme (shared across homepage & blog): follow the system
+// preference by default. Clicking the toggle overrides it only while the
+// system theme stays unchanged; toggling back to the system theme or any
+// subsequent system theme change automatically returns to system-following.
+// Loaded synchronously in <head> so pages never flash the wrong theme.
 (() => {
     const root = document.documentElement;
     const KEY = 'blog-theme';
     const media = window.matchMedia('(prefers-color-scheme: dark)');
 
-    const readSaved = () => {
+    const getSystemTheme = () => (media.matches ? 'dark' : 'light');
+
+    const clearSaved = () => {
+        try { localStorage.removeItem(KEY); } catch (error) { /* storage blocked */ }
+    };
+
+    const readOverride = (systemTheme) => {
         try {
-            const value = localStorage.getItem(KEY);
-            return value === 'dark' || value === 'light' ? value : null;
+            const raw = localStorage.getItem(KEY);
+            if (!raw) return null;
+            const parsed = JSON.parse(raw);
+            if (
+                parsed &&
+                (parsed.theme === 'dark' || parsed.theme === 'light') &&
+                parsed.base === systemTheme &&
+                parsed.theme !== systemTheme
+            ) {
+                return parsed.theme;
+            }
+            // Discard stale override (system changed since last click or legacy value).
+            localStorage.removeItem(KEY);
+            return null;
         } catch (error) {
+            // Legacy plain 'dark'/'light' string or malformed value: reset to system.
+            clearSaved();
             return null;
         }
+    };
+
+    const resolveTheme = () => {
+        const systemTheme = getSystemTheme();
+        return readOverride(systemTheme) || systemTheme;
     };
 
     const applyTheme = (theme) => {
@@ -21,11 +48,11 @@
         if (button) button.setAttribute('aria-pressed', String(theme === 'dark'));
     };
 
-    const saved = readSaved();
-    applyTheme(saved || (media.matches ? 'dark' : 'light'));
+    applyTheme(resolveTheme());
 
     const onMediaChange = (event) => {
-        if (!readSaved()) applyTheme(event.matches ? 'dark' : 'light');
+        clearSaved();
+        applyTheme(event.matches ? 'dark' : 'light');
     };
     if (typeof media.addEventListener === 'function') {
         media.addEventListener('change', onMediaChange);
@@ -34,9 +61,8 @@
     }
 
     window.addEventListener('storage', (event) => {
-        if (event.key !== KEY) return;
-        const value = event.newValue;
-        applyTheme(value === 'dark' || value === 'light' ? value : (media.matches ? 'dark' : 'light'));
+        if (event.key !== null && event.key !== KEY) return;
+        applyTheme(resolveTheme());
     });
 
     document.addEventListener('DOMContentLoaded', () => {
@@ -44,9 +70,16 @@
         if (button) {
             button.setAttribute('aria-pressed', String(root.dataset.theme === 'dark'));
             button.addEventListener('click', () => {
+                const systemTheme = getSystemTheme();
                 const next = root.dataset.theme === 'dark' ? 'light' : 'dark';
                 applyTheme(next);
-                try { localStorage.setItem(KEY, next); } catch (error) { /* storage blocked */ }
+                if (next === systemTheme) {
+                    clearSaved();
+                } else {
+                    try {
+                        localStorage.setItem(KEY, JSON.stringify({ theme: next, base: systemTheme }));
+                    } catch (error) { /* storage blocked */ }
+                }
             });
         }
 
