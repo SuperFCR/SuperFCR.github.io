@@ -1,0 +1,482 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description" content="以统一的 Pre-Norm 几何视角串联从 SGD、AdamW 到 Muon、AdamH 与 MuonH（Hyperball）的完整演进：拆解矩阵谱正交化（msign 与 Newton-Schulz）、Weight Decay 平衡半径拔河、超球面有效角步长绑定与大规模分布式系统工程挑战。">
+    <title>从 SGD 到 MuonH：大模型优化器的几何演进——方向塑形与超球面步长 | 冯超然</title>
+    <link rel="canonical" href="https://www.falcary.com/blogs/optimizer-geometry/zh/">
+    <link rel="alternate" hreflang="en" href="https://www.falcary.com/blogs/optimizer-geometry/">
+    <link rel="alternate" hreflang="zh-CN" href="https://www.falcary.com/blogs/optimizer-geometry/zh/">
+    <link rel="alternate" hreflang="x-default" href="https://www.falcary.com/blogs/optimizer-geometry/">
+    <link rel="icon" type="image/png" sizes="192x192" href="../../../assets/imgs/favicon.png?v=20261129.2">
+    <link rel="icon" type="image/svg+xml" href="../../../assets/imgs/logo.svg?v=20261129.2">
+    <link rel="apple-touch-icon" href="../../../assets/imgs/favicon.png?v=20261129.2">
+    <script src="../../../assets/js/analytics-init.js?v=20260906" data-measurement-id="G-E3G650ZKVZ"></script>
+    <meta property="og:type" content="article">
+    <meta property="og:site_name" content="冯超然">
+    <meta property="og:title" content="从 SGD 到 MuonH：大模型优化器的几何演进——方向塑形与超球面步长">
+    <meta property="og:description" content="统一几何框架下重审 SGD、AdamW、Muon 与 Hyperball（AdamH / MuonH）：方向谱正交化、平衡半径勾股拔河、超球面角步长解耦与分布式系统现实。">
+    <meta property="og:url" content="https://www.falcary.com/blogs/optimizer-geometry/zh/">
+    <meta property="og:image" content="https://www.falcary.com/blogs/optimizer-geometry/cover.webp">
+    <meta name="twitter:card" content="summary_large_image">
+    <link rel="preload" href="../../../assets/fonts/inter-latin.woff2" as="font" type="font/woff2" crossorigin>
+    <link rel="stylesheet" href="../../../assets/vendor/katex/katex.min.css">
+    <link rel="stylesheet" href="../../../assets/css/blog.css?v=20261208.9">
+    <script src="../../../assets/js/blog-theme.js?v=20261208.9"></script>
+</head>
+<body>
+
+<header lang="en">
+    <nav class="nav">
+        <div class="logo">
+            <a href="../../"><img class="nav-mark" src="../../../assets/imgs/logo.svg?v=20261129.2" width="26" height="26" alt="">Chaoran Feng</a>
+        </div>
+        <div class="nav-right">
+            <ul class="menu">
+                <li><a href="../../"><span class="active">Posts</span></a></li>
+                <li><a href="../../../">Homepage</a></li>
+            </ul>
+            <button id="theme-toggle" class="theme-toggle" type="button" title="Toggle dark mode" aria-label="Toggle dark mode">
+                <svg class="moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
+                <svg class="sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="5"/><path d="M12 1v2M12 21v2M4.22 4.22l1.42 1.42M18.36 18.36l1.42 1.42M1 12h2M21 12h2M4.22 19.78l1.42-1.42M18.36 5.64l1.42-1.42"/></svg>
+            </button>
+        </div>
+    </nav>
+</header>
+
+<main class="main">
+<article class="paper">
+    <header class="post-header">
+        <div class="post-header-top">
+            <div class="breadcrumbs" lang="en"><a href="../../../">Home</a>&nbsp;»&nbsp;<a href="../../">Posts</a></div>
+            <div class="lang-switch" role="navigation" aria-label="Language" lang="en"><a href="../">EN</a><a href="./" class="active" aria-current="page">中文</a></div>
+        </div>
+        <span class="post-type type-deep-dive">深入探索</span>
+        <h1 class="post-title">从 SGD 到 MuonH：大模型优化器的几何演进——方向塑形与超球面步长</h1>
+        <div class="post-meta">
+            <span>2026 年 12 月 8 日</span>
+            <span>17 分钟阅读</span>
+            <span>冯超然</span>
+        </div>
+    </header>
+
+    <details class="toc">
+        <summary>目录</summary>
+        <div class="inner">
+        <ul>
+            <li><a href="#unified-framework">统一符号约定与更新骨架</a></li>
+            <li><a href="#elementwise-era">从 SGD 到 AdamW：信噪比与解耦</a>
+                <ul>
+                    <li><a href="#adam-snr-controller">作为信噪比控制器的 Adam</a></li>
+                    <li><a href="#decoupled-weight-decay">Adam 与 AdamW：解耦径向收缩</a></li>
+                </ul>
+            </li>
+            <li><a href="#muon-spectral-orthogonalization">Muon 的矩阵谱正交化</a>
+                <ul>
+                    <li><a href="#matrix-sign-geometry">矩阵符号与最优正交近似</a></li>
+                    <li><a href="#newton-schulz-iteration">Newton-Schulz 奇异谱不动点</a></li>
+                </ul>
+            </li>
+            <li><a href="#hyperball-optimization">Hyperball：AdamH 与 MuonH</a>
+                <ul>
+                    <li><a href="#forward-backward-duality">与前向归一化几何的对偶</a></li>
+                    <li><a href="#scale-invariance-orthogonality">尺度不变性与动量顺风偏角</a></li>
+                    <li><a href="#rotational-equilibrium">勾股拔河、平衡半径与退火滞后</a></li>
+                    <li><a href="#hyperball-retraction">超球面硬投影与自动挡衰减</a></li>
+                </ul>
+            </li>
+            <li><a href="#effective-lr-and-systems">角速度等价性与系统工程挑战</a>
+                <ul>
+                    <li><a href="#effective-lr-equivalence">角速度对齐实验与退火绑定</a></li>
+                    <li><a href="#distributed-infra-challenges">分布式通信墙与低精度边界</a></li>
+                </ul>
+            </li>
+            <li><a href="#citation">引用本文</a></li>
+            <li><a href="#references">参考文献</a></li>
+        </ul>
+        </div>
+    </details>
+
+    <div class="post-content">
+        <p>跟进近一年的前沿大模型技术报告与开源训练管线，一个很清晰的趋势正在浮现：沿用了近十年的 <strong>AdamW</strong> 默认配置开始松动。从 DeepSeek-V4 / V4.1<a class="cite" href="#ref-1">[1]</a>、MiniMax-M4<a class="cite" href="#ref-2">[2]</a> 在主力预训练管线中引入 <strong>Muon</strong>，到开源社区的 <a href="../../marin/zh/">Marin 535B</a><a class="cite" href="#ref-3">[3]</a> 与 Reflection AI 的 Beam 2<a class="cite" href="#ref-4">[4]</a> 进一步转向 <strong>MuonH（Hyperball Optimization）</strong>，优化器重新成为 Pre-Training Scaling 的核心变量之一。</p>
+
+        <p>初学深度学习时，很容易把各类优化器看成一组彼此孤立的启发式补丁：Momentum 引入惯性，RMSProp 做逐坐标自适应学习率，AdamW 修补 L2 正则耦合，Muon 搬出矩阵正交化，Hyperball 又将权重锁定在超球面上。</p>
+
+        <p>但如果站在现代 <strong>Pre-Norm</strong> 架构的几何视角下重审整条脉络，从 SGD 到 MuonH 其实始终围绕着两个相互正交的几何问题展开：</p>
+
+        <ol>
+            <li><strong>方向塑形（Direction Sculpting）：</strong>面对病态曲率与随机梯度噪声，如何构造一个在各子空间上步幅均衡的更新方向 $u_t$？这一轴线经历了从 SGD 原始梯度，到 Adam 逐元素信噪比归一化，再到 Muon 矩阵谱正交化 $\operatorname{msign}$ 的跨越。</li>
+            <li><strong>模长与有效角步长控制（Magnitude &amp; Angular Step Control）：</strong>在近似尺度不变的线性层中，如何管理参数模长 $\|\theta_t\|$，从而精确控制参数向量的旋转角速度 $\Delta\phi_t$？这一轴线经历了从耦合 L2 正则，到 AdamW / MuonW 靠解耦衰减维持平衡半径 $R^\star$，再到 AdamH / MuonH 超球面硬投影的演进。</li>
+        </ol>
+
+        <p>这篇笔记用一套完全统一的符号体系，把从 SGD 到 MuonH 的代数推导、几何直觉、实证消融与分布式系统工程代价完整串起来。</p>
+
+        <h2 id="unified-framework">统一符号约定与更新骨架<a class="anchor" href="#unified-framework" aria-hidden="true">#</a></h2>
+
+        <p>不同文献中的记号经常打架（例如动量有时记作 $v_t$、有时记作 $m_t$，权重有时记作 $\theta$、有时记作 $W$）。全文统一采用下表符号，下标 $t = 1, 2, \dots$ 表示外层训练步，初始参数记为 $\theta_0$：</p>
+
+        <div class="table-wrap">
+        <table>
+            <thead>
+                <tr><th>符号</th><th>含义与维度约定</th></tr>
+            </thead>
+            <tbody>
+                <tr><td>$\theta_{t-1}, \theta_t$</td><td>第 $t$ 步更新前、后的参数；对二维线性层视作 $\mathbb{R}^{m \times n}$ 矩阵，也可等价展平为 $\mathbb{R}^{mn}$ 向量</td></tr>
+                <tr><td>$g_t = \nabla_\theta \mathcal{L}(\theta_{t-1})$</td><td>当前步在 $\theta_{t-1}$ 处求得的原始随机梯度</td></tr>
+                <tr><td>$m_t, v_t$</td><td>一阶动量（梯度 EMA）与二阶矩（梯度逐元素平方 EMA），初值 $m_0 = 0, v_0 = 0$</td></tr>
+                <tr><td>$u_t$</td><td>优化器构造的基础更新方向（如 $g_t$、$\operatorname{sign}(m_t)$、$\frac{\hat{m}_t}{\sqrt{\hat{v}_t}+\epsilon}$ 或 $\operatorname{msign}(m_t)$）</td></tr>
+                <tr><td>$\eta_t, \lambda$</td><td>第 $t$ 步的外部学习率（Learning Rate）与 Weight Decay 系数</td></tr>
+                <tr><td>$\langle A, B \rangle, \|A\|$</td><td>内积 $\langle A, B \rangle := \operatorname{Tr}(A^\top B) = \sum_{i,j} A_{i,j} B_{i,j}$，及对应 Frobenius / $\ell_2$ 范数 $\|A\| := \sqrt{\langle A, A \rangle}$</td></tr>
+                <tr><td>$\operatorname{Normalize}(X)$</td><td>范数归一化算子：$\operatorname{Normalize}(X) := X / \|X\|$</td></tr>
+                <tr><td>$R, R^\star$</td><td>初始球面半径 $R := \|\theta_0\|$，以及带 Weight Decay 时的稳态平衡半径 $R^\star$</td></tr>
+                <tr><td>$c_t, \Delta\phi_t$</td><td>参数与更新方向的夹角余弦 $c_t := \frac{\langle \theta_{t-1}, u_t \rangle}{\|\theta_{t-1}\|\|u_t\|}$，以及单步角位移 $\Delta\phi_t := \angle(\theta_{t-1}, \theta_t)$</td></tr>
+            </tbody>
+        </table>
+        </div>
+
+        <p>在这一记号下，本文讨论的所有优化器都可以纳入同一个通用更新骨架：</p>
+
+        <div id="eq-1" class="eq-block">$$\theta_t = \mathcal{P}\!\Big( (1 - \eta_t \lambda)\theta_{t-1} - \eta_t u_t \Big) \tag{1}$$</div>
+
+        <p>其中 $u_t$ 负责决定<strong>朝哪个方向走</strong>，而 $(1 - \eta_t\lambda)$ 与流形投影算子 $\mathcal{P}(\cdot)$ 共同决定参数<strong>留在多大半径的球面上</strong>。</p>
+
+        <h2 id="elementwise-era">从 SGD 到 AdamW：信噪比与解耦<a class="anchor" href="#elementwise-era" aria-hidden="true">#</a></h2>
+
+        <h3 id="adam-snr-controller">作为信噪比控制器的 Adam<a class="anchor" href="#adam-snr-controller" aria-hidden="true">#</a></h3>
+
+        <p>最基础的 <strong>SGD</strong> 直接沿当前步负梯度更新，$\theta_t = \theta_{t-1} - \eta_t g_t$。在深度学习常见的狭长峡谷损失地形（病态曲率，Pathological Curvature）中，横截面陡壁坡度很大，谷底走向却十分平缓。所有坐标共用单一学习率 $\eta_t$ 时，SGD 要么在两侧陡壁之间来回锯齿振荡，要么被迫压小 $\eta_t$ 而在谷底推进迟缓。</p>
+
+        <p>早期优化研究由此分化出两条互补的改进路线：</p>
+
+        <ul>
+            <li><strong>路线 A（平滑方向：SGD $\to$ Momentum）：</strong>引入指数移动平均（EMA）累积历史梯度：
+            <div id="eq-2" class="eq-block">$$m_t = \beta_1 m_{t-1} + (1 - \beta_1) g_t, \qquad \theta_t = \theta_{t-1} - \eta_t m_t \tag{2}$$</div>
+            陡壁方向正负交替的梯度在平均中相互抵消，谷底方向持续同号的梯度不断叠加，但各坐标仍受限于同一个全局步长标量。</li>
+            <li><strong>路线 B（自适应步长：SGD $\to$ AdaGrad $\to$ RMSProp）：</strong>为不同坐标分配独立步长，曲率陡的维度收步长，曲率缓的维度放步长。AdaGrad 直接累加全部历史梯度平方 $G_t = G_{t-1} + g_t^2$ 作分母，但 $G_t$ 单调增长会导致中后期有效学习率趋近于零；<strong>RMSProp</strong> 将累加改为带遗忘因子 $\beta_2$ 的指数移动平均：
+            <div id="eq-3" class="eq-block">$$v_t = \beta_2 v_{t-1} + (1 - \beta_2) g_t^2, \qquad \theta_t = \theta_{t-1} - \eta_t \frac{g_t}{\sqrt{v_t} + \epsilon} \tag{3}$$</div>
+            分母 $\sqrt{v_t}$ 度量近期梯度的均方根（RMS），在维持逐坐标曲率归一化能力的同时避免了步长枯竭。</li>
+        </ul>
+
+        <p>将 Momentum 的平滑分子 $m_t$ 与 RMSProp 的自适应分母 $\sqrt{v_t}$ 组合，再补上针对零初值（$m_0 = 0, v_0 = 0$）的冷启动偏差修正，便得到了 Kingma 与 Ba 提出的 <strong>Adam</strong><a class="cite" href="#ref-5">[5]</a>：</p>
+
+        <div id="eq-4" class="eq-block">$$\hat{m}_t = \frac{m_t}{1 - \beta_1^t}, \qquad \hat{v}_t = \frac{v_t}{1 - \beta_2^t}, \qquad u_t^{\text{Adam}} = \frac{\hat{m}_t}{\sqrt{\hat{v}_t} + \epsilon} \tag{4}$$</div>
+
+        <p>单独观察核心比值 $\hat{m}_t / \sqrt{\hat{v}_t}$，它在统计上恰好扮演了一个<strong>逐元素信噪比（SNR）门控器</strong>：</p>
+
+        <ul>
+            <li>当某个坐标的梯度连续同号、方向稳定时，一阶均值绝对值逼近二阶均方根，$|\hat{m}_t| \approx \sqrt{\hat{v}_t}$，更新量自然趋近于 $\pm 1$，退化为带动量的符号梯度下降 <strong>SignSGD / Signum</strong>（$u_t = \operatorname{sign}(m_t)$）<a class="cite" href="#ref-6">[6]</a>；</li>
+            <li>当某个坐标梯度高频翻转、噪声占主导时，分子正负抵消趋近于 $0$，分母平方均值依然较大，比值自动收缩，在不确定维度上主动压低步幅。</li>
+        </ul>
+
+        <h3 id="decoupled-weight-decay">Adam 与 AdamW：解耦径向收缩<a class="anchor" href="#decoupled-weight-decay" aria-hidden="true">#</a></h3>
+
+        <p>在标准 SGD 中，“在损失函数上叠加 L2 正则 $\frac{\lambda}{2}\|\theta\|^2$”与“参数更新时乘衰减系数 $(1 - \eta_t\lambda)\theta_{t-1}$”在代数上完全等价。一旦进入带有自适应分母 $\sqrt{\hat{v}_t}$ 的 Adam，两者就彻底分叉<a class="cite" href="#ref-7">[7]</a>：</p>
+
+        <ul>
+            <li><strong>耦合 L2 正则（Adam + L2）：</strong>先令 $\tilde{g}_t = g_t + \lambda \theta_{t-1}$，再送入 $m_t, v_t$ 统计。最终作用在参数上的正则项被扭曲为近似 $\frac{\eta_t \lambda}{\sqrt{\hat{v}_t}} \theta_{t-1}$——历史梯度大的活跃参数（$\hat{v}_t$ 大）几乎不被衰减，梯度小的冷门参数反而被大幅压缩；同时权重幅值本身还会混入二阶矩 $v_t$ 干扰曲率估计。</li>
+            <li><strong>解耦权重衰减（AdamW）：</strong>令 $m_t, v_t$ 仅纯粹统计损失梯度 $g_t$，把径向衰减剥离到自适应分母之外直接作用于参数：
+            <div id="eq-5" class="eq-block">$$\theta_t = (1 - \eta_t \lambda)\theta_{t-1} - \eta_t \frac{\hat{m}_t}{\sqrt{\hat{v}_t} + \epsilon} \tag{5}$$</div></li>
+        </ul>
+
+        <p>Loshchilov 与 Hutter 的这一步改动完成了优化器设计中的第一次关键解耦：<strong>让 $u_t$ 专注刻画更新方向，让 $(1 - \eta_t\lambda)$ 独立负责径向模长收缩</strong>——这也为后文分析旋转平衡半径与 Hyperball 埋下了伏笔。</p>
+
+        <h2 id="muon-spectral-orthogonalization">Muon 的矩阵谱正交化<a class="anchor" href="#muon-spectral-orthogonalization" aria-hidden="true">#</a></h2>
+
+        <p>AdamW 在过去十年里表现稳健，但它保留了一个结构性局限：<strong>把二维线性层权重矩阵 $\theta \in \mathbb{R}^{m \times n}$ 当成 $mn$ 个彼此独立的标量做逐坐标缩放</strong>。当损失峡谷的主曲率轴相对于标准坐标轴发生旋转（即权重矩阵的输入、输出子空间存在强耦合与低秩倾向）时，逐元素操作看不见矩阵的奇异谱结构，更新量容易被少数大奇异值通道主导，其余正交方向长期欠学习。</p>
+
+        <p>Keller Jordan 等人提出的 <strong>Muon（MomentUm Orthogonalized by Newton-Schulz）</strong><a class="cite" href="#ref-8">[8]</a> 给出了很直接的解法：既然二维权重本质上是线性算子，就不再逐元素取 $\operatorname{sign}$，而是直接对整块二维动量矩阵取<strong>矩阵符号函数 $\operatorname{msign}$</strong>。</p>
+
+        <h3 id="matrix-sign-geometry">矩阵符号与最优正交近似<a class="anchor" href="#matrix-sign-geometry" aria-hidden="true">#</a></h3>
+
+        <p>沿用苏剑林在《Muon优化器赏析》<a class="cite" href="#ref-9">[9]</a>中的代数脉络，先看非零标量 $x$ 的符号函数写法：</p>
+
+        <div id="eq-6" class="eq-block">$$\operatorname{sign}(x) = \frac{x}{|x|} = x (x^2)^{-1/2} \tag{6}$$</div>
+
+        <p>将标量 $x$ 推广为二维动量矩阵 $m_t \in \mathbb{R}^{m \times n}$（不可逆情形下对负幂取伪逆），即可写出矩阵符号函数：</p>
+
+        <div id="eq-7" class="eq-block">$$\operatorname{msign}(m_t) = (m_t m_t^\top)^{-1/2} m_t = m_t (m_t^\top m_t)^{-1/2} \tag{7}$$</div>
+
+        <p>对动量矩阵做紧奇异值分解（Compact SVD）$m_t = U \Sigma V^\top$，其中 $\Sigma = \operatorname{diag}(\sigma_1, \dots, \sigma_r)$ 为全体正奇异值，代入<a class="eq-ref" href="#eq-7">式 (7)</a> 立即化简为：</p>
+
+        <div id="eq-8" class="eq-block">$$\operatorname{msign}(m_t) = U \Sigma V^\top (V \Sigma^2 V^\top)^{-1/2} = U \Sigma V^\top (V \Sigma^{-1} V^\top) = U V^\top \tag{8}$$</div>
+
+        <p><a class="eq-ref" href="#eq-8">式 (8)</a> 的几何意义非常直观：标量 $\operatorname{sign}(x)$ 抹去幅值 $|x|$，只保留方向 $\pm 1$；<strong>矩阵 $\operatorname{msign}(m_t)$ 则把矩阵在各个正交奇异方向上的拉伸倍数 $\sigma_i$ 全部拉平为 $1$，只保留纯粹的子空间正交映射 $U V^\top$</strong>。</p>
+
+        <p>把几种特殊张量形状代入 $\operatorname{msign}$，可以清晰对齐 Muon 与逐元素优化器及 Transformer 不同参数组之间的对应关系：</p>
+
+        <div class="table-wrap">
+        <table>
+            <thead>
+                <tr><th>代入 $\operatorname{msign}(\cdot)$ 的张量形状</th><th>退化结果</th><th>对应的优化器与模型层工程含义</th></tr>
+            </thead>
+            <tbody>
+                <tr><td><strong>$1 \times 1$ 标量 $x$</strong></td><td>$\operatorname{sign}(x)$</td><td>标准标量符号函数</td></tr>
+                <tr><td><strong>对角阵 $\operatorname{diag}(m)$</strong></td><td>$\operatorname{diag}(\operatorname{sign}(m))$</td><td>退化为带动量的 SignSGD（Signum）或 Tiger（Adam 的符号近似）</td></tr>
+                <tr><td><strong>1D 向量视作对角算子</strong></td><td>逐元素 $\operatorname{sign}(m)$</td><td>对应 <code>RMSNorm</code> / <code>LayerNorm</code> 缩放增益 $\gamma$（本质是对角通道缩放）</td></tr>
+                <tr><td><strong>向量视作 $d \times 1$ 矩阵</strong></td><td>$m / \|m\|$（$\ell_2$ 归一化）</td><td>对应 Embedding 行向量（每次按 token 稀疏索引独立行，不宜跨词表做全矩阵正交化）</td></tr>
+            </tbody>
+        </table>
+        </div>
+
+        <p>进一步从<strong>变分投影视角</strong>审视（以满秩方阵 $m = n = r$ 为例），Signum 与 Muon 其实都在给原始动量 $m_t$ 寻找最近的规整化模具：</p>
+
+        <div id="eq-9" class="eq-block">$$\operatorname{sign}(m_t) = \arg\min_{O \in \{-1, 1\}^{n \times n}} \|m_t - O\|^2 \qquad \Longleftrightarrow \qquad \operatorname{msign}(m_t) = \arg\min_{O^\top O = I} \|m_t - O\|^2 \tag{9}$$</div>
+
+        <p>右侧“最优正交近似”只需三步迹运算即可证毕。展开 Frobenius 距离平方：</p>
+
+        <div id="eq-10" class="eq-block">$$\|m_t - O\|^2 = \|m_t\|^2 + \|O\|^2 - 2\langle m_t, O \rangle = \underbrace{\|m_t\|^2 + n}_{\text{与 } O \text{ 无关}} - \, 2\operatorname{Tr}(m_t O^\top) \tag{10}$$</div>
+
+        <p>最小化距离等价于最大化迹 $\operatorname{Tr}(m_t O^\top)$。代入 $m_t = U \Sigma V^\top$ 并利用迹的轮换不变性 $\operatorname{Tr}(AB) = \operatorname{Tr}(BA)$：</p>
+
+        <div id="eq-11" class="eq-block">$$\operatorname{Tr}(U \Sigma V^\top O^\top) = \operatorname{Tr}(\Sigma \, V^\top O^\top U) = \sum_{i=1}^n \sigma_i (V^\top O^\top U)_{i,i} \tag{11}$$</div>
+
+        <p>由于 $U, V, O$ 均为正交矩阵，乘积 $X := V^\top O^\top U$ 仍是正交矩阵，任一对角元满足 $X_{i,i} \le 1$。又因 $\sigma_i &gt; 0$，加权和取上界当且仅当每个对角元 $X_{i,i} = 1$；正交阵每行单位范数进而迫使所有非对角元归零，即 $V^\top O^\top U = I \implies O = U V^\top$。</p>
+
+        <h3 id="newton-schulz-iteration">Newton-Schulz 奇异谱不动点<a class="anchor" href="#newton-schulz-iteration" aria-hidden="true">#</a></h3>
+
+        <p>在 GPU 上直接计算精确 SVD 既耗时又难以吃满 Tensor Core。Muon 的关键工程设计是用纯矩阵乘（GEMM）构成的 <strong>Newton-Schulz 多项式迭代</strong>逼近 $m_t (m_t^\top m_t)^{-1/2}$（为区分外层训练步 $t$，内层迭代步记为 $k$）。</p>
+
+        <p>对标量函数 $s^{-1/2}$ 在 $s = 1$ 处做二阶泰勒展开：</p>
+
+        <div id="eq-12" class="eq-block">$$s^{-1/2} \approx 1 - \frac{1}{2}(s - 1) + \frac{3}{8}(s - 1)^2 = \frac{15 - 10s + 3s^2}{8} \tag{12}$$</div>
+
+        <p>将 $s$ 替换为 $m_t^\top m_t$ 并左乘 $m_t$，先经初始归一化 $X_0 = \operatorname{Normalize}(m_t)$ 保证全体奇异值落在 $(0, 1]$ 区间内，再执行五次矩阵多项式迭代（通常仅跑 $K = 5$ 步）：</p>
+
+        <div id="eq-13" class="eq-block">$$X_{k+1} = a X_k + b X_k (X_k^\top X_k) + c X_k (X_k^\top X_k)^2 \tag{13}$$</div>
+
+        <p>泰勒展开给出的局部系数是 $(a, b, c) = (1.875, -1.25, 0.375)$，而在 $0$ 附近爬升较慢；Muon 实际采用经全局极小极大调优的激进系数 $(a, b, c) = (3.4445, -4.7750, 2.0315)$，允许奇异值在 $1$ 附近做受控微幅波动，换取在 5 步之内把极小正奇异值迅速抬升至 $[0.7, 1.2]$ 区间内。</p>
+
+        <p>初看<a class="eq-ref" href="#eq-13">式 (13)</a> 很容易产生一个疑问：普通函数做泰勒近似（如近似 $\sin x$）时，把近似输出再次塞回展开式只会算出复合函数 $\sin(\sin x)$ 而越算越偏；为什么这里可以把 $X_k$ 反复代回多项式迭代？把 $X_k = U \Sigma_k V^\top$ 代入<a class="eq-ref" href="#eq-13">式 (13)</a> 即可看清本质：</p>
+
+        <div id="eq-14" class="eq-block">$$X_{k+1} = U \Big(a \Sigma_k + b \Sigma_k^3 + c \Sigma_k^5\Big) V^\top \tag{14}$$</div>
+
+        <ul>
+            <li><strong>目标正交因子全程锁死：</strong>奇数次多项式 $X_k (X_k^\top X_k)^p$ 完整保持左右奇异向量 $U$ 和 $V^\top$ 不变，意味着 $\operatorname{msign}(X_k) \equiv \operatorname{msign}(X_0) \equiv \operatorname{msign}(m_t) = U V^\top$。把求 $\operatorname{msign}(m_t)$ 转化为求 $\operatorname{msign}(X_k)$，收敛目标完全没有漂移（正如标量里 $\operatorname{sign}(0.3) = \operatorname{sign}(0.9) = +1$）。</li>
+            <li><strong>奇异谱向展开中心收缩：</strong>每迭代一步，椭圆的主轴倾角纹丝不动，标量映射 $\sigma_{k+1} = a\sigma_k + b\sigma_k^3 + c\sigma_k^5$ 持续把短轴吹鼓、长轴压回 $1$，令 $X_k^\top X_k \to I$。</li>
+        </ul>
+
+        <p>在大模型规模化落地的 Moonlight（MuonW）方案中<a class="cite" href="#ref-10">[10]</a>，正交化输出后还会补上解耦 Weight Decay，并乘上维度对齐因子 $0.2\sqrt{\max(m, n)}$ 以匹配 AdamW 的单元素 RMS 更新幅度、直接复用 AdamW 的学习率区间；而在下一章的 MuonH 中，这一尺度缩放将由球面半径 $R$ 更直接地接管。</p>
+
+        <figure class="interactive-fig">
+            <div class="story-player" data-story="muon" data-lang="zh" role="region" aria-label="Muon 矩阵谱正交化三幕交互动画：第 1 幕对比 6x6 梯度动量的逐元素标量缩放与整体极分解正交化；第 2 幕动态演示 5 步五阶 Newton-Schulz 多项式蛛网迭代与奇异值拉平；第 3 幕对比旋转病态曲面上 AdamW 的方形信任域与 Muon 的谱球信任域轨迹">
+                <noscript><p class="story-noscript">请启用 JavaScript 查看三幕交互式动画演示。</p></noscript>
+            </div>
+            <figcaption>图 1：Muon 方向塑形三幕交互演示。（1）$6 \times 6$ 梯度动量的逐元素缩放 vs 整体极分解正交化；（2）5 步五阶 Newton-Schulz 多项式蛛网映射与奇异值拉平（可点击柱状图切换追踪任意 $\sigma_i$）；（3）旋转病态曲面上 AdamW 的 $\ell_\infty$ 方形信任域 vs Muon 的谱球信任域轨迹（可点击等高线切换起点）。</figcaption>
+        </figure>
+
+        <h2 id="hyperball-optimization">Hyperball：AdamH 与 MuonH<a class="anchor" href="#hyperball-optimization" aria-hidden="true">#</a></h2>
+
+        <p>如果说 Muon 重塑了<a class="eq-ref" href="#eq-1">式 (1)</a> 中的<strong>更新方向 $u_t$</strong>，那么 Wen 等人在 <em>Hyperball Optimization</em><a class="cite" href="#ref-11">[11]</a> 中提出的 <strong>AdamH</strong> 与 <strong>MuonH</strong> 则对准了公式的另一半：在现代架构中，Weight Decay 究竟在控制什么？为什么不直接固定参数矩阵的球面半径？（注：论文特意省去字母 W 而命名为 AdamH / MuonH，正是因为这里的 <strong>H（Hyperball）直接替代了 Weight Decay（W）</strong>。）</p>
+
+        <h3 id="forward-backward-duality">与前向归一化几何的对偶<a class="anchor" href="#forward-backward-duality" aria-hidden="true">#</a></h3>
+
+        <p>在此前整理<a href="../../qk-norm-geometry/zh/">《QK 归一化的几何演进》</a>时，我们曾沿着<strong>前向激活与状态流形</strong>梳理过一条主线：从 QK-Norm 阻断残差模长向注意力 logits 传导，到 DeltaNet 用单位范数 Key 维持广义 Householder 转移算子谱稳定，再到 <strong>nGPT</strong><a class="cite" href="#ref-12">[12]</a> 将所有隐状态与权重向量统一约束到单位超球面 $\mathbb{S}^{d-1}$ 上——核心都是剥离冗余的径向模长自由度，让更新纯粹作用于方向角。</p>
+
+        <p>Hyperball 可以看作这一几何思想在<strong>纯优化器侧</strong>的对偶实现，有两处很值得对照的工程取舍：</p>
+
+        <ol>
+            <li><strong>零架构侵入与矩阵级 Frobenius 球面粒度：</strong>nGPT 需要重写残差连接与前向算子，并按行/列<strong>逐向量</strong>将权重钉在 $\mathbb{S}^{d-1}$ 上。Hyperball 则利用现代 Pre-Norm Transformer 线性层后紧跟 <code>RMSNorm</code> / <code>LayerNorm</code> 的天然性质：将整块二维线性层权重乘任意正常数 $\rho \theta$（$\rho &gt; 0$），尺度会在下一层归一化处被精确约掉（由可学习增益 $\gamma$ 自由承接）。因此无需改动一行模型前向代码，只需在优化器中把每块 <strong>2D 权重矩阵整体</strong>锁在初始半径 $R = \|\theta_0\|$ 的 Frobenius 超球面 $R \cdot \mathbb{S}^{mn-1}$ 上，矩阵内部各行与各奇异通道之间仍可自由分配范数预算；1D 的 $\gamma$ 与 Embedding 则维持常规 Adam 更新。</li>
+            <li><strong>“各向同性”施加在更新量而非权重本身：</strong>在<a href="../../qk-norm-geometry/zh/">前文</a>结尾我们讨论过，Softmax Attention 的上下文推理高度依赖球面上的非各向同性局部语义聚类。平移到 <strong>MuonH</strong> 上恰好形成互补：MuonH 用 $\operatorname{msign}$ 强制每一步的<strong>更新量 $u_t$</strong> 保持谱各向同性（保证所有奇异子空间获得公平的探索步幅），却只用 Hyperball 锁定<strong>权重 $\theta_t$</strong> 的总 Frobenius 半径而不强求权重正交，完整保留了权重矩阵学习非各向同性语义子空间的自由度。</li>
+        </ol>
+
+        <h3 id="scale-invariance-orthogonality">尺度不变性与动量顺风偏角<a class="anchor" href="#scale-invariance-orthogonality" aria-hidden="true">#</a></h3>
+
+        <p>当二维线性层权重满足正齐次尺度不变性 $\mathcal{L}(\rho \theta) = \mathcal{L}(\theta)$（$\forall \rho &gt; 0$）时，对缩放因子 $\rho$ 求导并取 $\rho = 1$，由欧拉齐次函数定理直接给出：</p>
+
+        <div id="eq-15" class="eq-block">$$\frac{d}{d\rho}\mathcal{L}(\rho \theta_{t-1})\Big|_{\rho=1} = \langle \theta_{t-1}, \nabla_\theta \mathcal{L}(\theta_{t-1}) \rangle = \langle \theta_{t-1}, g_t \rangle = 0 \tag{15}$$</div>
+
+        <p>也就是说，<strong>原始梯度 $g_t$ 与当前参数 $\theta_{t-1}$ 严格成 $90^\circ$ 直角（切于超球面）</strong>，网络功能上的真实变化完全由参数的单步旋转角位移 $\Delta\phi_t = \angle(\theta_{t-1}, \theta_t)$ 决定。</p>
+
+        <p>这里有一处容易被忽略的细节：<strong>原始梯度 $g_t$ 与 $\theta_{t-1}$ 严格正交，并不意味着优化器加工后的更新方向 $u_t$ 依然与 $\theta_{t-1}$ 严格成 $90^\circ$</strong>。从 $g_t$ 到 $u_t$ 发生了三重几何变化：</p>
+
+        <ul>
+            <li><strong>逐元素缩放或谱正交化的轻微偏转：</strong>除以 $\sqrt{\hat{v}_t}$ 或施加 $\operatorname{msign}$ 会轻微打破内积为零的条件（例如 $\theta = [1, 1, 1]^\top$ 与 $g = [2, -1, -1]^\top$ 内积为零，但 $\operatorname{sign}(g) = [1, -1, -1]^\top$ 与 $\theta$ 的内积变为 $-1$），不过在高维矩阵中单步各向异性偏角很小。</li>
+            <li><strong>动量跨步自相关的系统性顺风推力（主因）：</strong>参数 $\theta_{t-1} \approx -\eta \sum_{j \ge 1}(1 - \eta\lambda)^{j-1} u_{t-j}$ 本身是历史负更新量的衰减累加；动量令当前 $u_t$ 与近期历史更新保持正相关，使夹角余弦 $c_t = \frac{\langle \theta_{t-1}, u_t \rangle}{\|\theta_{t-1}\|\|u_t\|}$ 系统性呈微小负值（典型预训练中 $|c_t| \approx 0.02\text{–}0.05$，夹角约 $91^\circ\text{–}93^\circ$，即实际迈出的 $-\eta_t u_t$ 略微顺风朝球外推）。</li>
+            <li><strong>更新范数与参数范数脱钩为常数 $U$：</strong>原始梯度满足 $\|g_t\| \propto 1 / \|\theta_{t-1}\|$，但经 Adam 或 Muon 归一化后，$\|u_t\|$ 不再随 $\|\theta_{t-1}\|$ 缩放，而是稳定在仅取决于矩阵维度的常数 $U$（对 $m \times n$ 矩阵，Adam 约为 $\sqrt{mn}$，未额外缩放的 $\operatorname{msign}$ 恒为 $\sqrt{\min(m, n)}$）。</li>
+        </ul>
+
+        <p>这 $1^\circ\text{–}3^\circ$ 的微小偏角性质很干净：计算<strong>单步转角</strong>时按 $90^\circ$ 直角近似误差不足 $0.1\%$；计算长期累积的<strong>稳态平衡半径 $R^\star$</strong> 时，则会把平衡球面再向外撑大一圈。下面先在直角骨架下看清物理图像，再补回精确自相关修正项。</p>
+
+        <h3 id="rotational-equilibrium">勾股拔河、平衡半径与退火滞后<a class="anchor" href="#rotational-equilibrium" aria-hidden="true">#</a></h3>
+
+        <p>在近正交骨架（$c_t \approx 0$、固定 $\eta, \lambda$、$\|u_t\| \approx U$）下，仅靠勾股定理与正切公式就能算清 Rotational Equilibrium<a class="cite" href="#ref-13">[13]</a> 与 Hyperball<a class="cite" href="#ref-11">[11]</a> 背后的两笔几何账：</p>
+
+        <ul>
+            <li><strong>账本一：关闭 Weight Decay（$\lambda = 0$）——勾股定理推高模长与隐式角衰减。</strong>更新式为 $\theta_t = \theta_{t-1} - \eta u_t$。直角邻边 $\theta_{t-1}$ 与切向对边 $-\eta u_t$ 垂直，斜边平方逐帧累加：
+            <div id="eq-16" class="eq-block">$$\|\theta_t\|^2 = \|\theta_{t-1}\|^2 + \eta^2 U^2 \implies \|\theta_t\| = \sqrt{\|\theta_0\|^2 + t \cdot \eta^2 U^2} \sim \mathcal{O}(\sqrt{t}) \tag{16}$$</div>
+            此时单步转角满足 $\Delta\phi_t \approx \tan(\Delta\phi_t) = \frac{\eta U}{\|\theta_{t-1}\|}$。分子固定，分母 $\|\theta_{t-1}\|$ 却按 $\sqrt{t}$ 持续增长——就像钟表指针越变越长，同样的切向推力扫过的圆心角越来越小，网络陷入非预期的隐式角学习率衰减。</li>
+            <li><strong>账本二：开启 Weight Decay（AdamW / MuonW）——径向收缩与切向膨胀的拔河。</strong>更新式变为 $\theta_t = (1 - \eta\lambda)\theta_{t-1} - \eta u_t$，每步先将邻边按 $(1 - \eta\lambda)$ 往回缩一截，再垂直迈出 $\eta U$ 靠勾股定理涨一截：
+            <div id="eq-17" class="eq-block">$$\|\theta_t\|^2 = (1 - \eta\lambda)^2 \|\theta_{t-1}\|^2 + \eta^2 U^2 \tag{17}$$</div>
+            当单步缩减量与勾股增长量恰好抵消（$\|\theta_t\| = \|\theta_{t-1}\| = R^\star$）时，利用实际训练中 $\eta\lambda \sim 10^{-4} \ll 1$ 略去二次小量 $\eta^2\lambda^2$，即得稳态平衡半径：
+            <div id="eq-18" class="eq-block">$$R^\star \approx U \sqrt{\frac{\eta}{2\lambda}}, \qquad R^\star_{\text{exact}} \approx U \sqrt{\frac{\eta(1 + 2C_\alpha)}{2\lambda}} \tag{18}$$</div>
+            其中 $C_\alpha := \sum_{m=1}^\infty (1 - \eta\lambda)^{m-1} \frac{\mathbb{E}[\langle u_t, u_{t-m}\rangle]}{U^2} &gt; 0$ 为计入动量跨步正相关后的修正因子<a class="cite" href="#ref-11">[11]</a>。同时，模长平方以指数速率向 $(R^\star)^2$ 松弛：
+            <div id="eq-19" class="eq-block">$$\|\theta_t\|^2 - (R^\star)^2 = (1 - \eta\lambda)^{2t}\Big(\|\theta_0\|^2 - (R^\star)^2\Big) \approx e^{-2\eta\lambda t}\Big(\|\theta_0\|^2 - (R^\star)^2\Big) \tag{19}$$</div></li>
+        </ul>
+
+        <p>把稳态半径 $\|\theta_{t-1}\| = R^\star$ 代回单步转角公式，便得到解耦权重衰减下最核心的稳态角步长关系：</p>
+
+        <div id="eq-20" class="eq-block">$$\Delta\phi_t^{\text{WD}} \approx \frac{\eta U}{R^\star} = \sqrt{\frac{2\eta\lambda}{1 + 2C_\alpha}} \;\xrightarrow{C_\alpha = 0}\; \sqrt{2\eta\lambda} \tag{20}$$</div>
+
+        <p><a class="eq-ref" href="#eq-18">式 (18)</a>–<a class="eq-ref" href="#eq-20">(20)</a> 直接解释了预训练调参中的两个反直觉现象：</p>
+
+        <ol>
+            <li><strong>调大 Weight Decay $\lambda$ 实际上是在放大稳态角速度：</strong>$\lambda$ 越大，平衡球面半径 $R^\star$ 被压得越小，相同的切向步长在更小球面上扫过的角度 $\sqrt{2\eta\lambda}$ 反而更大；只要保持乘积 $\eta\lambda$ 不变，参数模长会随 $\sqrt{\eta/\lambda}$ 成倍缩放，但有效角学习率与训练损失几乎重合。</li>
+            <li><strong>Cosine 退火后期的“半径收缩滞后”：</strong>退火后期外部学习率 $\eta_t$ 下降时，瞬时目标平衡半径 $R^\star(\eta_t) \propto \sqrt{\eta_t}$ 理应同步缩小；但<a class="eq-ref" href="#eq-19">式 (19)</a> 的指数松弛时间常数 $\tau_t \approx \frac{1}{2\eta_t\lambda}$ 却随 $\eta_t \to 0$ 成反比拉长。实际参数模长 $\|\theta_{t-1}\|$ 来不及回落，偏大的历史半径卡在分母中，把退火后期的真实角步长压得显著低于预设 Schedule。</li>
+        </ol>
+
+        <figure>
+            <img src="../fig-wd-dynamics.webp" width="1568" height="899" alt="上排三图对比无权重衰减（wd=0）与有权重衰减（wd=0.1）下的权重范数膨胀、验证集 Loss 反超曲线及角步长代理指标演化，虚线标出理论预测并在退火后期呈现收缩滞后；下排三图展示保持乘积 ηλ=4e-4 不变的两组 AdamW 实验，其第 9 层 Q/K 范数相差一倍但训练 Loss 几乎完全重合。" loading="lazy">
+            <figcaption>图 2：Weight Decay 的旋转平衡与退火滞后实证。上：关闭衰减（$\lambda = 0$）时权重范数持续增长、角步长快速衰减；开启衰减（$\lambda = 0.1$）稳住范数并在中后期完成验证集 Loss 反超，但退火末期实际范数明显滞后于虚线理论平衡半径 $R^\star(\eta_t)$。下：固定乘积 $\eta\lambda = 4 \times 10^{-4}$ 的两组 AdamW 运行（$\eta = 0.004, \lambda = 0.1$ vs. $\eta = 0.002, \lambda = 0.2$），第 9 层 Q/K 权重范数相差近 2 倍，训练损失却几乎重合。来源：Wen et al. (2026)<a class="cite" href="#ref-11">[11]</a>。</figcaption>
+        </figure>
+
+        <h3 id="hyperball-retraction">超球面硬投影与自动挡衰减<a class="anchor" href="#hyperball-retraction" aria-hidden="true">#</a></h3>
+
+        <p>既然 Weight Decay 绕了一大圈只是在通过勾股拔河间接维持半径，Hyperball<a class="cite" href="#ref-11">[11]</a> 的做法直接去掉了超参 $\lambda$：作为一层通用包装器（底层 $u_t$ 取 Adam 即为 <strong>AdamH</strong>，取 Muon 的 $\operatorname{msign}(m_t)$ 即为 <strong>MuonH</strong>），每一步将更新方向单位化后按初始半径 $R = \|\theta_0\|$ 成比例迈步，并立即径向投影回半径为 $R$ 的超球面上：</p>
+
+        <div id="eq-21" class="eq-block">$$\hat{u}_t = \operatorname{Normalize}(u_t), \qquad \tilde{\theta}_t = \theta_{t-1} - \eta_t R \hat{u}_t, \qquad \theta_t = R \cdot \operatorname{Normalize}(\tilde{\theta}_t) \tag{21}$$</div>
+
+        <p>合写为单行更新式即：</p>
+
+        <div id="eq-22" class="eq-block">$$\theta_t = R \cdot \operatorname{Normalize}\!\Big(\theta_{t-1} - \eta_t R \cdot \operatorname{Normalize}(u_t)\Big) \tag{22}$$</div>
+
+        <p>由于最后一步纯径向缩放不改变向量夹角，对中间向量 $\tilde{\theta}_t$ 做正交分解（邻边为 $R(1 - \eta_t c_t)$，垂直对边为 $\eta_t R \sqrt{1 - c_t^2}$），即可写出精确单步转角：</p>
+
+        <div id="eq-23" class="eq-block">$$\tan(\Delta\phi_t^{\text{H}}) = \frac{\eta_t R \sqrt{1 - c_t^2}}{R(1 - \eta_t c_t)} = \frac{\eta_t \sqrt{1 - c_t^2}}{1 - \eta_t c_t} \;\xrightarrow{c_t \approx 0}\; \eta_t \tag{23}$$</div>
+
+        <p>对比带权重衰减时的精确转角 $\tan(\Delta\phi_t^{\text{WD}}) = \frac{\eta_t \sqrt{1 - c_t^2}\|u_t\|}{(1 - \eta_t\lambda)\|\theta_{t-1}\| - \eta_t c_t \|u_t\|}$，<a class="eq-ref" href="#eq-23">式 (23)</a> 把球半径 $R$ 与基础更新范数 $\|u_t\|$ 从分子分母中同时消去，带来两项直接收益：</p>
+
+        <ul>
+            <li><strong>外部学习率即真实角速度：</strong>设定的 $\eta_t$ 是多少，参数每步就在超球面上精确旋转约 $\eta_t$ 弧度，既省去了超参 $\lambda$，也消除了退火期的半径松弛滞后。</li>
+            <li><strong>跨宽度与深度的超参迁移：</strong>当模型隐藏层宽度从 $128$ 扩展到 $2048$、深度从 $4$ 层扩展到 $512$ 层时，矩阵维度变化引起的 $R$ 与 $\|u_t\|$ 缩放不再干扰有效角步长；Wen 等人实测跨尺度的最优学习率漂移从 AdamW / MuonW 的 $2\text{–}4\times$ 收窄到了约 $1.4\times$，并在 1.2B Qwen3 架构（$1\times\text{–}8\times$ Chinchilla token 预算）上取得 $20\%\text{–}30\%$ 的等损耗 token 加速<a class="cite" href="#ref-11">[11]</a>。</li>
+        </ul>
+
+        <figure>
+            <img src="../fig-hyperball-scaling.webp" width="1568" height="1120" alt="上排双面板展示 1.2B 模型在 1x 至 8x Chinchilla 数据规模下相对于 AdamW Scaling Law 的等损耗 token 加速比，MuonW 约提升 10%，套上 Hyperball 的 MuonH 提升至 1.2x–1.35x；下排四面板对比 AdamW、AdamH、MuonW、MuonH 在宽度从 128 扩至 1024 时的最优学习率迁移轨迹，AdamH 与 MuonH 的最优学习率星标几乎垂直对齐。" loading="lazy">
+            <figcaption>图 3：Hyperball 的预训练加速比与跨宽度超参迁移。上：1.2B 参数规模横跨 $1\times\text{–}8\times$ Chinchilla 预算时，MuonW 单独带来约 $10\%$ 加速，MuonH 将等损耗 token 效率推高至 $1.2\text{–}1.35\times$。下：固定深度 $L = 4$、宽度从 $128$ 扩至 $1024$ 时，AdamH 与 MuonH 将最优学习率漂移压至约 $1.4\times$。来源：Wen et al. (2026)<a class="cite" href="#ref-11">[11]</a>。</figcaption>
+        </figure>
+
+        <div class="callout callout-tip">
+            <p><strong>二阶泰勒视角：投影回球面 = “自动挡 Weight Decay” $\lambda_{\text{auto}}(t) = \eta_t / 2$。</strong>在近正交（$c_t \approx 0$）条件下，迈出切向步后的斜边长度为 $\|\tilde{\theta}_t\| = \sqrt{R^2 + (\eta_t R)^2} = R\sqrt{1 + \eta_t^2}$。对归一化分母做一阶泰勒展开 $(1 + \eta_t^2)^{-1/2} \approx 1 - \frac{1}{2}\eta_t^2$（忽略 $\mathcal{O}(\eta_t^3)$ 高阶小量）：</p>
+            <div id="eq-24" class="eq-block">$$\theta_t = \frac{\theta_{t-1} - \eta_t R \hat{u}_t}{\sqrt{1 + \eta_t^2}} \approx \left(1 - \eta_t \cdot \underbrace{\frac{\eta_t}{2}}_{\lambda_{\text{auto}}(t)}\right)\theta_{t-1} - \eta_t (R \hat{u}_t) \tag{24}$$</div>
+            <p>与标准解耦衰减<a class="eq-ref" href="#eq-5">式 (5)</a> 对照可见：<strong>把参数硬投影回超球面，在二阶精度下等价于挂上了一个随当前学习率实时联动的动态衰减系数 $\lambda_{\text{auto}}(t) = \eta_t / 2$</strong>。将 $\lambda = \eta_t / 2$ 与 $U = R$ 代回<a class="eq-ref" href="#eq-18">式 (18)</a> 和<a class="eq-ref" href="#eq-20">式 (20)</a> 验算，恰有 $R^\star = R\sqrt{\frac{\eta_t}{2(\eta_t/2)}} \equiv R$ 且 $\Delta\phi_t = \sqrt{2\eta_t(\eta_t/2)} \equiv \eta_t$——每步勾股定理刚把斜边撑长一点，$\lambda_{\text{auto}}(t)$ 当场就分毫不差地将其削回半径 $R$。</p>
+        </div>
+
+        <p>这套几何账也解释了社区实验中 MuonH / AdamH 常见的<strong>“前期 Loss 略慢、中后期反超”</strong>曲线形态：</p>
+
+        <ul>
+            <li><strong>训练初期：</strong>常规随机初始化的 $\|\theta_0\|$ 往往小于峰值稳态平衡半径 $R^\star$。对 MuonW / AdamW 而言，开局阶段分母 $\|\theta_{t-1}\|$ 偏小，使实际角步长 $\eta_t U / \|\theta_{t-1}\|$ 被临时放大，相当于开局额外获得了一段高角速度冲刺。</li>
+            <li><strong>训练中后期：</strong>MuonW / AdamW 的参数模长膨胀至 $R^\star$ 后又在退火期遭遇收缩滞后，后期有效角步长被大幅压低；而全程锁定半径 $R$ 的 MuonH 严格遵循预设退火曲线维持更高的有效角探索步幅，在退火阶段完成反超。</li>
+        </ul>
+
+        <p>至此，可以把现代一阶与矩阵优化器放进一张 $2 \times 3$ 几何演进表里横向定位：</p>
+
+        <div class="table-wrap">
+        <table>
+            <thead>
+                <tr><th>更新方向 $u_t$ \ 模长与角步长</th><th>耦合 L2（被 $\sqrt{\hat{v}_t}$ 扭曲）</th><th>解耦 Weight Decay（平衡半径 $R^\star$）</th><th>Hyperball 投影（恒定半径 $R$）</th></tr>
+            </thead>
+            <tbody>
+                <tr><td><strong>逐元素自适应方向</strong><br>$u_t = \frac{\hat{m}_t}{\sqrt{\hat{v}_t}+\epsilon}$</td><td><strong>Adam (+L2)</strong><br>衰减力度非均匀，二阶矩被权重幅值污染</td><td><strong>AdamW</strong><br>稳态转角 $\sim\sqrt{2\eta\lambda}$，退火期存在半径收缩滞后</td><td><strong>AdamH</strong><br>单步转角 $\approx \eta_t$，省去超参 $\lambda$</td></tr>
+                <tr><td><strong>矩阵谱正交化方向</strong><br>$u_t = \operatorname{msign}(m_t) = UV^\top$</td><td>—</td><td><strong>Muon (MuonW)</strong><br>拉平奇异谱抗耦合曲率，仍受 $R^\star$ 漂移与尺度耦合</td><td class="best"><strong>MuonH</strong><br>谱各向同性方向 + 显式球面角步长双重解耦</td></tr>
+            </tbody>
+        </table>
+        </div>
+
+        <figure class="interactive-fig">
+            <div class="story-player" data-story="hyperball" data-lang="zh" role="region" aria-label="Hyperball 超球面更新与大模型混合架构三幕交互动画：第 1 幕对比 Weight Decay 平衡半径 R* 勾股拔河与 Hyperball 恒定超球面 R 投影；第 2 幕动态演示 Cosine 退火期的半径收缩滞后与中后期反超；第 3 幕交互展示 Transformer 各模块混合优化器分配与状态显存减半">
+                <noscript><p class="story-noscript">请启用 JavaScript 查看三幕交互式动画演示。</p></noscript>
+            </div>
+            <figcaption>图 4：Hyperball 超球面角步长与大模型混合架构三幕交互演示。（1）MuonW 平衡半径 $R^\star$ 勾股拔河 vs MuonH 恒定超球面 $R$ 径向投影；（2）Cosine 退火期的模长收缩滞后与中后期反超；（3）Transformer 各参数模块的混合优化器分配与显存对比（可点击模块查看对应更新规则）。</figcaption>
+        </figure>
+
+        <h2 id="effective-lr-and-systems">角速度等价性与系统工程挑战<a class="anchor" href="#effective-lr-and-systems" aria-hidden="true">#</a></h2>
+
+        <h3 id="effective-lr-equivalence">角速度对齐实验与退火绑定<a class="anchor" href="#effective-lr-equivalence" aria-hidden="true">#</a></h3>
+
+        <p>走完前面的推导，可以回头审视一个更本质的问题：Hyperball 带来的 $20\%\text{–}30\%$ 收益，究竟是因为“把权重钉在恒定半径球面上”本身具有某种不可替代的正则化魔力，还是因为它改写了整段训练过程中的<strong>有效角学习率轨迹</strong>？</p>
+
+        <p>紧随 Hyperball 之后的跟进工作 <em>Hyperball May Not Be a Free Lunch</em><a class="cite" href="#ref-14">[14]</a> 设计了一组非常干净的双向对齐实验：先完整跑完一遍 MuonH（以及固定 Weight Decay 的 MuonWD），记录下每一步真实的球面有效角位移；随后在不施加球面投影的 MuonWD 中，强行按步动态缩放外部学习率 $\eta_t$，令其每一步的有效角速度严格对齐 MuonH（记作 <code>MuonWD align H</code>，反向对齐则记作 <code>MuonH align WD</code>）：</p>
+
+        <figure>
+            <img src="../fig-effective-lr-alignment.webp" width="1560" height="1070" alt="四面板实验曲线：上排展示将无球面约束的 MuonWD 每步学习率动态乘以等效因子（初期约 1.4x、后期回落至 1.0x）以对齐 MuonH 有效角步长后，MuonWD align H 的训练损失曲线与 MuonH 几乎完全重合；下排展示反向将 MuonH 对齐至 MuonWD 有效角步长后，损失曲线同样完全贴合 MuonWD。" loading="lazy">
+            <figcaption>图 5：有效角学习率双向对齐实验。上：动态调整 MuonWD 的外部学习率（右图紫色等效倍率曲线）使其每步有效角步长对齐 MuonH 后，<code>MuonWD align H</code> 的训练 Loss 与 MuonH 全程重合。下：反向将 MuonH 的每步角速度对齐回 MuonWD 后，<code>MuonH align WD</code> 的 Loss 同样退化贴合回 MuonWD。来源：Xiao et al. (2026)<a class="cite" href="#ref-14">[14]</a>。</figcaption>
+        </figure>
+
+        <p>图 5 的双向重合恰好从实证角度闭环了上一章的几何推导：<strong>Hyperball 并不是凭空创造免费性能的黑盒魔法，它的核心工程价值在于砍掉了“参数模长膨胀与退火松弛滞后”这层非线性中间商，让外部 Learning Rate Schedule 与球面有效角速度实现了无失真的 1:1 绑定</strong>。相应地，在切到 MuonH 之后，退火曲线的形状设计（如该文探讨的 Effective Learning Rate Stable–Decay，<code>ELR-SD</code>，或 <a href="../../marin/zh/">Marin 535B</a> 保留 5% 终点学习率的退火策略<a class="cite" href="#ref-3">[3]</a>）会比以往更加直接地决定前期下降速度与末期收敛质量。</p>
+
+        <h3 id="distributed-infra-challenges">分布式通信墙与低精度边界<a class="anchor" href="#distributed-infra-challenges" aria-hidden="true">#</a></h3>
+
+        <p>既然 Muon 与 MuonH 在数学上结构清晰、Token 效率占优，还顺带省去了二阶矩 $v_t$ 的一半优化器状态显存，为什么它们没有在一夜之间无条件替换掉所有分布式框架里的 AdamW？真正的门槛出在大规模集群的系统工程成本上：</p>
+
+        <ol>
+            <li><strong>分布式分片与集合通信开销（与 TP / FSDP / ZeRO-3 的张力）：</strong>AdamW 能长期作为分布式训练默认底座，很大程度上得益于它是纯<strong>逐元素（Element-wise）算子</strong>——无论权重矩阵被 Tensor Parallelism（TP）按行/列切分，还是被 ZeRO-3 / FSDP 展平切碎分散在数百张 GPU 上，各卡只需利用本地梯度与状态分片原地更新，优化器步本身<strong>零跨卡通信</strong>。而 Muon 的 $\operatorname{msign}(m_t)$ 依赖全矩阵乘法 $X_k^\top X_k$，一旦二维权重跨卡分片，就必须先通过 <code>All-Gather</code> 拼回完整的二维动量矩阵（或按层将完整矩阵路由给不同 Rank 并行执行 Newton-Schulz 后再 <code>Reduce-Scatter</code> 回各分片）<a class="cite" href="#ref-3">[3]</a><a class="cite" href="#ref-10">[10]</a>；MuonH 计算全局 Frobenius 范数 $\|\theta_t\|$ 在分片下同样需要一次跨卡 FP32 平方和归约（<code>All-Reduce</code>），若在 SPMD 分片中间态上疏忽了重复计数，还会引发严重的单层范数坍缩<a class="cite" href="#ref-3">[3]</a>。</li>
+            <li><strong>融合投影权重的语义切分与 MoE 混合调度：</strong>现代训练框架为了吃满 Tensor Core 吞吐，普遍把 $W_Q, W_K, W_V$ 拼成单块大矩阵做融合投影，把 SwiGLU 的 <code>gate</code> 与 <code>up</code> 拼在一起，细粒度 MoE 层更包含数百个形状较小的 Routed Experts。使用 AdamW 时无论怎么拼接都在代数上完全等价；但<strong>使用 Muon / MuonH 时，绝不能对拼接后的 <code>[Q, K, V]</code> 或 <code>[gate, up]</code> 大矩阵直接跑一次 $\operatorname{msign}$ 或共用一个球面半径 $R$</strong>，否则不同语义子空间的奇异谱与范数预算会相互串扰。工程上必须先在优化器内按逻辑切片还原为独立子矩阵，再借助 Batched Newton-Schulz / Grouped GEMM 批量执行；同时 Embedding、<code>LM Head</code> 与 1D <code>RMSNorm</code> 增益 $\gamma$ 仍需路由给 AdamW / Adam，混合优化器栈的分组调度复杂度明显上升。</li>
+            <li><strong>低精度数值边界（BF16 / FP8 下的五次幂溢出风险）：</strong><a class="eq-ref" href="#eq-13">式 (13)</a> 含五次矩阵幂 $X_k (X_k^\top X_k)^2$，且调优系数 $(3.4445, -4.7750, 2.0315)$ 为了 5 步快速收敛特意允许奇异值上冲至 $1.18$ 左右（见图 1 第 2 幕）。在尾数仅 7 bit 的 BF16 乃至 FP8 Tensor Core 上执行时，若预归一化 $X_0 = m_t / (\|m_t\| + \epsilon)$ 的范数归约精度不足导致最大奇异值略微越过多项式收敛上界，五次幂会在两三步内迅速发散为 <code>NaN</code>，因此预归一化的 FP32 累加归约与对称矩阵乘（如 $X_k^\top X_k$ 对称核）细节必须严格把关。</li>
+            <li><strong>算力摊销边界与前向激活稳定性闭环：</strong>5 步 Newton-Schulz 意味着每块二维权重每次更新要额外执行十余次矩阵乘。在大规模预训练的超大 Global Batch Size 下，单步前反向消耗海量 token，优化器这点 GEMM 耗时占比通常低于 $1\%\text{–}2\%$；但在小 Batch 微调或高频在线 RL 更新中，优化器本身的 FLOP 开销就会凸显。与此同时，正因为 Muon 把原本微弱的次要奇异方向也一并拉满到 $1$，深层网络的注意力投影谱范数更容易同步抬升——这也与前向架构中的 <strong>QK-Norm</strong> 或 Kimi K2 的 <strong>QK-Clip（MuonClip）</strong><a class="cite" href="#ref-15">[15]</a> 恰好扣成一环。</li>
+        </ol>
+
+        <p>所以落到实际选型上，要不要把 AdamW 换成 MuonH，算的其实是一笔工程回本账。在动辄数万亿 token、超大 Global Batch Size 的 Pre-Training 里，花精力写好分片 Newton-Schulz、拆开融合投影权重、维护混合优化器分组，直接换回 $20\%\text{–}30\%$ 的总算力节省非常划算；但到了小 Batch 的 SFT 或高频更新的 Post-Training RL 阶段，单步计算量本来就摊不平额外的集合通信与矩阵乘开销，算法侧相对 AdamW 的净收益也没那么明确，继续用零通信的 AdamW 往往省心得多。</p>
+
+        <h2 id="citation">引用本文<a class="anchor" href="#citation" aria-hidden="true">#</a></h2>
+        <div class="citation" lang="en">
+            <p lang="zh-CN">如果这篇笔记、推导或交互实验对你的研究有帮助，欢迎按以下格式引用：</p>
+            <blockquote cite="https://www.falcary.com/blogs/optimizer-geometry/">
+                <p>Chaoran Feng (2026). "From SGD to MuonH: The Geometric Evolution of LLM Optimizers — Direction Sculpting and Hypersphere Angular Steps". <em>Chaoran Feng's Blog</em>. https://www.falcary.com/blogs/optimizer-geometry/</p>
+            </blockquote>
+            <pre><code>@article{feng2026optimizergeometry,
+  title   = {From SGD to MuonH: The Geometric Evolution of LLM Optimizers --- Direction Sculpting and Hypersphere Angular Steps},
+  author  = {Feng, Chaoran},
+  year    = {2026},
+  month   = {December},
+  url     = {https://www.falcary.com/blogs/optimizer-geometry/}
+}</code></pre>
+        </div>
+
+        <h2 id="references">参考文献<a class="anchor" href="#references" aria-hidden="true">#</a></h2>
+        <ol class="references">
+            <li id="ref-1" lang="en" data-brief="发布 DeepSeek-V4.1-Flash（552B MoE 骨干配 CED 编码-解码与 CSA2/FP4 KV 压缩），延续 DeepSeek-V4 系列在主力大规模预训练中引入 Muon 矩阵正交化优化器的训练配方。"><a href="https://arxiv.org/abs/2609.19969" target="_blank" rel="noopener">DeepSeek-V4.1-Flash: Pushing the Limits of KV Cache Compression</a>. DeepSeek-AI, September 2026 (arXiv:2609.19969).</li>
+            <li id="ref-2" lang="en" data-brief="发布 2.74T 总参数（66B 激活）原生多模态 MoE 模型 MiniMax-M4，在主干二维线性权重矩阵上全面采用 Muon 优化器配合 MSA2 稀疏注意力完成百万上下文训练。"><a href="https://github.com/MiniMax-AI/MiniMax-M4" target="_blank" rel="noopener">MiniMax-M4 Technical Report</a>. MiniMax, December 2026.</li>
+            <li id="ref-3" lang="en" data-brief="系统披露 Open Athena Marin 535B-A23B 架构与 GB200 训练工程：采用 MuonH/AdamH/Adam 三分组优化器（Scaling Ladder 实测 MuonH 带来 1.25× 算力提速），并详述机柜内分布式 Newton-Schulz 与 SPMD 分片范数陷阱。"><a href="https://openathena.ai/blog/marin-535b-architecture/" target="_blank" rel="noopener">Architecture Decisions for Marin 535B-A23B</a>. Larry Dial, Open Athena, November 9, 2026.</li>
+            <li id="ref-4" lang="en" data-brief="Reflection AI 披露 839B-A39B 稀疏 MoE 模型 Beam 2 Base 的 30.7T token 预训练方案，以 MuonH 配合四路定范数残差流消除梯度与损失尖刺，较初代获得 2.03× 算力效率提升。"><a href="https://reflection.ai/blog/pretraining-beam2" target="_blank" rel="noopener">Pretraining Beam 2 Base</a>. Reflection AI, December 2026.</li>
+            <li id="ref-5" lang="en" data-brief="提出融合一阶动量 EMA、二阶梯度平方 EMA 与冷启动偏差修正的 Adam 优化器，奠定深度学习逐元素自适应优化的标准范式。"><a href="https://arxiv.org/abs/1412.6980" target="_blank" rel="noopener">Adam: A Method for Stochastic Optimization</a>. Kingma and Ba, ICLR 2015 (arXiv:1412.6980).</li>
+            <li id="ref-6" lang="en" data-brief="系统分析符号梯度下降（signSGD）与带动量版本（Signum）的非凸收敛性，揭示其与 Adam 高信噪比极限之间的内在联系。"><a href="https://arxiv.org/abs/1802.04434" target="_blank" rel="noopener">signSGD: Compressed Optimisation for Non-Convex Problems</a>. Bernstein, Wang, Azizzadenesheli, and Anandkumar, ICML 2018 (arXiv:1802.04434).</li>
+            <li id="ref-7" lang="en" data-brief="指出自适应优化器中 L2 正则与权重衰减不等价，提出将径向权重衰减剥离出二阶矩缩放之外的 AdamW，显著改善泛化与超参解耦性。"><a href="https://arxiv.org/abs/1711.05101" target="_blank" rel="noopener">Decoupled Weight Decay Regularization</a>. Loshchilov and Hutter, ICLR 2019 (arXiv:1711.05101).</li>
+            <li id="ref-8" lang="en" data-brief="提出面向二维隐藏层权重的 Muon 优化器，利用 5 步调优五次多项式 Newton-Schulz 迭代在 GPU 上高效正交化动量矩阵，在 NanoGPT/CIFAR 基准上刷新训练速度纪录。"><a href="https://kellerjordan.github.io/posts/muon/" target="_blank" rel="noopener">Muon: An optimizer for hidden layers in neural networks</a>. Keller Jordan, Yuchen Jin, Vlado Boza, Jiacheng You, Franz Cesista, Laker Newhouse, and Jeremy Bernstein, 2024.</li>
+            <li id="ref-9" lang="en" data-brief="从标量 sign 到矩阵 msign=UV^T、最优正交近似与 Newton-Schulz 迭代不动点出发，清晰梳理 Muon 从向量逐元素更新迈向矩阵算子更新的代数几何脉络。"><a href="https://kexue.fm/archives/10592" target="_blank" rel="noopener">Muon优化器赏析：从向量到矩阵的本质跨越</a>. Jianlin Su, Scientific Spaces, December 2024.</li>
+            <li id="ref-10" lang="en" data-brief="证明补上解耦 Weight Decay 与 0.2√max(m,n) RMS 幅度对齐缩放是将 Muon 稳定扩展至百亿级 LLM 的两项核心技术，发布 Moonlight 16B MoE 并实测约 2× 计算效率收益。"><a href="https://arxiv.org/abs/2502.16982" target="_blank" rel="noopener">Muon is Scalable for LLM Training</a>. Liu, Su, Yao et al., Moonshot AI, 2025 (arXiv:2502.16982).</li>
+            <li id="ref-11" lang="en" data-brief="提出将二维权重矩阵与更新步长显式约束在恒定 Frobenius 超球面上的 Hyperball 包装器（AdamH / MuonH），消除退火期平衡半径滞后，将跨宽度/深度最优 LR 漂移压至约 1.4× 并在 1.2B 规模实现 20%–30% token 加速。"><a href="https://arxiv.org/abs/2606.16899" target="_blank" rel="noopener">Fantastic Pretraining Optimizers and Where to Find Them II: Hyperball Optimization</a>. Wen, Dang, Lyu, Ma, and Liang, June 2026 (arXiv:2606.16899).</li>
+            <li id="ref-12" lang="en" data-brief="提出将全网络权重、Embedding 与激活隐状态统一约束在单位超球面 S^{d-1} 上的 nGPT，通过 LERP 加归一化近似测地线更新，无需 Weight Decay 与 Warmup。"><a href="https://arxiv.org/abs/2410.01131" target="_blank" rel="noopener">nGPT: Normalized Transformer with Representation Learning on the Hypersphere</a>. Loshchilov, Hsieh, Sun, and Ginsburg, NVIDIA, ICLR 2025 (arXiv:2410.01131).</li>
+            <li id="ref-13" lang="en" data-brief="建立尺度不变网络中 Weight Decay 与随机梯度更新的旋转平衡（Rotational Equilibrium）理论，推导出稳态平衡范数 ∝ √(η/λ) 与稳态有效角步长 ∝ √(ηλ) 定律。"><a href="https://arxiv.org/abs/2305.17212" target="_blank" rel="noopener">Rotational Equilibrium: How Weight Decay Balances Learning Across Neural Networks</a>. Kosson, Messmer, and Jaggi, NeurIPS 2024 (arXiv:2305.17212).</li>
+            <li id="ref-14" lang="en" data-brief="通过双向有效角学习率对齐实验证明 MuonH 与 MuonWD 的性能差异主要源于有效角步长动态演化而非免费正则增益，并据此提出 ELR-SD 学习率调度策略。"><a href="https://arxiv.org/abs/2607.22444" target="_blank" rel="noopener">Hyperball May Not Be a Free Lunch</a>. Xiao, Sun, Gao, Wei, Wang, Tao, Teng, and Dai, July 2026 (arXiv:2607.22444).</li>
+            <li id="ref-15" lang="en" data-brief="发布万亿参数 Kimi K2 MoE 模型，针对 Muon 谱更新放大注意力投影权重引发的 logits 漂移提出 QK-Clip（MuonClip），在不改前向图的前提下实现 15.5T token 零尖刺预训练。"><a href="https://arxiv.org/abs/2507.20534" target="_blank" rel="noopener">Kimi K2: Open Agentic Intelligence</a>. Kimi Team, Moonshot AI, 2025 (arXiv:2507.20534).</li>
+        </ol>
+    </div>
+
+    <footer class="post-footer" lang="en">
+        <ul class="post-tags">
+            <li><a href="../../?tag=Optimizers">Optimizers</a></li>
+            <li><a href="../../?tag=Muon">Muon</a></li>
+            <li><a href="../../?tag=Hyperball">Hyperball</a></li>
+            <li><a href="../../?tag=Pre-Training">Pre-Training</a></li>
+            <li><a href="../../?tag=Hypersphere">Hypersphere</a></li>
+            <li><a href="../../?tag=LLM%20Systems">LLM Systems</a></li>
+        </ul>
+        <nav class="paginav">
+            <a class="prev" href="../../"><span class="title">« All posts</span>Back to the list</a>
+            <a class="next" href="../../qk-norm-geometry/zh/"><span class="title">Next post »</span>The Geometry of QK Normalization: From Softmax Stability to Hyperspheres and Linear Attention</a>
+        </nav>
+    </footer>
+</article>
+</main>
+
+<footer class="footer" lang="en">
+    &copy; 2026 Chaoran Feng&nbsp;&nbsp;·&nbsp;&nbsp;<a href="../../../">Homepage</a>
+</footer>
+
+<script src="../../../assets/vendor/katex/katex.min.js"></script>
+<script src="../../../assets/vendor/katex/contrib/auto-render.min.js"></script>
+<script src="../../../assets/js/blog-post.js?v=20261208.9"></script>
+<script src="../opt-viz.js?v=20261208.9"></script>
+</body>
+</html>

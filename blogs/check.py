@@ -403,6 +403,15 @@ def check_article(page, slug, lang, has_zh):
     info['has_cites'] = bool(cites)
     info['ref_count'] = len(ref_items)
 
+    # inline equation cross-references
+    eq_ids = {n.attrs.get('id') for n in content.iter() if (n.attrs.get('id') or '').startswith('eq-')}
+    for a in content.find_all('a', cls='eq-ref'):
+        href = a.attrs.get('href', '')
+        if not re.fullmatch(r'#eq-\d+[a-z]?', href):
+            err(page, f'equation link "{href}" must have href="#eq-N"')
+        elif href[1:] not in eq_ids:
+            err(page, f'equation link {href} does not match any id="{href[1:]}" in post-content')
+
     # prose hygiene: no raw Markdown backticks outside <pre>/<code>, and no file.py#L123 line refs in prose
     prose_raw = ''.join(text_without(content, {'pre', 'code', 'script', 'style'}))
     if '`' in prose_raw:

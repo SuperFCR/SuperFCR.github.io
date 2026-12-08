@@ -14,6 +14,9 @@
             close: '关闭',
             refLabel: '参考资料',
             citeCard: '参考文献预览',
+            eqPrefix: (n) => `式 (${n})`,
+            jumpEq: '定位公式 ↕',
+            eqCard: '公式预览',
         }
         : {
             copy: 'Copy',
@@ -25,6 +28,9 @@
             close: 'Close',
             refLabel: 'Reference',
             citeCard: 'Reference preview',
+            eqPrefix: (n) => `Eq. (${n})`,
+            jumpEq: 'Jump to equation ↕',
+            eqCard: 'Equation preview',
         };
 
     const copyText = async (text) => {
@@ -223,10 +229,253 @@
         });
     }
 
-    // Glue trailing punctuation onto short inline math/code (+ adjacent citations) to avoid orphaned line-start marks
+    // 8b. Equation anchors (#eq-N), clickable 式 (N) / Eq. (N) jumps, and off-screen glass preview
+    if (content) {
+        const eqMap = new Map();
+        for (const kd of content.querySelectorAll('.katex-display')) {
+            const tagEl = kd.querySelector('.katex-tag, .tag');
+            const host = kd.closest('.eq-block') || kd;
+            let num = '';
+            if (tagEl) {
+                const m = (tagEl.textContent || '').trim().match(/^\((\d+[a-z]?)\)$/i);
+                if (m) num = m[1];
+            }
+            if (!num && host.id && host.id.startsWith('eq-')) {
+                num = host.id.slice(3);
+            }
+            if (!num) continue;
+            const eqId = `eq-${num}`;
+            if (!host.id) host.id = eqId;
+            eqMap.set(host.id, { id: host.id, num, host, kd });
+
+            if (tagEl) {
+                tagEl.dataset.eqId = host.id;
+                tagEl.title = `#${host.id}`;
+                tagEl.addEventListener('click', async () => {
+                    const url = `${window.location.origin}${window.location.pathname}#${host.id}`;
+                    window.history.replaceState(null, '', `#${host.id}`);
+                    try { await copyText(url); } catch (_) { /* ignore */ }
+                });
+            }
+        }
+
+        // Progressively auto-link plain-text 式 (N) / 公式 (N) / Eq. (N) across posts when #eq-N exists
+        if (eqMap.size) {
+            const eqTextRe = /(?:公?式|Eqs?\.|Equations?)\s*\((\d+[a-z]?)\)/g;
+            const walker = document.createTreeWalker(content, NodeFilter.SHOW_TEXT, {
+                acceptNode(node) {
+                    if (!node.nodeValue || !/(?:式|Eq|Equation)/.test(node.nodeValue)) return NodeFilter.FILTER_REJECT;
+                    const p = node.parentElement;
+                    if (!p || p.closest('a, code, pre, script, style, .katex, h1, h2, h3, h4, .ngpt-viz, .opt-viz, ol.references')) {
+                        return NodeFilter.FILTER_REJECT;
+                    }
+                    return NodeFilter.FILTER_ACCEPT;
+                },
+            });
+            const textNodes = [];
+            let cur;
+            while ((cur = walker.nextNode())) textNodes.push(cur);
+
+            for (const tn of textNodes) {
+                const text = tn.nodeValue;
+                eqTextRe.lastIndex = 0;
+                let match;
+                let lastIdx = 0;
+                let frag = null;
+                while ((match = eqTextRe.exec(text)) !== null) {
+                    const targetId = `eq-${match[1]}`;
+                    if (!eqMap.has(targetId)) continue;
+                    if (!frag) frag = document.createDocumentFragment();
+                    if (match.index > lastIdx) {
+                        frag.appendChild(document.createTextNode(text.slice(lastIdx, match.index)));
+                    }
+                    const a = document.createElement('a');
+                    a.className = 'eq-ref';
+                    a.href = `#${targetId}`;
+                    a.textContent = match[0];
+                    frag.appendChild(a);
+                    lastIdx = match.index + match[0].length;
+                }
+                if (frag) {
+                    if (lastIdx < text.length) frag.appendChild(document.createTextNode(text.slice(lastIdx)));
+                    tn.parentNode.replaceChild(frag, tn);
+                }
+            }
+        }
+
+        const eqLinks = Array.from(content.querySelectorAll('a.eq-ref[href^="#eq-"]'));
+        if (eqLinks.length && eqMap.size) {
+            const eqCard = document.createElement('aside');
+            eqCard.className = 'eq-card';
+            eqCard.setAttribute('role', 'dialog');
+            eqCard.setAttribute('aria-label', L.eqCard);
+            document.body.appendChild(eqCard);
+
+            let eqHighlightTimer = null;
+            let eqHideTimer = null;
+            let activeEqLink = null;
+            let eqOpenScrollY = 0;
+
+            const clearEqHide = () => {
+                if (eqHideTimer) {
+                    window.clearTimeout(eqHideTimer);
+                    eqHideTimer = null;
+                }
+            };
+
+            const clearPeeks = () => {
+                for (const el of content.querySelectorAll('.is-eq-peek')) el.classList.remove('is-eq-peek');
+            };
+
+            const closeEqCard = () => {
+                clearEqHide();
+                clearPeeks();
+                if (activeEqLink) {
+                    activeEqLink.classList.remove('is-active');
+                    activeEqLink = null;
+                }
+                eqCard.classList.remove('is-open');
+            };
+
+            const highlightEquation = (host) => {
+                for (const el of content.querySelectorAll('.is-eq-highlighted')) el.classList.remove('is-eq-highlighted');
+                void host.offsetWidth;
+                host.classList.add('is-eq-highlighted');
+                if (eqHighlightTimer) window.clearTimeout(eqHighlightTimer);
+                eqHighlightTimer = window.setTimeout(() => host.classList.remove('is-eq-highlighted'), 2400);
+            };
+
+            const jumpToEquation = (eqId) => {
+                const entry = eqMap.get(eqId);
+                if (!entry) return;
+                closeEqCard();
+                entry.host.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                window.history.pushState(null, '', `#${eqId}`);
+                highlightEquation(entry.host);
+                window.setTimeout(() => {
+                    if (!isEqVisible(entry.host)) {
+                        entry.host.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                    }
+                    highlightEquation(entry.host);
+                }, 550);
+            };
+
+            const positionEqCard = (trigger) => {
+                const rect = trigger.getBoundingClientRect();
+                const cw = eqCard.offsetWidth;
+                const ch = eqCard.offsetHeight;
+                const gap = 8;
+                const pad = 12;
+                const topPad = (header ? Math.ceil(header.getBoundingClientRect().height) : 0) + pad;
+
+                let top = rect.top - gap - ch;
+                if (top < topPad) {
+                    top = Math.min(rect.bottom + gap, Math.max(topPad, window.innerHeight - ch - pad));
+                }
+                const left = Math.min(
+                    Math.max(pad, window.innerWidth - cw - pad),
+                    Math.max(pad, rect.left + rect.width / 2 - cw / 2),
+                );
+                eqCard.style.left = `${Math.round(left)}px`;
+                eqCard.style.top = `${Math.round(top)}px`;
+            };
+
+            const isEqVisible = (host) => {
+                const r = host.getBoundingClientRect();
+                const topBound = (header ? Math.ceil(header.getBoundingClientRect().height) : 0) + 12;
+                return r.top >= topBound && r.bottom <= window.innerHeight - 16;
+            };
+
+            const previewEquation = (trigger) => {
+                if (window.matchMedia('(hover: none) and (pointer: coarse)').matches) return;
+                const eqId = (trigger.getAttribute('href') || '').slice(1);
+                const entry = eqMap.get(eqId);
+                if (!entry) return;
+                clearEqHide();
+                clearPeeks();
+
+                if (isEqVisible(entry.host)) {
+                    eqCard.classList.remove('is-open');
+                    entry.host.classList.add('is-eq-peek');
+                    return;
+                }
+
+                if (activeEqLink && activeEqLink !== trigger) activeEqLink.classList.remove('is-active');
+                activeEqLink = trigger;
+                activeEqLink.classList.add('is-active');
+                eqOpenScrollY = window.scrollY;
+
+                eqCard.textContent = '';
+                const head = document.createElement('div');
+                head.className = 'eq-card-head';
+                const badge = document.createElement('span');
+                badge.className = 'eq-card-badge';
+                badge.textContent = L.eqPrefix(entry.num);
+                head.appendChild(badge);
+
+                const jump = document.createElement('a');
+                jump.className = 'eq-card-jump';
+                jump.href = `#${entry.id}`;
+                jump.textContent = L.jumpEq;
+                jump.addEventListener('click', (ev) => {
+                    ev.preventDefault();
+                    jumpToEquation(entry.id);
+                });
+                head.appendChild(jump);
+                eqCard.appendChild(head);
+
+                const body = document.createElement('div');
+                body.className = 'eq-card-body';
+                body.appendChild(entry.kd.cloneNode(true));
+                eqCard.appendChild(body);
+
+                eqCard.classList.add('is-open');
+                positionEqCard(trigger);
+            };
+
+            const scheduleEqClose = () => {
+                clearEqHide();
+                clearPeeks();
+                eqHideTimer = window.setTimeout(closeEqCard, 150);
+            };
+
+            for (const a of eqLinks) {
+                const eqId = (a.getAttribute('href') || '').slice(1);
+                if (!eqMap.has(eqId)) continue;
+                a.addEventListener('click', (ev) => {
+                    ev.preventDefault();
+                    jumpToEquation(eqId);
+                });
+                a.addEventListener('mouseenter', () => previewEquation(a));
+                a.addEventListener('mouseleave', scheduleEqClose);
+                a.addEventListener('focus', () => previewEquation(a));
+                a.addEventListener('blur', scheduleEqClose);
+            }
+
+            eqCard.addEventListener('mouseenter', clearEqHide);
+            eqCard.addEventListener('mouseleave', scheduleEqClose);
+            window.addEventListener('scroll', () => {
+                if (eqCard.classList.contains('is-open') && Math.abs(window.scrollY - eqOpenScrollY) > 36) {
+                    closeEqCard();
+                }
+            }, { passive: true });
+        }
+
+        if (window.location.hash.startsWith('#eq-')) {
+            const initEq = eqMap.get(window.location.hash.slice(1));
+            if (initEq) {
+                window.requestAnimationFrame(() => {
+                    initEq.host.classList.add('is-eq-highlighted');
+                    window.setTimeout(() => initEq.host.classList.remove('is-eq-highlighted'), 2400);
+                });
+            }
+        }
+    }
+
+    // Glue trailing punctuation onto short inline math/code/eq-ref (+ adjacent citations) to avoid orphaned line-start marks
     if (content) {
         const trailPunctRe = /^([。，；：！？）、.,;:!?)\]]+)/;
-        for (const el of content.querySelectorAll('.katex, code')) {
+        for (const el of content.querySelectorAll('.katex, code, a.eq-ref')) {
             if (el.closest('.katex-display, pre, .nowrap-tail')) continue;
             let anchor = el;
             while (
