@@ -2,7 +2,7 @@
 //   1. [data-story="muon"]      -> 4 Acts: (1) Element-wise vs Matrix, (2) Newton-Schulz + k slider + hover cobweb,
 //                                          (3) Coupled Canyon Trajectory & Trust Region + kappa slider,
 //                                          (4) Hybrid LLM Architecture & State Memory DOM Stage
-//   2. [data-story="hyperball"] -> 3 Acts: (1) Weight-Decay R* Tug-of-War vs Hypersphere R + R*/R slider,
+//   2. [data-story="hyperball"] -> 3 Acts: (1) Rotational Equilibrium R* vs Hypersphere Retraction R + R*/R slider,
 //                                          (2) Cosine Annealing Norm Lag & Overtake + R*_peak slider,
 //                                          (3) Cross-Width Optimal LR Transfer (MuonW drift vs MuonH alignment)
 // Zero external dependencies; reactive to light/dark theme and mobile/desktop viewports.
@@ -399,16 +399,16 @@
                 // -------------------------------------------------------------
                 {
                     duration: 7.2,
-                    tab: zh ? '1. 逐元素 vs 矩阵' : '1. Element-wise vs Matrix',
+                    tab: zh ? '1. 对角缩放 vs 谱正交' : '1. Diagonal vs Spectral',
                     title: zh
-                        ? '1. 核心直觉：逐元素缩放 vs. 矩阵整体正交化'
-                        : '1. Core Intuition: Element-Wise Scaling vs. Matrix Orthogonalization',
+                        ? '1. 方向预处理：逐坐标对角缩放 vs. 矩阵谱正交化'
+                        : '1. Directional Preconditioning: Coordinate-Wise Scaling vs. Matrix Orthogonalization',
                     sub: zh
-                        ? '同一 6×6 病态动量矩阵（强低秩主成分 + 微弱正交细节）：对比 AdamW 逐标量处理与 Muon 整体极分解正交化。'
-                        : 'On the same ill-conditioned 6×6 momentum matrix, contrast AdamW scalar rescaling against Muon full-matrix polar orthogonalization.',
+                        ? '同一 6×6 病态动量矩阵（强低秩主成分 + 微弱正交子空间）：对比 AdamW 逐坐标对角归一化与 Muon 极分解谱正交化。'
+                        : 'On the same ill-conditioned 6×6 momentum matrix, contrast AdamW diagonal rescaling against Muon polar orthogonalization.',
                     takeaway: zh
-                        ? '<strong>核心结论：</strong>AdamW 把矩阵打散成 36 个独立标量，更新仍被低秩主方向垄断；Muon 保留 2D 算子结构，将所有正交子空间拉到同等更新预算。'
-                        : '<strong>Key takeaway:</strong> AdamW shatters 2D weights into 36 isolated scalars still dominated by rank-1 modes; Muon equalizes every orthogonal subspace.',
+                        ? '<strong>核心结论：</strong>AdamW 按坐标独立归一化，更新仍受主导奇异方向支配；Muon 保留二维线性算子结构，使各正交奇异子空间获得均衡更新幅度。'
+                        : '<strong>Key takeaway:</strong> Coordinate-wise AdamW remains dominated by leading singular modes; Muon equalizes singular values across all orthogonal subspaces.',
                     render(ctx, W, H, p, pal) {
                         ctx.clearRect(0, 0, W, H);
                         const compact = W < 540;
@@ -1197,7 +1197,7 @@
             ],
             acts: [
                 // -------------------------------------------------------------
-                // ACT 1: Weight-Decay R* Tug-of-War vs Hyperball Retraction
+                // ACT 1: Rotational Equilibrium R* vs Hypersphere Retraction
                 // -------------------------------------------------------------
                 {
                     duration: 6.4,
@@ -1213,16 +1213,16 @@
                             return 'redraw';
                         },
                     },
-                    tab: zh ? '1. 平衡半径 vs 超球面' : '1. Equilibrium R* vs Hypersphere',
+                    tab: zh ? '1. 旋转平衡 vs 球面回缩' : '1. Rotational Eq. vs Retraction',
                     title: zh
-                        ? '1. 核心直觉：Weight Decay 勾股拔河 vs. Hyperball 超球面投影'
-                        : '1. Core Intuition: Weight-Decay Tug-of-War vs. Hyperball Retraction',
+                        ? '1. 范数动力学：解耦衰减旋转平衡 R* vs. 超球面流形回缩 R'
+                        : '1. Norm Dynamics: Rotational Equilibrium R* vs. Hypersphere Retraction R',
                     sub: zh
-                        ? '尺度不变层仅对方向角敏感：MuonW 靠径向收缩与切向步长拔河推向平衡球 R*；MuonH 直接径向投影锁定恒定半径 R。'
-                        : 'Scale-invariant layers depend only on angle: MuonW spirals toward equilibrium R* while MuonH retracts onto fixed radius R.',
+                        ? '尺度不变线性层仅对方向角敏感：MuonW 由径向衰减与正交步长收敛至旋转平衡半径 R*；MuonH 通过流形回缩保持恒定范数 R。'
+                        : 'Scale-invariant layers depend only on angle: MuonW relaxes toward rotational equilibrium R* while MuonH retracts onto fixed radius R.',
                     takeaway: zh
-                        ? '<strong>核心结论：</strong>Hyperball 将权重与切向步幅双双锚定在初始半径 R 上，彻底约去模长与维度缩放因子，省去超参 λ 并令 Δφₜ ≈ ηₜ。'
-                        : '<strong>Key takeaway:</strong> Anchoring both weights and steps to radius R cancels norm and dimension drift, removing λ and binding Δφₜ ≈ ηₜ.',
+                        ? '<strong>核心结论：</strong>Hyperball 将参数与切向步幅同步约束在初始球面半径 R 上，代数消去范数与维度缩放因子，省去超参 λ 并令 Δφₜ ≈ ηₜ。'
+                        : '<strong>Key takeaway:</strong> Constraining weights and steps to radius R algebraically cancels norm and dimension factors, removing λ and binding Δφₜ ≈ ηₜ.',
                     render(ctx, W, H, prog, pal) {
                         ctx.clearRect(0, 0, W, H);
                         const compact = W < 540;
@@ -1380,12 +1380,12 @@
 
                         const curRW = drawPolarPanel(
                             leftRect,
-                            zh ? 'MuonW / AdamW：勾股拔河膨胀向 R*' : 'MuonW / AdamW: Spiral to Equilibrium R*',
+                            zh ? 'MuonW / AdamW：向旋转平衡半径 R* 松弛' : 'MuonW / AdamW: Relaxation to Equilibrium R*',
                             false
                         );
                         drawPolarPanel(
                             rightRect,
-                            zh ? 'MuonH / AdamH：超球面 R 径向投影' : 'MuonH / AdamH: Retraction onto Sphere R',
+                            zh ? 'MuonH / AdamH：超球面 R 流形回缩' : 'MuonH / AdamH: Spherical Retraction onto R',
                             true
                         );
 
@@ -1416,16 +1416,16 @@
                             return 'replay';
                         },
                     },
-                    tab: zh ? '2. 退火滞后与反超' : '2. Annealing Lag & Overtake',
+                    tab: zh ? '2. 退火松弛滞后' : '2. Annealing Relaxation Lag',
                     title: zh
-                        ? '2. Cosine 退火期的半径收缩滞后与中后期反超'
-                        : '2. Cosine Annealing Radius Lag and Mid-to-Late Overtake',
+                        ? '2. Cosine 退火期的范数松弛滞后与中后期收敛反超'
+                        : '2. Cosine Annealing Norm Relaxation Lag and Mid-to-Late Overtake',
                     sub: zh
-                        ? '退火后期 ηₜ → 0 使松弛常数 τₜ = 1/(2ηₜλ) 拉长：MuonW 因历史大模长压低有效角速度，MuonH 全程锁定半径 R 完成反超。'
-                        : 'As ηₜ anneals, τₜ = 1/(2ηₜλ) stretches: MuonW’s inflated norm suppresses angular steps while fixed-R MuonH overtakes.',
+                        ? '退火期 ηₜ → 0 使指数松弛时间常数 τₜ = 1/(2ηₜλ) 拉长：MuonW 受偏大历史范数抑制有效角步长，MuonH 保持恒定范数 R 完成反超。'
+                        : 'As ηₜ anneals, relaxation constant τₜ = 1/(2ηₜλ) stretches: MuonW’s lagging norm suppresses angular steps while fixed-R MuonH overtakes.',
                     takeaway: zh
-                        ? '<strong>核心结论：</strong>MuonW 开局借偏小初始半径短暂冲刺，退火期却被收缩滞后的分母 ‖θₜ‖ 拖慢角步长；MuonH 无模长滞后，在退火阶段稳定反超。'
-                        : '<strong>Key takeaway:</strong> MuonW sprints briefly while ‖θ₀‖ < R* but stalls under annealing norm lag; zero-lag MuonH sustains exploration and overtakes.',
+                        ? '<strong>核心结论：</strong>MuonW 初期因 ‖θ₀‖ < R* 具有较高瞬时角步长，退火期则受范数松弛滞后抑制；MuonH 全程无松弛滞后，在退火阶段实现收敛反超。'
+                        : '<strong>Key takeaway:</strong> MuonW has higher initial angular rate while ‖θ₀‖ < R* but stalls under annealing norm lag; lag-free MuonH overtakes during decay.',
                     render(ctx, W, H, prog, pal) {
                         ctx.clearRect(0, 0, W, H);
                         const compact = W < 540;
@@ -1624,7 +1624,7 @@
                             ctx.font = `500 10.5px ${pal.mono}`;
                             ctx.fillStyle = pal.sub;
                             ctx.fillText(
-                                zh ? '前期 MuonW 冲刺 · 中后期 MuonH 反超' : 'Early MuonW sprint · Late MuonH overtake',
+                                zh ? '初期小范数高角步长 · 退火期 MuonH 反超' : 'High initial angular rate · Late MuonH overtake',
                                 gx + gw * 0.5,
                                 gy + gh + 18
                             );

@@ -3,8 +3,8 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <meta name="description" content="A unified Pre-Norm geometric treatment of LLM optimizers from SGD and AdamW to Muon, AdamH, and MuonH (Hyperball): spectral orthogonalization via msign and Newton-Schulz, rotational equilibrium tug-of-war, hypersphere angular step binding, and distributed systems trade-offs.">
-    <title>From SGD to MuonH: The Geometric Evolution of LLM Optimizers — Direction Sculpting and Hypersphere Angular Steps | Chaoran Feng</title>
+    <meta name="description" content="A unified Pre-Norm geometric tutorial on LLM optimizers from SGD and AdamW to Muon, AdamH, and MuonH (Hyperball): spectral orthogonalization via msign and Newton-Schulz, rotational equilibrium norm dynamics, hypersphere retraction, and distributed systems trade-offs.">
+    <title>From SGD to MuonH: The Geometric Evolution of LLM Optimizers — Spectral Orthogonalization and Hypersphere Retraction | Chaoran Feng</title>
     <link rel="canonical" href="https://www.falcary.com/blogs/optimizer-geometry/">
     <link rel="alternate" hreflang="en" href="https://www.falcary.com/blogs/optimizer-geometry/">
     <link rel="alternate" hreflang="zh-CN" href="https://www.falcary.com/blogs/optimizer-geometry/zh/">
@@ -15,15 +15,15 @@
     <script src="../../assets/js/analytics-init.js?v=20260906" data-measurement-id="G-E3G650ZKVZ"></script>
     <meta property="og:type" content="article">
     <meta property="og:site_name" content="Chaoran Feng">
-    <meta property="og:title" content="From SGD to MuonH: The Geometric Evolution of LLM Optimizers — Direction Sculpting and Hypersphere Angular Steps">
-    <meta property="og:description" content="Unifying SGD, AdamW, Muon, and Hyperball (AdamH / MuonH) along two orthogonal axes: matrix spectral direction sculpting and constant-radius hypersphere angular step control.">
+    <meta property="og:title" content="From SGD to MuonH: The Geometric Evolution of LLM Optimizers — Spectral Orthogonalization and Hypersphere Retraction">
+    <meta property="og:description" content="Unifying SGD, AdamW, Muon, and Hyperball (AdamH / MuonH) along two orthogonal axes: matrix spectral preconditioning and constant-radius hypersphere retraction.">
     <meta property="og:url" content="https://www.falcary.com/blogs/optimizer-geometry/">
     <meta property="og:image" content="https://www.falcary.com/blogs/optimizer-geometry/cover.webp">
     <meta name="twitter:card" content="summary_large_image">
     <link rel="preload" href="../../assets/fonts/inter-latin.woff2" as="font" type="font/woff2" crossorigin>
     <link rel="stylesheet" href="../../assets/vendor/katex/katex.min.css">
-    <link rel="stylesheet" href="../../assets/css/blog.css?v=20261208.10">
-    <script src="../../assets/js/blog-theme.js?v=20261208.10"></script>
+    <link rel="stylesheet" href="../../assets/css/blog.css?v=20261208.11">
+    <script src="../../assets/js/blog-theme.js?v=20261208.11"></script>
 </head>
 <body>
 
@@ -53,7 +53,7 @@
             <div class="lang-switch" role="navigation" aria-label="Language"><a href="./" class="active" aria-current="page">EN</a><a href="./zh/">中文</a></div>
         </div>
         <span class="post-type type-deep-dive">Deep Dive</span>
-        <h1 class="post-title">From SGD to MuonH: The Geometric Evolution of LLM Optimizers — Direction Sculpting and Hypersphere Angular Steps</h1>
+        <h1 class="post-title">From SGD to MuonH: The Geometric Evolution of LLM Optimizers — Spectral Orthogonalization and Hypersphere Retraction</h1>
         <div class="post-meta">
             <span>December 8, 2026</span>
             <span>24 min read</span>
@@ -65,31 +65,31 @@
         <summary>Table of Contents</summary>
         <div class="inner">
         <ul>
-            <li><a href="#unified-framework">Notation and Unified Update Framework</a></li>
-            <li><a href="#elementwise-era">From SGD to AdamW: SNR and Decoupling</a>
+            <li><a href="#unified-framework">Notation and General Update Framework</a></li>
+            <li><a href="#elementwise-era">From SGD to AdamW: Diagonal Preconditioning and Decoupling</a>
                 <ul>
-                    <li><a href="#adam-snr-controller">Adam as an Element-Wise SNR Controller</a></li>
-                    <li><a href="#decoupled-weight-decay">Adam vs. AdamW: Decoupling Radial Shrinkage</a></li>
+                    <li><a href="#adam-snr-controller">Adam as Coordinate-Wise SNR Estimation</a></li>
+                    <li><a href="#decoupled-weight-decay">Adam vs. AdamW: Decoupled Weight Decay</a></li>
                 </ul>
             </li>
             <li><a href="#muon-spectral-orthogonalization">Muon and Matrix Spectral Orthogonalization</a>
                 <ul>
-                    <li><a href="#matrix-sign-geometry">Matrix Sign and Optimal Orthogonal Projection</a></li>
-                    <li><a href="#newton-schulz-iteration">Newton-Schulz Iteration in Singular-Value Space</a></li>
+                    <li><a href="#matrix-sign-geometry">Matrix Sign Function and Orthogonal Manifold Projection</a></li>
+                    <li><a href="#newton-schulz-iteration">Newton-Schulz Polynomial Fixed-Point Iteration</a></li>
                 </ul>
             </li>
             <li><a href="#hyperball-optimization">From Weight Decay to Hyperball: AdamH and MuonH</a>
                 <ul>
-                    <li><a href="#forward-backward-duality">Duality with Forward Normalization Geometry</a></li>
-                    <li><a href="#scale-invariance-orthogonality">Scale Invariance and Momentum Tailwind Drift</a></li>
-                    <li><a href="#rotational-equilibrium">Pythagorean Tug-of-War and Equilibrium Radius</a></li>
-                    <li><a href="#hyperball-retraction">Hyperball Retraction and Automatic Weight Decay</a></li>
+                    <li><a href="#forward-backward-duality">Duality Between Forward Normalization and Manifold Constraints</a></li>
+                    <li><a href="#scale-invariance-orthogonality">Scale Invariance, Tangent Orthogonality, and Autocorrelation</a></li>
+                    <li><a href="#rotational-equilibrium">Rotational Equilibrium and Annealing Relaxation Lag</a></li>
+                    <li><a href="#hyperball-retraction">Hypersphere Retraction and Equivalent Dynamic Weight Decay</a></li>
                 </ul>
             </li>
-            <li><a href="#effective-lr-and-systems">Schedule Equivalence and Systems Challenges</a>
+            <li><a href="#effective-lr-and-systems">Effective Angular Learning Rate and Distributed Systems</a>
                 <ul>
-                    <li><a href="#effective-lr-equivalence">Angular Velocity Matching and Schedule Binding</a></li>
-                    <li><a href="#distributed-infra-challenges">Distributed Sharding, Fused Weights, and Precision</a></li>
+                    <li><a href="#effective-lr-equivalence">Bidirectional Effective-LR Matching and Schedule Design</a></li>
+                    <li><a href="#distributed-infra-challenges">Distributed Sharding, Fused-Weight Slicing, and Precision</a></li>
                 </ul>
             </li>
             <li><a href="#citation">Citation</a></li>
@@ -101,18 +101,18 @@
     <div class="post-content">
         <p>Across recent frontier technical reports and open pre-training pipelines, a clear shift has emerged: after nearly a decade as the unchallenged default for Transformer training, <strong>AdamW</strong> is giving way to matrix- and manifold-aware optimizers. From DeepSeek-V4 / V4.1<a class="cite" href="#ref-1">[1]</a> and MiniMax-M4<a class="cite" href="#ref-2">[2]</a> adopting <strong>Muon</strong> across trunk weight matrices, to Open Athena's <a href="../marin/">Marin 535B</a><a class="cite" href="#ref-3">[3]</a> and Reflection AI's Beam 2<a class="cite" href="#ref-4">[4]</a> moving further to <strong>MuonH (Hyperball Optimization)</strong>, optimizer geometry has returned to the center of pre-training scaling.</p>
 
-        <p>When first learning deep learning, it is tempting to view these optimizers as an assortment of unrelated heuristics: Momentum adds inertia, RMSProp rescales per-coordinate learning rates, AdamW patches L2 regularization, Muon introduces matrix orthogonalization, and Hyperball pins weights onto a sphere.</p>
+        <p>In introductory treatments, these optimizers often appear as an assortment of separate empirical modifications: Momentum smooths historical gradients, RMSProp introduces coordinate-wise second-moment scaling, AdamW decouples L2 penalties from adaptive preconditioning, Muon applies matrix orthogonalization, and Hyperball constrains weight matrices to a constant-radius hypersphere.</p>
 
-        <p>Viewed from the geometry of modern <strong>Pre-Norm</strong> architectures, however, the entire trajectory from SGD to MuonH resolves into two orthogonal questions:</p>
+        <p>Analyzed through the geometry of modern <strong>Pre-Norm</strong> architectures, however, the progression from SGD to MuonH addresses two orthogonal subproblems:</p>
 
         <ol>
-            <li><strong>Direction Sculpting:</strong> under ill-conditioned curvature and stochastic gradient noise, how should we shape an isotropic update direction $u_t$? This axis progresses from raw SGD gradients to Adam's coordinate-wise signal-to-noise normalization and finally to Muon's matrix spectral orthogonalization $\operatorname{msign}$.</li>
-            <li><strong>Magnitude &amp; Angular Step Control:</strong> inside scale-invariant linear layers, how should we govern parameter norm $\|\theta_t\|$ so that the true rotational velocity $\Delta\phi_t$ tracks our intended schedule? This axis progresses from coupled L2 penalties to AdamW / MuonW equilibrium-radius tug-of-war and finally to AdamH / MuonH hypersphere retraction.</li>
+            <li><strong>Directional Preconditioning:</strong> under ill-conditioned curvature and stochastic gradient noise, how should we precondition the raw gradient to obtain a subspace-balanced update direction $u_t$? This axis progresses from raw SGD gradients to Adam's diagonal coordinate-wise signal-to-noise normalization and finally to Muon's matrix spectral orthogonalization $\operatorname{msign}$.</li>
+            <li><strong>Norm &amp; Angular Step Control:</strong> inside scale-invariant linear layers, how should we govern parameter norm $\|\theta_t\|$ so that single-step angular displacement $\Delta\phi_t$ accurately follows the prescribed learning-rate schedule? This axis progresses from coupled L2 regularization to decoupled weight decay's rotational equilibrium $R^\star$ (AdamW / MuonW) and finally to hypersphere manifold retraction (AdamH / MuonH).</li>
         </ol>
 
-        <p>These notes place the full progression from SGD to MuonH under a single notation system, connecting algebraic derivations, geometric intuition, empirical ablations, and distributed systems trade-offs.</p>
+        <p>This tutorial develops the full progression from SGD to MuonH under a unified notation system, connecting algebraic derivations, spectral and Riemannian geometry, empirical ablations, and distributed systems costs.</p>
 
-        <h2 id="unified-framework">Notation and Unified Update Framework<a class="anchor" href="#unified-framework" aria-hidden="true">#</a></h2>
+        <h2 id="unified-framework">Notation and General Update Framework<a class="anchor" href="#unified-framework" aria-hidden="true">#</a></h2>
 
         <p>Because notation varies widely across papers (momentum is alternately denoted $v_t$ or $m_t$, weights $\theta$ or $W$), we adopt the unified conventions below throughout, where subscript $t = 1, 2, \dots$ indexes outer training steps from initialization $\theta_0$:</p>
 
@@ -135,15 +135,15 @@
         </table>
         </div>
 
-        <p>Under this notation, every optimizer examined in this post fits into a single update skeleton:</p>
+        <p>Under this notation, every optimizer examined below is an instance of the general update form:</p>
 
         <div id="eq-1" class="eq-block">$$\theta_t = \mathcal{P}\!\Big( (1 - \eta_t \lambda)\theta_{t-1} - \eta_t u_t \Big) \tag{1}$$</div>
 
-        <p>Here $u_t$ determines <strong>which direction to step</strong>, while $(1 - \eta_t\lambda)$ and the manifold projection operator $\mathcal{P}(\cdot)$ determine <strong>what radius sphere the parameters inhabit</strong>.</p>
+        <p>Here $u_t$ specifies the <strong>preconditioned update direction</strong>, while the contraction factor $(1 - \eta_t\lambda)$ and manifold retraction/projection operator $\mathcal{P}(\cdot)$ govern the <strong>parameter norm and hypersphere radius</strong>.</p>
 
-        <h2 id="elementwise-era">From SGD to AdamW: SNR and Decoupling<a class="anchor" href="#elementwise-era" aria-hidden="true">#</a></h2>
+        <h2 id="elementwise-era">From SGD to AdamW: Diagonal Preconditioning and Decoupling<a class="anchor" href="#elementwise-era" aria-hidden="true">#</a></h2>
 
-        <h3 id="adam-snr-controller">Adam as an Element-Wise SNR Controller<a class="anchor" href="#adam-snr-controller" aria-hidden="true">#</a></h3>
+        <h3 id="adam-snr-controller">Adam as Coordinate-Wise SNR Estimation<a class="anchor" href="#adam-snr-controller" aria-hidden="true">#</a></h3>
 
         <p>Plain <strong>SGD</strong> steps directly along the negative current gradient, $\theta_t = \theta_{t-1} - \eta_t g_t$. Across the narrow, curved canyons typical of deep network loss landscapes (pathological curvature), cross-canyon walls are steep while the valley floor slopes gently. Sharing a single scalar learning rate $\eta_t$ across every coordinate forces a poor compromise: either $\eta_t$ is large enough to oscillate across the walls, or small enough to stall along the valley floor.</p>
 
@@ -169,7 +169,7 @@
             <li>When a coordinate oscillates heavily under mini-batch noise, opposite signs cancel in the numerator ($\hat{m}_t \approx 0$) while squared magnitudes remain large in $\hat{v}_t$, automatically shrinking steps along uncertain axes.</li>
         </ul>
 
-        <h3 id="decoupled-weight-decay">Adam vs. AdamW: Decoupling Radial Shrinkage<a class="anchor" href="#decoupled-weight-decay" aria-hidden="true">#</a></h3>
+        <h3 id="decoupled-weight-decay">Adam vs. AdamW: Decoupled Weight Decay<a class="anchor" href="#decoupled-weight-decay" aria-hidden="true">#</a></h3>
 
         <p>Under standard SGD, adding an L2 penalty $\frac{\lambda}{2}\|\theta\|^2$ to the objective is algebraically identical to multiplicative weight decay $(1 - \eta_t\lambda)\theta_{t-1}$. Once an adaptive denominator $\sqrt{\hat{v}_t}$ enters, the two diverge sharply<a class="cite" href="#ref-7">[7]</a>:</p>
 
@@ -187,7 +187,7 @@
 
         <p><strong>Muon (MomentUm Orthogonalized by Newton-Schulz)</strong><a class="cite" href="#ref-8">[8]</a> addresses this directly: because a 2D weight matrix acts as a linear operator, replace coordinate-wise $\operatorname{sign}$ with the <strong>matrix sign function $\operatorname{msign}$</strong> applied to the entire momentum matrix.</p>
 
-        <h3 id="matrix-sign-geometry">Matrix Sign and Optimal Orthogonal Projection<a class="anchor" href="#matrix-sign-geometry" aria-hidden="true">#</a></h3>
+        <h3 id="matrix-sign-geometry">Matrix Sign Function and Orthogonal Manifold Projection<a class="anchor" href="#matrix-sign-geometry" aria-hidden="true">#</a></h3>
 
         <p>Following Jianlin Su's algebraic exposition<a class="cite" href="#ref-9">[9]</a>, start from the scalar sign function for any non-zero $x \in \mathbb{R}$:</p>
 
@@ -219,7 +219,7 @@
         </table>
         </div>
 
-        <p>From a <strong>variational projection</strong> standpoint (illustrated on a full-rank square matrix $m = n = r$), Signum and Muon solve parallel nearest-mold problems:</p>
+        <p>From a <strong>variational projection</strong> perspective (shown for a full-rank square matrix $m = n = r$; rectangular matrices generalize to the semi-orthogonal Stiefel manifold), Signum and Muon compute minimum-distance Frobenius projections onto hypercube vertices and the orthogonal group, respectively (equivalently, steepest-descent directions under $\ell_\infty$ and spectral norm balls):</p>
 
         <div id="eq-9" class="eq-block">$$\operatorname{sign}(m_t) = \arg\min_{O \in \{-1, 1\}^{n \times n}} \|m_t - O\|^2 \qquad \Longleftrightarrow \qquad \operatorname{msign}(m_t) = \arg\min_{O^\top O = I} \|m_t - O\|^2 \tag{9}$$</div>
 
@@ -233,7 +233,7 @@
 
         <p>Because $U, V, O$ are orthogonal, $X := V^\top O^\top U$ is also orthogonal, so every entry satisfies $X_{i,i} \le 1$. With $\sigma_i &gt; 0$, the weighted sum reaches its upper bound if and only if $X_{i,i} = 1$ for every $i$; unit row norms then force all off-diagonal entries to zero, giving $V^\top O^\top U = I \implies O = U V^\top$.</p>
 
-        <h3 id="newton-schulz-iteration">Newton-Schulz Iteration in Singular-Value Space<a class="anchor" href="#newton-schulz-iteration" aria-hidden="true">#</a></h3>
+        <h3 id="newton-schulz-iteration">Newton-Schulz Polynomial Fixed-Point Iteration<a class="anchor" href="#newton-schulz-iteration" aria-hidden="true">#</a></h3>
 
         <p>Computing exact SVDs at every step is slow and poorly suited to GPU Tensor Cores. Muon replaces SVD with pure-GEMM <strong>Newton-Schulz polynomial iteration</strong> approximating $m_t (m_t^\top m_t)^{-1/2}$ (denoting inner iteration index by $k$ to distinguish from outer training step $t$).</p>
 
@@ -269,7 +269,7 @@
 
         <p>Whereas Muon redesigned the <strong>update direction $u_t$</strong> in <a class="eq-ref" href="#eq-1">Eq. (1)</a>, Wen et al.'s <em>Hyperball Optimization</em><a class="cite" href="#ref-11">[11]</a>—introducing <strong>AdamH</strong> and <strong>MuonH</strong>—targeted the radial half of the update: what role does Weight Decay actually play in modern networks, and why not control parameter norms directly? (The authors omit the letter W from AdamH / MuonH deliberately, because <strong>H (Hyperball) replaces Weight Decay (W) altogether</strong>.)</p>
 
-        <h3 id="forward-backward-duality">Duality with Forward Normalization Geometry<a class="anchor" href="#forward-backward-duality" aria-hidden="true">#</a></h3>
+        <h3 id="forward-backward-duality">Duality Between Forward Normalization and Manifold Constraints<a class="anchor" href="#forward-backward-duality" aria-hidden="true">#</a></h3>
 
         <p>In an earlier post on <a href="../qk-norm-geometry/">The Geometry of QK Normalization</a>, we traced a parallel arc on the <strong>forward activation side</strong>: from QK-Norm decoupling residual-stream norm growth from attention logits, to DeltaNet enforcing unit-norm keys for Householder spectral stability, to <strong>nGPT</strong><a class="cite" href="#ref-12">[12]</a> constraining all hidden states and weight vectors onto the unit hypersphere $\mathbb{S}^{d-1}$. Every step stripped away redundant radial degrees of freedom so updates acted purely on direction.</p>
 
@@ -280,35 +280,35 @@
             <li><strong>Where isotropy belongs—updates vs. weights:</strong> at the end of <a href="../qk-norm-geometry/">the QK-Norm notes</a>, we saw that Softmax Attention relies on anisotropic local clustering on the sphere to carry contextual interaction. Translating that insight to <strong>MuonH</strong> reveals a clean division of labor: MuonH enforces spectral isotropy on each <strong>update $u_t$</strong> via $\operatorname{msign}$ (granting every orthogonal subspace equal exploration step size), while Hyperball constrains only the total Frobenius radius of <strong>weights $\theta_t$</strong> without forcing $\theta_t$ itself to be orthogonal.</li>
         </ol>
 
-        <h3 id="scale-invariance-orthogonality">Scale Invariance and Momentum Tailwind Drift<a class="anchor" href="#scale-invariance-orthogonality" aria-hidden="true">#</a></h3>
+        <h3 id="scale-invariance-orthogonality">Scale Invariance, Tangent Orthogonality, and Autocorrelation<a class="anchor" href="#scale-invariance-orthogonality" aria-hidden="true">#</a></h3>
 
-        <p>Whenever a 2D weight matrix obeys positive homogeneity $\mathcal{L}(\rho \theta) = \mathcal{L}(\theta)$ for all $\rho &gt; 0$, differentiating with respect to $\rho$ at $\rho = 1$ yields Euler's homogeneous function theorem:</p>
+        <p>Whenever a 2D weight matrix obeys zero-degree positive homogeneity $\mathcal{L}(\rho \theta) = \mathcal{L}(\theta)$ for all $\rho &gt; 0$, differentiating with respect to $\rho$ at $\rho = 1$ yields Euler's homogeneous function theorem:</p>
 
         <div id="eq-15" class="eq-block">$$\frac{d}{d\rho}\mathcal{L}(\rho \theta_{t-1})\Big|_{\rho=1} = \langle \theta_{t-1}, \nabla_\theta \mathcal{L}(\theta_{t-1}) \rangle = \langle \theta_{t-1}, g_t \rangle = 0 \tag{15}$$</div>
 
-        <p>Consequently, <strong>the raw gradient $g_t$ is strictly orthogonal ($90^\circ$) to the current parameter $\theta_{t-1}$</strong>—tangent to the hypersphere—and all functional evolution of the layer is governed by the single-step angular rotation $\Delta\phi_t = \angle(\theta_{t-1}, \theta_t)$.</p>
+        <p>Consequently, <strong>the raw gradient $g_t$ lies strictly in the tangent space of the hypersphere at $\theta_{t-1}$ ($g_t \perp \theta_{t-1}$)</strong>, and all functional evolution of the layer is governed by the single-step angular displacement $\Delta\phi_t = \angle(\theta_{t-1}, \theta_t)$.</p>
 
-        <p>One crucial subtlety deserves care: <strong>exact orthogonality $\langle \theta_{t-1}, g_t \rangle = 0$ for raw gradients does not imply exact orthogonality $\langle \theta_{t-1}, u_t \rangle = 0$ for preconditioned updates</strong>. Passing from $g_t$ to $u_t$ introduces three shifts:</p>
+        <p>One distinction requires care: <strong>exact tangent orthogonality $\langle \theta_{t-1}, g_t \rangle = 0$ for raw gradients does not imply $\langle \theta_{t-1}, u_t \rangle = 0$ after preconditioning</strong>. Passing from $g_t$ to $u_t$ introduces three geometric effects:</p>
 
         <ul>
-            <li><strong>Anisotropic preconditioning tilt:</strong> dividing coordinate-wise by $\sqrt{\hat{v}_t}$ or applying $\operatorname{msign}$ slightly perturbs zero inner products (for instance, $\theta = [1, 1, 1]^\top$ and $g = [2, -1, -1]^\top$ satisfy $\langle \theta, g \rangle = 0$, whereas $\langle \theta, \operatorname{sign}(g) \rangle = -1$), though single-step tilt remains small in high dimensions.</li>
-            <li><strong>Momentum autocorrelation tailwind (dominant effect):</strong> because $\theta_{t-1} \approx -\eta \sum_{j \ge 1}(1 - \eta\lambda)^{j-1} u_{t-j}$ accumulates past negative updates and momentum correlates $u_t$ positively with recent $u_{t-j}$, the cosine $c_t = \frac{\langle \theta_{t-1}, u_t \rangle}{\|\theta_{t-1}\|\|u_t\|}$ takes a systematic small negative value ($|c_t| \approx 0.02\text{–}0.05$ in typical pre-training, i.e., an angle of $91^\circ\text{–}93^\circ$ pushing $-\eta_t u_t$ slightly outward).</li>
+            <li><strong>Anisotropic preconditioning deflection:</strong> coordinate-wise scaling by $\hat{v}_t^{-1/2}$ or applying $\operatorname{msign}$ generally perturbs zero inner products (for instance, $\theta = [1, 1, 1]^\top$ and $g = [2, -1, -1]^\top$ satisfy $\langle \theta, g \rangle = 0$, whereas $\langle \theta, \operatorname{sign}(g) \rangle = -1$), though single-step deflection remains small in high dimensions.</li>
+            <li><strong>Radial expansion from cross-step momentum autocorrelation (dominant term):</strong> because $\theta_{t-1} \approx -\eta \sum_{j \ge 1}(1 - \eta\lambda)^{j-1} u_{t-j}$ accumulates past negative updates and first-moment momentum induces positive autocorrelation between $u_t$ and recent $u_{t-j}$, the cosine $c_t = \frac{\langle \theta_{t-1}, u_t \rangle}{\|\theta_{t-1}\|\|u_t\|}$ exhibits a systematic small negative bias ($|c_t| \approx 0.02\text{–}0.05$ in typical pre-training, i.e., an angle of $91^\circ\text{–}93^\circ$ contributing a slight outward radial component to $-\eta_t u_t$).</li>
             <li><strong>Norm decoupling to a dimensional constant $U$:</strong> whereas raw gradients scale inversely as $\|g_t\| \propto 1 / \|\theta_{t-1}\|$, normalized Adam or Muon updates stabilize around a dimension-dependent constant $\|u_t\| \approx U$ ($\approx \sqrt{mn}$ for Adam, and $\sqrt{\min(m, n)}$ for unscaled $\operatorname{msign}$).</li>
         </ul>
 
-        <p>This $1^\circ\text{–}3^\circ$ drift behaves cleanly: for <strong>single-step angular displacement</strong>, the $90^\circ$ right-triangle formula holds to within $0.1\%$; over thousands of steps, the tailwind inflates the <strong>steady-state equilibrium radius $R^\star$</strong> outward by a factor $\sqrt{1 + 2C_\alpha}$.</p>
+        <p>This small negative cosine $c_t$ separates cleanly across timescales: for <strong>single-step angular displacement</strong>, the orthogonal approximation $c_t \approx 0$ is accurate to within $0.1\%$; accumulated over thousands of steps, cross-step autocorrelation expands the <strong>steady-state equilibrium radius $R^\star$</strong> by a factor $\sqrt{1 + 2C_\alpha}$.</p>
 
-        <h3 id="rotational-equilibrium">Pythagorean Tug-of-War and Equilibrium Radius<a class="anchor" href="#rotational-equilibrium" aria-hidden="true">#</a></h3>
+        <h3 id="rotational-equilibrium">Rotational Equilibrium and Annealing Relaxation Lag<a class="anchor" href="#rotational-equilibrium" aria-hidden="true">#</a></h3>
 
-        <p>Working first in the near-orthogonal skeleton ($c_t \approx 0$, constant $\eta, \lambda$, and $\|u_t\| \approx U$), the Pythagorean theorem and $\tan \Delta\phi_t$ settle both regimes of Rotational Equilibrium<a class="cite" href="#ref-13">[13]</a> and Hyperball<a class="cite" href="#ref-11">[11]</a>:</p>
+        <p>Under the orthogonal approximation ($c_t \approx 0$, constant $\eta, \lambda$, and $\|u_t\| \approx U$), the squared-norm recurrence directly yields the analytical dynamics of Rotational Equilibrium<a class="cite" href="#ref-13">[13]</a> and Hyperball<a class="cite" href="#ref-11">[11]</a> across both weight-decay regimes:</p>
 
         <ul>
-            <li><strong>Case 1: Zero Weight Decay ($\lambda = 0$) — Pythagorean norm growth and implicit angular decay.</strong> Under $\theta_t = \theta_{t-1} - \eta u_t$, perpendicular legs $\theta_{t-1}$ and $-\eta u_t$ make the hypotenuse longer at every step:
+            <li><strong>Regime 1: Zero Weight Decay ($\lambda = 0$) — $\mathcal{O}(\sqrt{t})$ norm growth and implicit angular step decay.</strong> Under $\theta_t = \theta_{t-1} - \eta u_t$ with $\theta_{t-1} \perp u_t$, squared norms accumulate monotonically:
             <div id="eq-16" class="eq-block">$$\|\theta_t\|^2 = \|\theta_{t-1}\|^2 + \eta^2 U^2 \implies \|\theta_t\| = \sqrt{\|\theta_0\|^2 + t \cdot \eta^2 U^2} \sim \mathcal{O}(\sqrt{t}) \tag{16}$$</div>
-            The effective angular step $\Delta\phi_t \approx \tan(\Delta\phi_t) = \frac{\eta U}{\|\theta_{t-1}\|}$ has a constant numerator over a $\sqrt{t}$-growing denominator—like lengthening a clock hand under constant tangential push, inducing an unintended $1/\sqrt{t}$ decay in angular learning rate.</li>
-            <li><strong>Case 2: Decoupled Weight Decay (AdamW / MuonW) — radial contraction vs. tangential expansion.</strong> Under $\theta_t = (1 - \eta\lambda)\theta_{t-1} - \eta u_t$, each step shrinks the radial leg by $(1 - \eta\lambda)$ before stepping orthogonally by $\eta U$:
+            The effective angular step $\Delta\phi_t \approx \tan(\Delta\phi_t) = \frac{\eta U}{\|\theta_{t-1}\|}$ divides a constant numerator by a $\sqrt{t}$-growing denominator, inducing an unintended $\mathcal{O}(t^{-1/2})$ decay in effective angular learning rate even under constant $\eta$.</li>
+            <li><strong>Regime 2: Decoupled Weight Decay ($\lambda &gt; 0$, AdamW / MuonW) — rotational equilibrium between radial contraction and tangential update.</strong> Under $\theta_t = (1 - \eta\lambda)\theta_{t-1} - \eta u_t$, combining multiplicative radial contraction $(1 - \eta\lambda)$ with orthogonal step $\eta U$ gives the linear squared-norm recurrence:
             <div id="eq-17" class="eq-block">$$\|\theta_t\|^2 = (1 - \eta\lambda)^2 \|\theta_{t-1}\|^2 + \eta^2 U^2 \tag{17}$$</div>
-            Setting $\|\theta_t\| = \|\theta_{t-1}\| = R^\star$ and dropping $\eta^2\lambda^2 \ll 2\eta\lambda$ (typically $\eta\lambda \sim 10^{-4}$) yields the steady-state equilibrium radius:
+            Setting the fixed point $\|\theta_t\| = \|\theta_{t-1}\| = R^\star$ and dropping $\eta^2\lambda^2 \ll 2\eta\lambda$ (typically $\eta\lambda \sim 10^{-4}$) yields the steady-state rotational equilibrium radius:
             <div id="eq-18" class="eq-block">$$R^\star \approx U \sqrt{\frac{\eta}{2\lambda}}, \qquad R^\star_{\text{exact}} \approx U \sqrt{\frac{\eta(1 + 2C_\alpha)}{2\lambda}} \tag{18}$$</div>
             where $C_\alpha := \sum_{m=1}^\infty (1 - \eta\lambda)^{m-1} \frac{\mathbb{E}[\langle u_t, u_{t-m}\rangle]}{U^2} &gt; 0$ captures cross-step momentum autocorrelation<a class="cite" href="#ref-11">[11]</a>. Meanwhile, squared norms relax exponentially toward $(R^\star)^2$:
             <div id="eq-19" class="eq-block">$$\|\theta_t\|^2 - (R^\star)^2 = (1 - \eta\lambda)^{2t}\Big(\|\theta_0\|^2 - (R^\star)^2\Big) \approx e^{-2\eta\lambda t}\Big(\|\theta_0\|^2 - (R^\star)^2\Big) \tag{19}$$</div></li>
@@ -330,9 +330,9 @@
             <figcaption>Fig. 2. Empirical verification of rotational equilibrium and annealing lag. Top: without weight decay ($\lambda = 0$), weight norms grow unchecked and the angular step proxy collapses; enabling $\lambda = 0.1$ stabilizes norms and crosses over to lower evaluation loss, though late-decay norms lag behind the dashed theoretical $R^\star(\eta_t)$ curve. Bottom: two AdamW runs with identical product $\eta\lambda = 4 \times 10^{-4}$ ($\eta = 0.004, \lambda = 0.1$ vs. $\eta = 0.002, \lambda = 0.2$) differ by $2\times$ in Layer 9 Q/K norms while tracking nearly identical training loss. Source: Wen et al. (2026)<a class="cite" href="#ref-11">[11]</a>.</figcaption>
         </figure>
 
-        <h3 id="hyperball-retraction">Hyperball Retraction and Automatic Weight Decay<a class="anchor" href="#hyperball-retraction" aria-hidden="true">#</a></h3>
+        <h3 id="hyperball-retraction">Hypersphere Retraction and Equivalent Dynamic Weight Decay<a class="anchor" href="#hyperball-retraction" aria-hidden="true">#</a></h3>
 
-        <p>Once we recognize that Weight Decay is an indirect tug-of-war to stabilize parameter radius, Hyperball<a class="cite" href="#ref-11">[11]</a> eliminates $\lambda$ altogether. Acting as a three-line wrapper around any base direction $u_t$ (yielding <strong>AdamH</strong> for Adam and <strong>MuonH</strong> for $\operatorname{msign}(m_t)$), Hyperball normalizes the update, steps proportionally to the initial radius $R = \|\theta_0\|$, and retracts radially back onto the sphere:</p>
+        <p>Because decoupled weight decay in scale-invariant layers functions primarily as an indirect mechanism to maintain rotational equilibrium norm $R^\star$, Hyperball<a class="cite" href="#ref-11">[11]</a> replaces $\lambda$ directly with Riemannian <strong>tangential stepping and spherical retraction</strong>. Wrapping any base update direction $u_t$ (yielding <strong>AdamH</strong> for Adam and <strong>MuonH</strong> for $\operatorname{msign}(m_t)$), Hyperball normalizes $u_t$ to unit norm, scales the step proportionally to the initial radius $R = \|\theta_0\|$, and retracts radially onto $R \cdot \mathbb{S}^{mn-1}$:</p>
 
         <div id="eq-21" class="eq-block">$$\hat{u}_t = \operatorname{Normalize}(u_t), \qquad \tilde{\theta}_t = \theta_{t-1} - \eta_t R \hat{u}_t, \qquad \theta_t = R \cdot \operatorname{Normalize}(\tilde{\theta}_t) \tag{21}$$</div>
 
@@ -357,16 +357,16 @@
         </figure>
 
         <div class="callout callout-tip">
-            <p><strong>Second-order Taylor view: spherical retraction = Automatic Weight Decay $\lambda_{\text{auto}}(t) = \eta_t / 2$.</strong> Under near-orthogonality ($c_t \approx 0$), the pre-retraction hypotenuse has norm $\|\tilde{\theta}_t\| = \sqrt{R^2 + (\eta_t R)^2} = R\sqrt{1 + \eta_t^2}$. Expanding $(1 + \eta_t^2)^{-1/2} \approx 1 - \frac{1}{2}\eta_t^2$ to second order in $\eta_t$ gives:</p>
-            <div id="eq-24" class="eq-block">$$\theta_t = \frac{\theta_{t-1} - \eta_t R \hat{u}_t}{\sqrt{1 + \eta_t^2}} \approx \left(1 - \eta_t \cdot \underbrace{\frac{\eta_t}{2}}_{\lambda_{\text{auto}}(t)}\right)\theta_{t-1} - \eta_t (R \hat{u}_t) \tag{24}$$</div>
-            <p>Placed next to decoupled decay in <a class="eq-ref" href="#eq-5">Eq. (5)</a>, <strong>retracting onto the hypersphere is equivalent up to $\mathcal{O}(\eta_t^3)$ to running a dynamic weight decay $\lambda_{\text{auto}}(t) = \eta_t / 2$ locked to the live learning rate</strong>. Plugging $\lambda = \eta_t / 2$ and $U = R$ into <a class="eq-ref" href="#eq-18">Eqs. (18)</a> and <a class="eq-ref" href="#eq-20">(20)</a> confirms $R^\star = R\sqrt{\frac{\eta_t}{2(\eta_t/2)}} \equiv R$ and $\Delta\phi_t = \sqrt{2\eta_t(\eta_t/2)} \equiv \eta_t$: every bit of Pythagorean expansion is trimmed back to $R$ on the very same step, even as $\eta_t$ anneals.</p>
+            <p><strong>Second-order Taylor expansion: equivalence between spherical retraction and dynamic weight decay $\lambda_{\text{eff}}(t) = \eta_t / 2$.</strong> Under near-orthogonality ($c_t \approx 0$), the pre-retraction vector has norm $\|\tilde{\theta}_t\| = \sqrt{R^2 + (\eta_t R)^2} = R\sqrt{1 + \eta_t^2}$. Expanding $(1 + \eta_t^2)^{-1/2} = 1 - \frac{1}{2}\eta_t^2 + \mathcal{O}(\eta_t^4)$ around $\eta_t = 0$ yields:</p>
+            <div id="eq-24" class="eq-block">$$\theta_t = \frac{\theta_{t-1} - \eta_t R \hat{u}_t}{\sqrt{1 + \eta_t^2}} = \left(1 - \eta_t \cdot \underbrace{\frac{\eta_t}{2}}_{\lambda_{\text{eff}}(t)}\right)\theta_{t-1} - \eta_t (R \hat{u}_t) + \mathcal{O}(\eta_t^3) \tag{24}$$</div>
+            <p>Compared against decoupled decay in <a class="eq-ref" href="#eq-5">Eq. (5)</a>, <strong>spherical retraction is equivalent up to $\mathcal{O}(\eta_t^3)$ to applying an instantaneous dynamic weight-decay coefficient $\lambda_{\text{eff}}(t) = \eta_t / 2$</strong>. Substituting $\lambda = \eta_t / 2$ and $U = R$ into <a class="eq-ref" href="#eq-18">Eqs. (18)</a> and <a class="eq-ref" href="#eq-20">(20)</a> gives $R^\star = R\sqrt{\frac{\eta_t}{2(\eta_t/2)}} \equiv R$ and $\Delta\phi_t = \sqrt{2\eta_t(\eta_t/2)} \equiv \eta_t$: the second-order radial expansion from each orthogonal step is canceled within the same step, eliminating relaxation lag throughout learning-rate annealing.</p>
         </div>
 
-        <p>This geometry also accounts for the characteristic <strong>"slight early lag, strong late overtake"</strong> loss profile observed for MuonH and AdamH:</p>
+        <p>These norm and angular-step dynamics also explain the characteristic <strong>"slightly slower initial descent, mid-to-late annealing overtake"</strong> profile observed for MuonH and AdamH:</p>
 
         <ul>
-            <li><strong>Early training:</strong> standard initialization radii $\|\theta_0\|$ typically sit well below the peak equilibrium radius $R^\star$. Under MuonW / AdamW, the initially small denominator $\|\theta_{t-1}\|$ temporarily inflates $\Delta\phi_t \approx \eta_t U / \|\theta_{t-1}\|$, producing a brief high-velocity sprint at the start of training.</li>
-            <li><strong>Mid-to-late training:</strong> once MuonW / AdamW inflates to $R^\star$ and encounters relaxation lag during annealing, its effective angular step drops sharply, whereas MuonH holds radius $R$ throughout and sustains higher late-stage angular exploration to overtake the baseline.</li>
+            <li><strong>Early training:</strong> standard random initialization norms $\|\theta_0\|$ typically lie well below the peak steady-state equilibrium radius $R^\star$. Under MuonW / AdamW, the initially small denominator $\|\theta_{t-1}\|$ temporarily amplifies $\Delta\phi_t \approx \eta_t U / \|\theta_{t-1}\|$, yielding a higher transient angular update rate at initialization.</li>
+            <li><strong>Mid-to-late annealing:</strong> once MuonW / AdamW expands to $R^\star$ and encounters relaxation lag ($\tau_t \propto (\eta_t\lambda)^{-1}$) during decay, its oversized norm suppresses late-stage angular step sizes, whereas constant-radius MuonH tracks the prescribed schedule without lag and overtakes during annealing.</li>
         </ul>
 
         <p>Putting both axes together maps modern first-order and matrix optimizers onto a clean $2 \times 3$ grid:</p>
@@ -387,12 +387,12 @@
             <div class="story-player" data-story="hyperball" data-lang="en" role="region" aria-label="Three-act interactive animation of Hyperball spherical retraction: Act 1 contrasts MuonW equilibrium-radius spiral against MuonH constant-radius retraction; Act 2 animates Cosine annealing norm lag and mid-to-late loss overtake; Act 3 compares optimal learning-rate drift across hidden widths d = 128 to 2048">
                 <noscript><p class="story-noscript">Enable JavaScript to view the three-act interactive animation.</p></noscript>
             </div>
-            <figcaption>Fig. 4. Three-act interactive walkthrough of Hyperball (MuonH vs. MuonW). (1) MuonW $R^\star$ tug-of-war vs. MuonH constant-radius retraction (adjust $R^\star/R$); (2) Cosine annealing norm lag and mid-to-late loss overtake; (3) Cross-width optimal learning-rate transfer from $d = 128$ to $2048$.</figcaption>
+            <figcaption>Fig. 4. Three-act interactive walkthrough of Hyperball (MuonH vs. MuonW). (1) MuonW rotational-equilibrium norm dynamics ($R^\star$) vs. MuonH constant-radius spherical retraction (adjust $R^\star/R$); (2) Cosine annealing norm relaxation lag and mid-to-late loss overtake; (3) Cross-width optimal learning-rate transfer from $d = 128$ to $2048$.</figcaption>
         </figure>
 
-        <h2 id="effective-lr-and-systems">Schedule Equivalence and Systems Challenges<a class="anchor" href="#effective-lr-and-systems" aria-hidden="true">#</a></h2>
+        <h2 id="effective-lr-and-systems">Effective Angular Learning Rate and Distributed Systems<a class="anchor" href="#effective-lr-and-systems" aria-hidden="true">#</a></h2>
 
-        <h3 id="effective-lr-equivalence">Angular Velocity Matching and Schedule Binding<a class="anchor" href="#effective-lr-equivalence" aria-hidden="true">#</a></h3>
+        <h3 id="effective-lr-equivalence">Bidirectional Effective-LR Matching and Schedule Design<a class="anchor" href="#effective-lr-equivalence" aria-hidden="true">#</a></h3>
 
         <p>With the geometry derived, a natural follow-up question arises: does Hyperball's $20\%\text{–}30\%$ gain come from an intrinsic regularization benefit of fixed weight norms, or purely from reshaping the <strong>effective angular learning-rate trajectory</strong> across training?</p>
 
@@ -403,9 +403,9 @@
             <figcaption>Fig. 5. Bidirectional angular effective-LR matching. Top: dynamically rescaling unconstrained MuonWD's external learning rate (right, purple factor) to match MuonH's per-step angular displacement makes <code>MuonWD align H</code> track MuonH's loss curve almost identically. Bottom: matching MuonH back to MuonWD's angular trajectory likewise collapses <code>MuonH align WD</code> onto MuonWD. Source: Xiao et al. (2026)<a class="cite" href="#ref-14">[14]</a>.</figcaption>
         </figure>
 
-        <p>Fig. 5 closes the loop on the preceding derivation: <strong>Hyperball is not a free-lunch regularizer; its real value lies in removing the nonlinear middleman of weight-norm inflation and annealing lag so external learning-rate schedules map 1:1 onto spherical angular velocity</strong>. Once that middleman disappears, schedule shape—such as Xiao et al.'s Effective Learning Rate Stable–Decay (<code>ELR-SD</code>) or <a href="../marin/">Marin 535B</a>'s 5% terminal learning-rate floor<a class="cite" href="#ref-3">[3]</a>—governs early descent vs. late annealing far more directly.</p>
+        <p>Fig. 5 corroborates the geometric derivation empirically: <strong>Hyperball's advantage stems not from an extra implicit regularization bonus of fixed norms, but from eliminating the nonlinear coupling between weight-norm drift and annealing relaxation lag so that the external learning-rate schedule maps linearly onto spherical angular velocity ($\Delta\phi_t \approx \eta_t$)</strong>. Consequently, under MuonH, schedule shape—such as Xiao et al.'s Effective Learning Rate Stable–Decay (<code>ELR-SD</code>) or <a href="../marin/">Marin 535B</a>'s 5% terminal learning-rate floor<a class="cite" href="#ref-3">[3]</a>—governs early descent rate and terminal convergence precision far more directly.</p>
 
-        <h3 id="distributed-infra-challenges">Distributed Sharding, Fused Weights, and Precision<a class="anchor" href="#distributed-infra-challenges" aria-hidden="true">#</a></h3>
+        <h3 id="distributed-infra-challenges">Distributed Sharding, Fused-Weight Slicing, and Precision<a class="anchor" href="#distributed-infra-challenges" aria-hidden="true">#</a></h3>
 
         <p>Given that Muon and MuonH offer cleaner geometry, stronger token efficiency, and half the optimizer state memory of AdamW (by dropping the second moment $v_t$), why haven't they replaced AdamW unconditionally across every training codebase? The friction lives in distributed systems infrastructure:</p>
 
@@ -416,16 +416,16 @@
             <li><strong>FLOP amortization and forward-stability coupling:</strong> five Newton-Schulz steps add roughly a dozen GEMMs per 2D weight matrix per step. At large pre-training Global Batch Sizes, forward/backward token compute dwarfs optimizer GEMMs (typically under $1\%\text{–}2\%$ step-time overhead), whereas small-batch fine-tuning or high-frequency online RL exposes raw optimizer latency. Moreover, because Muon amplifies previously quiet singular directions up to $1$, attention projection spectral norms can climb rapidly—closing a stability loop with forward-pass <strong>QK-Norm</strong> or Kimi K2's <strong>QK-Clip (MuonClip)</strong><a class="cite" href="#ref-15">[15]</a>.</li>
         </ol>
 
-        <p>In practice, deciding whether to replace AdamW with MuonH comes down to whether a training run is large enough to pay back that systems work. For multi-trillion-token Pre-Training at large Global Batch Sizes, implementing sharded Newton-Schulz, slicing fused projections, and managing hybrid optimizer groups easily pays for itself through a $20\%\text{–}30\%$ compute saving. For small-batch SFT or high-frequency Post-Training RL, where per-step token volume cannot amortize extra collectives and GEMMs and empirical gains over AdamW are much less clear-cut, sticking with zero-communication AdamW is usually far simpler.</p>
+        <p>In practice, whether to replace AdamW with Muon or MuonH depends primarily on whether total training compute is large enough to amortize these systems costs. In multi-trillion-token Pre-Training at large Global Batch Sizes, implementing sharded Newton-Schulz, logical slicing of fused projections, and hybrid optimizer parameter groups translates directly into a $20\%\text{–}30\%$ compute saving. In small-batch SFT or high-frequency Post-Training RL, where per-step token volume cannot mask extra collective communication and GEMM latency and empirical convergence gains over AdamW are far less pronounced, zero-communication AdamW remains a more practical baseline.</p>
 
         <h2 id="citation">Citation<a class="anchor" href="#citation" aria-hidden="true">#</a></h2>
         <div class="citation">
-            <p>If you reference these notes, derivations, or interactive visualizations, please cite:</p>
+            <p>If you reference this tutorial, its derivations, or interactive visualizations, please cite:</p>
             <blockquote cite="https://www.falcary.com/blogs/optimizer-geometry/">
-                <p>Chaoran Feng (2026). "From SGD to MuonH: The Geometric Evolution of LLM Optimizers — Direction Sculpting and Hypersphere Angular Steps". <em>Chaoran Feng's Blog</em>. https://www.falcary.com/blogs/optimizer-geometry/</p>
+                <p>Chaoran Feng (2026). "From SGD to MuonH: The Geometric Evolution of LLM Optimizers — Spectral Orthogonalization and Hypersphere Retraction". <em>Chaoran Feng's Blog</em>. https://www.falcary.com/blogs/optimizer-geometry/</p>
             </blockquote>
             <pre><code>@article{feng2026optimizergeometry,
-  title   = {From SGD to MuonH: The Geometric Evolution of LLM Optimizers --- Direction Sculpting and Hypersphere Angular Steps},
+  title   = {From SGD to MuonH: The Geometric Evolution of LLM Optimizers --- Spectral Orthogonalization and Hypersphere Retraction},
   author  = {Feng, Chaoran},
   year    = {2026},
   month   = {December},
@@ -476,7 +476,7 @@
 
 <script src="../../assets/vendor/katex/katex.min.js"></script>
 <script src="../../assets/vendor/katex/contrib/auto-render.min.js"></script>
-<script src="../../assets/js/blog-post.js?v=20261208.10"></script>
-<script src="./opt-viz.js?v=20261208.10"></script>
+<script src="../../assets/js/blog-post.js?v=20261208.11"></script>
+<script src="./opt-viz.js?v=20261208.11"></script>
 </body>
 </html>
