@@ -22,8 +22,8 @@
     <meta name="twitter:card" content="summary_large_image">
     <link rel="preload" href="../../assets/fonts/inter-latin.woff2" as="font" type="font/woff2" crossorigin>
     <link rel="stylesheet" href="../../assets/vendor/katex/katex.min.css">
-    <link rel="stylesheet" href="../../assets/css/blog.css?v=20261208.9">
-    <script src="../../assets/js/blog-theme.js?v=20261208.9"></script>
+    <link rel="stylesheet" href="../../assets/css/blog.css?v=20261208.10">
+    <script src="../../assets/js/blog-theme.js?v=20261208.10"></script>
 </head>
 <body>
 
@@ -259,10 +259,10 @@
         <p>When scaling Muon to tens of billions of parameters in Moonlight (MuonW)<a class="cite" href="#ref-10">[10]</a>, Liu et al. paired $\operatorname{msign}$ with decoupled weight decay and an RMS-matching dimension factor $0.2\sqrt{\max(m, n)}$ so Muon could reuse AdamW's learning-rate range out of the box. In MuonH below, that dimensional scaling is absorbed naturally by the sphere radius $R$.</p>
 
         <figure class="interactive-fig">
-            <div class="story-player" data-story="muon" data-lang="en" role="region" aria-label="Three-act interactive animation of Muon matrix orthogonalization: Act 1 contrasts 6x6 element-wise scaling against full-matrix polar orthogonalization; Act 2 animates 5-step quintic Newton-Schulz cobweb iterations and singular-value flattening; Act 3 compares AdamW square trust regions against Muon isotropic spectral-ball trajectories on a rotated canyon">
-                <noscript><p class="story-noscript">Enable JavaScript to view the three-act interactive animation.</p></noscript>
+            <div class="story-player" data-story="muon" data-lang="en" role="region" aria-label="Four-act interactive animation of Muon vs AdamW: Act 1 contrasts 6x6 element-wise scaling against full-matrix polar orthogonalization; Act 2 animates 5-step quintic Newton-Schulz cobweb iterations with step-k slider and hoverable singular-value bars; Act 3 compares AdamW square trust regions against Muon spectral-ball trajectories with adjustable condition number kappa; Act 4 shows interactive Transformer hybrid optimizer routing and 50% state memory savings">
+                <noscript><p class="story-noscript">Enable JavaScript to view the four-act interactive animation.</p></noscript>
             </div>
-            <figcaption>Fig. 1. Three-act interactive walkthrough of Muon's direction sculpting. (1) $6 \times 6$ element-wise scalar scaling vs. full-matrix polar orthogonalization; (2) 5-step quintic Newton-Schulz cobweb map and singular-spectrum flattening (click any bar to track $\sigma_i$); (3) AdamW's $\ell_\infty$ square trust region vs. Muon's spectral-ball trajectory on a rotated canyon (click contour plot to relocate start).</figcaption>
+            <figcaption>Fig. 1. Four-act interactive walkthrough of Muon vs. AdamW. (1) $6 \times 6$ element-wise scalar scaling vs. full-matrix polar orthogonalization; (2) 5-step quintic Newton-Schulz cobweb map and singular-spectrum flattening (scrub step $k$ or hover/click bars); (3) AdamW's $\ell_\infty$ square trust region vs. Muon's spectral-ball trajectory on a rotated canyon (adjust $\kappa$ or click contour to relocate start); (4) Hybrid Transformer parameter routing, $50\%$ state-memory savings, and $0.2\sqrt{\max(m, n)}$ RMS alignment.</figcaption>
         </figure>
 
         <h2 id="hyperball-optimization">From Weight Decay to Hyperball: AdamH and MuonH<a class="anchor" href="#hyperball-optimization" aria-hidden="true">#</a></h2>
@@ -384,10 +384,10 @@
         </div>
 
         <figure class="interactive-fig">
-            <div class="story-player" data-story="hyperball" data-lang="en" role="region" aria-label="Three-act interactive animation of Hyperball spherical retraction and hybrid LLM routing: Act 1 contrasts MuonW equilibrium-radius spiral against MuonH constant-radius retraction; Act 2 animates Cosine annealing norm lag and late loss overtake; Act 3 shows interactive Transformer module routing and 50% optimizer state memory reduction">
+            <div class="story-player" data-story="hyperball" data-lang="en" role="region" aria-label="Three-act interactive animation of Hyperball spherical retraction: Act 1 contrasts MuonW equilibrium-radius spiral against MuonH constant-radius retraction; Act 2 animates Cosine annealing norm lag and mid-to-late loss overtake; Act 3 compares optimal learning-rate drift across hidden widths d = 128 to 2048">
                 <noscript><p class="story-noscript">Enable JavaScript to view the three-act interactive animation.</p></noscript>
             </div>
-            <figcaption>Fig. 4. Three-act interactive walkthrough of Hyperball angular control and hybrid LLM routing. (1) MuonW $R^\star$ tug-of-war vs. MuonH constant-radius retraction; (2) Cosine annealing norm lag and mid-to-late loss overtake; (3) Transformer parameter-group routing and optimizer state memory footprint (click any module on the left to inspect its update rule).</figcaption>
+            <figcaption>Fig. 4. Three-act interactive walkthrough of Hyperball (MuonH vs. MuonW). (1) MuonW $R^\star$ tug-of-war vs. MuonH constant-radius retraction (adjust $R^\star/R$); (2) Cosine annealing norm lag and mid-to-late loss overtake; (3) Cross-width optimal learning-rate transfer from $d = 128$ to $2048$.</figcaption>
         </figure>
 
         <h2 id="effective-lr-and-systems">Schedule Equivalence and Systems Challenges<a class="anchor" href="#effective-lr-and-systems" aria-hidden="true">#</a></h2>
@@ -476,7 +476,7 @@
 
 <script src="../../assets/vendor/katex/katex.min.js"></script>
 <script src="../../assets/vendor/katex/contrib/auto-render.min.js"></script>
-<script src="../../assets/js/blog-post.js?v=20261208.9"></script>
-<script src="./opt-viz.js?v=20261208.9"></script>
+<script src="../../assets/js/blog-post.js?v=20261208.10"></script>
+<script src="./opt-viz.js?v=20261208.10"></script>
 </body>
 </html>

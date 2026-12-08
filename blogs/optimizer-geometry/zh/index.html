@@ -22,8 +22,8 @@
     <meta name="twitter:card" content="summary_large_image">
     <link rel="preload" href="../../../assets/fonts/inter-latin.woff2" as="font" type="font/woff2" crossorigin>
     <link rel="stylesheet" href="../../../assets/vendor/katex/katex.min.css">
-    <link rel="stylesheet" href="../../../assets/css/blog.css?v=20261208.9">
-    <script src="../../../assets/js/blog-theme.js?v=20261208.9"></script>
+    <link rel="stylesheet" href="../../../assets/css/blog.css?v=20261208.10">
+    <script src="../../../assets/js/blog-theme.js?v=20261208.10"></script>
 </head>
 <body>
 
@@ -259,10 +259,10 @@
         <p>在大模型规模化落地的 Moonlight（MuonW）方案中<a class="cite" href="#ref-10">[10]</a>，正交化输出后还会补上解耦 Weight Decay，并乘上维度对齐因子 $0.2\sqrt{\max(m, n)}$ 以匹配 AdamW 的单元素 RMS 更新幅度、直接复用 AdamW 的学习率区间；而在下一章的 MuonH 中，这一尺度缩放将由球面半径 $R$ 更直接地接管。</p>
 
         <figure class="interactive-fig">
-            <div class="story-player" data-story="muon" data-lang="zh" role="region" aria-label="Muon 矩阵谱正交化三幕交互动画：第 1 幕对比 6x6 梯度动量的逐元素标量缩放与整体极分解正交化；第 2 幕动态演示 5 步五阶 Newton-Schulz 多项式蛛网迭代与奇异值拉平；第 3 幕对比旋转病态曲面上 AdamW 的方形信任域与 Muon 的谱球信任域轨迹">
-                <noscript><p class="story-noscript">请启用 JavaScript 查看三幕交互式动画演示。</p></noscript>
+            <div class="story-player" data-story="muon" data-lang="zh" role="region" aria-label="Muon vs AdamW 四幕式交互动态演示：第 1 幕对比 6x6 病态动量矩阵的逐元素缩放与整体极分解正交化；第 2 幕演示 5 步五阶 Newton-Schulz 多项式蛛网迭代与奇异值拉平（支持滑动步数 k 与悬停查看）；第 3 幕对比旋转病态曲面上 AdamW 方形信任域与 Muon 谱球信任域轨迹（支持调节条件数 κ）；第 4 幕交互展示 Transformer 混合训练架构与 50% 状态显存节省">
+                <noscript><p class="story-noscript">请启用 JavaScript 查看四幕交互式动态演示。</p></noscript>
             </div>
-            <figcaption>图 1：Muon 方向塑形三幕交互演示。（1）$6 \times 6$ 梯度动量的逐元素缩放 vs 整体极分解正交化；（2）5 步五阶 Newton-Schulz 多项式蛛网映射与奇异值拉平（可点击柱状图切换追踪任意 $\sigma_i$）；（3）旋转病态曲面上 AdamW 的 $\ell_\infty$ 方形信任域 vs Muon 的谱球信任域轨迹（可点击等高线切换起点）。</figcaption>
+            <figcaption>图 1：Muon vs. AdamW 四幕式交互动态演示。（1）$6 \times 6$ 病态动量的逐元素缩放 vs 整体极分解正交化；（2）5 步五阶 Newton-Schulz 多项式蛛网映射与奇异值拉平（支持拖动步数 $k$ 与悬停/点击柱体）；（3）旋转病态曲面上 AdamW 的 $\ell_\infty$ 方形信任域 vs Muon 的谱球信任域轨迹（支持调节条件数 $\kappa$ 或点击换起点）；（4）Transformer 混合训练工程架构与显存对比（可点击各层查看分配与 $0.2\sqrt{\max(m, n)}$ 尺度对齐规则）。</figcaption>
         </figure>
 
         <h2 id="hyperball-optimization">Hyperball：AdamH 与 MuonH<a class="anchor" href="#hyperball-optimization" aria-hidden="true">#</a></h2>
@@ -384,10 +384,10 @@
         </div>
 
         <figure class="interactive-fig">
-            <div class="story-player" data-story="hyperball" data-lang="zh" role="region" aria-label="Hyperball 超球面更新与大模型混合架构三幕交互动画：第 1 幕对比 Weight Decay 平衡半径 R* 勾股拔河与 Hyperball 恒定超球面 R 投影；第 2 幕动态演示 Cosine 退火期的半径收缩滞后与中后期反超；第 3 幕交互展示 Transformer 各模块混合优化器分配与状态显存减半">
-                <noscript><p class="story-noscript">请启用 JavaScript 查看三幕交互式动画演示。</p></noscript>
+            <div class="story-player" data-story="hyperball" data-lang="zh" role="region" aria-label="Hyperball 超球面更新三幕交互动态演示：第 1 幕对比 Weight Decay 平衡半径 R* 勾股拔河与 Hyperball 恒定超球面 R 投影；第 2 幕动态演示 Cosine 退火期的半径收缩滞后与中后期反超；第 3 幕对比隐藏层宽度扩展时 MuonW 最优学习率漂移与 MuonH 准零漂移迁移">
+                <noscript><p class="story-noscript">请启用 JavaScript 查看三幕交互式动态演示。</p></noscript>
             </div>
-            <figcaption>图 4：Hyperball 超球面角步长与大模型混合架构三幕交互演示。（1）MuonW 平衡半径 $R^\star$ 勾股拔河 vs MuonH 恒定超球面 $R$ 径向投影；（2）Cosine 退火期的模长收缩滞后与中后期反超；（3）Transformer 各参数模块的混合优化器分配与显存对比（可点击模块查看对应更新规则）。</figcaption>
+            <figcaption>图 4：Hyperball（MuonH vs. MuonW）超球面角步长三幕交互演示。（1）MuonW 平衡半径 $R^\star$ 勾股拔河 vs MuonH 恒定超球面 $R$ 径向投影（支持调节 $R^\star/R$）；（2）Cosine 退火期的模长收缩滞后与中后期反超；（3）隐藏层宽度从 $128$ 扩至 $2048$ 时最优学习率的跨尺度迁移对比。</figcaption>
         </figure>
 
         <h2 id="effective-lr-and-systems">角速度等价性与系统工程挑战<a class="anchor" href="#effective-lr-and-systems" aria-hidden="true">#</a></h2>
@@ -476,7 +476,7 @@
 
 <script src="../../../assets/vendor/katex/katex.min.js"></script>
 <script src="../../../assets/vendor/katex/contrib/auto-render.min.js"></script>
-<script src="../../../assets/js/blog-post.js?v=20261208.9"></script>
-<script src="../opt-viz.js?v=20261208.9"></script>
+<script src="../../../assets/js/blog-post.js?v=20261208.10"></script>
+<script src="../opt-viz.js?v=20261208.10"></script>
 </body>
 </html>

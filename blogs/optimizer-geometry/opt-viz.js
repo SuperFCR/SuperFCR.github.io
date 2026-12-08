@@ -1,7 +1,10 @@
 // Multi-Act Interactive Storyboard Animations for /blogs/optimizer-geometry/
-// Two 3-act players:
-//   1. [data-story="muon"]      -> Act 1 (Element-wise vs Matrix), Act 2 (Newton-Schulz), Act 3 (Trajectory & Trust Region)
-//   2. [data-story="hyperball"] -> Act 1 (R* Tug-of-War vs Hypersphere R), Act 2 (Cosine Annealing Lag & Overtake), Act 3 (Hybrid LLM Architecture)
+//   1. [data-story="muon"]      -> 4 Acts: (1) Element-wise vs Matrix, (2) Newton-Schulz + k slider + hover cobweb,
+//                                          (3) Coupled Canyon Trajectory & Trust Region + kappa slider,
+//                                          (4) Hybrid LLM Architecture & State Memory DOM Stage
+//   2. [data-story="hyperball"] -> 3 Acts: (1) Weight-Decay R* Tug-of-War vs Hypersphere R + R*/R slider,
+//                                          (2) Cosine Annealing Norm Lag & Overtake + R*_peak slider,
+//                                          (3) Cross-Width Optimal LR Transfer (MuonW drift vs MuonH alignment)
 // Zero external dependencies; reactive to light/dark theme and mobile/desktop viewports.
 (() => {
     'use strict';
@@ -9,6 +12,7 @@
     const NS_A = 3.4445;
     const NS_B = -4.7750;
     const NS_C = 2.0315;
+    const nsPoly = (x) => NS_A * x + NS_B * x * x * x + NS_C * Math.pow(x, 5);
 
     const ICON_PLAY = '<svg width="11" height="11" viewBox="0 0 12 12" fill="currentColor" aria-hidden="true"><path d="M2.6 1.8L10.2 6L2.6 10.2Z"/></svg>';
     const ICON_PAUSE = '<svg width="11" height="11" viewBox="0 0 12 12" fill="currentColor" aria-hidden="true"><rect x="2.3" y="1.9" width="2.5" height="8.2" rx="0.6"/><rect x="7.2" y="1.9" width="2.5" height="8.2" rx="0.6"/></svg>';
@@ -18,15 +22,66 @@
 
     const clamp = (x, lo, hi) => Math.max(lo, Math.min(hi, x));
     const lerp = (a, b, t) => a + (b - a) * t;
-    const easeOutCubic = (t) => 1 - Math.pow(1 - clamp(t, 0, 1), 3);
     const easeInOutCubic = (t) => {
         const x = clamp(t, 0, 1);
         return x < 0.5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2;
     };
 
-    function nsPoly(x) {
-        const x2 = x * x;
-        return NS_A * x + NS_B * x * x2 + NS_C * x * x2 * x2;
+    // -------------------------------------------------------------------------
+    // Shared Linear Algebra Primitives
+    // -------------------------------------------------------------------------
+    const matMul = (A, B) => {
+        const n = A.length;
+        const m = B[0].length;
+        const kLen = B.length;
+        const C = Array.from({ length: n }, () => new Array(m).fill(0));
+        for (let i = 0; i < n; i++) {
+            for (let k = 0; k < kLen; k++) {
+                for (let j = 0; j < m; j++) C[i][j] += A[i][k] * B[k][j];
+            }
+        }
+        return C;
+    };
+    const matT = (A) => A[0].map((_, j) => A.map((row) => row[j]));
+    const frobNorm = (A) => Math.sqrt(A.flat().reduce((s, v) => s + v * v, 0));
+    const scaleMat = (A, s) => A.map((r) => r.map((v) => v * s));
+    const addMat = (A, B, sa = 1, sb = 1) => A.map((r, i) => r.map((v, j) => sa * v + sb * B[i][j]));
+
+    function newtonSchulz(M, steps = 5) {
+        const norm = frobNorm(M) + 1e-8;
+        let X = scaleMat(M, 1 / norm);
+        for (let s = 0; s < steps; s++) {
+            const A = matMul(X, matT(X));
+            const A2 = matMul(A, A);
+            const AX = matMul(A, X);
+            const A2X = matMul(A2, X);
+            X = X.map((row, i) => row.map((v, j) => NS_A * v + NS_B * AX[i][j] + NS_C * A2X[i][j]));
+        }
+        return X;
+    }
+
+    function effectiveRank(sigmas) {
+        const sum = sigmas.reduce((a, b) => a + Math.abs(b), 0) + 1e-12;
+        let H = 0;
+        for (const s of sigmas) {
+            const p = Math.abs(s) / sum;
+            if (p > 1e-12) H -= p * Math.log(p);
+        }
+        return Math.exp(H);
+    }
+
+    function gramSchmidt(vecs) {
+        const basis = [];
+        for (const v of vecs) {
+            let u = v.slice();
+            for (const b of basis) {
+                const dot = u.reduce((s, val, i) => s + val * b[i], 0);
+                u = u.map((val, i) => val - dot * b[i]);
+            }
+            const n = Math.sqrt(u.reduce((s, val) => s + val * val, 0)) + 1e-12;
+            basis.push(u.map((val) => val / n));
+        }
+        return basis;
     }
 
     function getThemeColors() {
@@ -34,77 +89,74 @@
         if (dark) {
             return {
                 dark: true,
-                bg: '#191a1e',
-                panelBg: '#141519',
-                ink: '#f3f4f6',
-                sub: '#9ca3af',
-                dim: 'rgba(255, 255, 255, 0.34)',
+                ink: '#e8ecf2',
+                titleInk: '#c8d1de',
+                sub: '#8b95a5',
+                dim: 'rgba(255, 255, 255, 0.32)',
                 grid: 'rgba(255, 255, 255, 0.08)',
-                axis: 'rgba(255, 255, 255, 0.18)',
-                dash: 'rgba(255, 255, 255, 0.28)',
-                blue: '#8ab4f8',
-                blueSoft: 'rgba(138, 180, 248, 0.20)',
-                blueGlow: 'rgba(138, 180, 248, 0.48)',
-                slateBar: '#3f5368',
-                slateBarTop: '#56718d',
-                amber: '#e5c06b',
-                amberSoft: 'rgba(229, 192, 107, 0.20)',
-                amberGlow: 'rgba(229, 192, 107, 0.48)',
-                tileBase: [36, 38, 44],
-                tileHi: [212, 216, 224],
-                amberLo: [58, 49, 31],
-                amberHi: [226, 188, 102],
-                blueLo: [29, 39, 54],
-                blueHi: [122, 171, 245],
-                sans: '-apple-system, BlinkMacSystemFont, "Segoe UI", Inter, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif',
+                axis: 'rgba(255, 255, 255, 0.16)',
+                dash: 'rgba(255, 255, 255, 0.24)',
+                blue: '#7cc4fa',
+                blueMid: '#5a9bd4',
+                blueCobweb: 'rgba(124, 196, 250, 0.24)',
+                blueDash: 'rgba(124, 196, 250, 0.38)',
+                blueSoft: 'rgba(124, 196, 250, 0.14)',
+                blueGlow: 'rgba(124, 196, 250, 0.45)',
+                amber: '#f5d061',
+                amberSoft: 'rgba(245, 208, 97, 0.12)',
+                amberGlow: 'rgba(245, 208, 97, 0.45)',
+                contourRgb: '180, 198, 224',
+                sans: '-apple-system, BlinkMacSystemFont, "SF Pro Text", Inter, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif',
                 mono: 'ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, monospace',
             };
         }
         return {
             dark: false,
-            bg: '#ffffff',
-            panelBg: '#f8fafc',
             ink: '#111827',
+            titleInk: '#1e293b',
             sub: '#64748b',
             dim: 'rgba(15, 23, 42, 0.44)',
             grid: 'rgba(15, 23, 42, 0.07)',
             axis: 'rgba(15, 23, 42, 0.18)',
-            dash: 'rgba(15, 23, 42, 0.30)',
+            dash: 'rgba(15, 23, 42, 0.28)',
             blue: '#2563eb',
-            blueSoft: 'rgba(37, 99, 235, 0.14)',
-            blueGlow: 'rgba(37, 99, 235, 0.30)',
-            slateBar: '#93afd1',
-            slateBarTop: '#648bb8',
+            blueMid: '#6094d8',
+            blueCobweb: 'rgba(37, 99, 235, 0.20)',
+            blueDash: 'rgba(37, 99, 235, 0.36)',
+            blueSoft: 'rgba(37, 99, 235, 0.12)',
+            blueGlow: 'rgba(37, 99, 235, 0.28)',
             amber: '#d97706',
-            amberSoft: 'rgba(217, 119, 6, 0.15)',
-            amberGlow: 'rgba(217, 119, 6, 0.28)',
-            tileBase: [232, 236, 242],
-            tileHi: [51, 65, 85],
-            amberLo: [252, 241, 217],
-            amberHi: [217, 119, 6],
-            blueLo: [228, 238, 253],
-            blueHi: [37, 99, 235],
-            sans: '-apple-system, BlinkMacSystemFont, "Segoe UI", Inter, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif',
+            amberSoft: 'rgba(217, 119, 6, 0.11)',
+            amberGlow: 'rgba(217, 119, 6, 0.26)',
+            contourRgb: '30, 58, 95',
+            sans: '-apple-system, BlinkMacSystemFont, "SF Pro Text", Inter, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif',
             mono: 'ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, monospace',
         };
     }
 
-    function mixRgb(c0, c1, t) {
-        const k = clamp(t, 0, 1);
-        const r = Math.round(lerp(c0[0], c1[0], k));
-        const g = Math.round(lerp(c0[1], c1[1], k));
-        const b = Math.round(lerp(c0[2], c1[2], k));
-        return `rgb(${r}, ${g}, ${b})`;
-    }
-
     function roundRectPath(ctx, x, y, w, h, r) {
-        const rr = Math.min(r, w * 0.5, h * 0.5);
+        if (typeof r === 'number') {
+            const rr = Math.min(r, w * 0.5, h * 0.5);
+            ctx.beginPath();
+            ctx.moveTo(x + rr, y);
+            ctx.arcTo(x + w, y, x + w, y + h, rr);
+            ctx.arcTo(x + w, y + h, x, y + h, rr);
+            ctx.arcTo(x, y + h, x, y, rr);
+            ctx.arcTo(x, y, x + w, y, rr);
+            ctx.closePath();
+            return;
+        }
+        const [tl, tr, br, bl] = r;
         ctx.beginPath();
-        ctx.moveTo(x + rr, y);
-        ctx.arcTo(x + w, y, x + w, y + h, rr);
-        ctx.arcTo(x + w, y + h, x, y + h, rr);
-        ctx.arcTo(x, y + h, x, y, rr);
-        ctx.arcTo(x, y, x + w, y, rr);
+        ctx.moveTo(x + tl, y);
+        ctx.lineTo(x + w - tr, y);
+        ctx.quadraticCurveTo(x + w, y, x + w, y + tr);
+        ctx.lineTo(x + w, y + h - br);
+        ctx.quadraticCurveTo(x + w, y + h, x + w - br, y + h);
+        ctx.lineTo(x + bl, y + h);
+        ctx.quadraticCurveTo(x, y + h, x, y + h - bl);
+        ctx.lineTo(x, y + tl);
+        ctx.quadraticCurveTo(x, y, x + tl, y);
         ctx.closePath();
     }
 
@@ -112,7 +164,7 @@
         const dpr = Math.min(window.devicePixelRatio || 1, 2);
         const rect = canvas.getBoundingClientRect();
         const w = Math.max(260, Math.round(rect.width));
-        const h = Math.max(220, Math.round(rect.height));
+        const h = Math.max(240, Math.round(rect.height));
         const pw = Math.round(w * dpr);
         const ph = Math.round(h * dpr);
         if (canvas.width !== pw || canvas.height !== ph) {
@@ -124,258 +176,978 @@
         return { ctx, w, h };
     }
 
-    function bezierPoint(p0, p1, p2, p3, t) {
-        const u = 1 - t;
-        const tt = t * t;
-        const uu = u * u;
-        const uuu = uu * u;
-        const ttt = tt * t;
-        return {
-            x: uuu * p0.x + 3 * uu * t * p1.x + 3 * u * tt * p2.x + ttt * p3.x,
-            y: uuu * p0.y + 3 * uu * t * p1.y + 3 * u * tt * p2.y + ttt * p3.y,
-        };
+    // -------------------------------------------------------------------------
+    // Precomputed Data for Muon 4-Act Storyboard
+    // -------------------------------------------------------------------------
+    const U6 = gramSchmidt([
+        [1, 1, 1, 1, 1, 1],
+        [1, -1, 1, -1, 1, -1],
+        [1, 1, -1, -1, 0.5, -0.5],
+        [0.5, -1, -0.5, 1, 1, -1],
+        [1, 0, -1, 0, 1, -1],
+        [0, 1, -0.5, -1, 0.5, 1],
+    ]);
+    const V6 = gramSchmidt([
+        [1, 0.9, 1.1, 0.95, 1.05, 0.85],
+        [1, -0.8, 0.6, -1, 0.9, -0.7],
+        [0.4, 1, -1, -0.4, 0.8, -0.9],
+        [-1, 0.5, 0.7, -0.6, -0.9, 1],
+        [0.6, -1, 0.2, 0.8, -0.5, -0.4],
+        [0.2, 0.4, -0.8, 0.9, -1, 0.5],
+    ]);
+    const S1_SIGMAS = [1.0, 0.16, 0.08, 0.04, 0.02, 0.01];
+    const B6 = Array.from({ length: 6 }, (_, i) =>
+        Array.from({ length: 6 }, (__, j) =>
+            S1_SIGMAS.reduce((acc, s, k) => acc + s * U6[k][i] * V6[k][j], 0)
+        )
+    );
+    const ADAM6 = B6.map((row) => row.map((v) => v / (Math.abs(v) + 0.035)));
+    const MUON6 = newtonSchulz(B6, 5);
+
+    const SIGMA_INIT = [1.00, 0.42, 0.18, 0.08, 0.03, 0.01];
+    const NS_HISTORY = [SIGMA_INIT.slice()];
+    for (let k = 1; k <= 5; k++) {
+        NS_HISTORY.push(NS_HISTORY[k - 1].map(nsPoly));
     }
 
-    // -------------------------------------------------------------------------
-    // Precomputed 6x6 Matrix Data for Muon Act 1 (Real 5-step Newton-Schulz!)
-    // -------------------------------------------------------------------------
-    function matMulN(A, B, n) {
-        const out = Array.from({ length: n }, () => new Array(n).fill(0));
-        for (let i = 0; i < n; i++) {
-            for (let k = 0; k < n; k++) {
-                const aik = A[i][k];
-                for (let j = 0; j < n; j++) out[i][j] += aik * B[k][j];
-            }
-        }
-        return out;
+    const S3_STEPS = 56;
+    const S3_THETA = (35 * Math.PI) / 180;
+    const COS_T = Math.cos(S3_THETA);
+    const SIN_T = Math.sin(S3_THETA);
+
+    function eval2DLoss(x, y, kappa) {
+        const u1 = x * COS_T + y * SIN_T;
+        const u2 = -x * SIN_T + y * COS_T;
+        return 0.5 * (kappa * u1 * u1 + u2 * u2);
     }
 
-    function matTransN(A, n) {
-        const out = Array.from({ length: n }, () => new Array(n).fill(0));
-        for (let i = 0; i < n; i++) {
-            for (let j = 0; j < n; j++) out[j][i] = A[i][j];
-        }
-        return out;
-    }
-
-    function build6x6Demo(presetIdx) {
-        const N = 6;
-        function orthoBasis(phaseOffset, decayRate) {
-            const B = [];
-            for (let k = 0; k < N; k++) {
-                const v = [];
-                for (let i = 0; i < N; i++) {
-                    const val = k === 0
-                        ? Math.exp(-decayRate * i)
-                        : Math.cos(((i + 0.5) * k * Math.PI) / N + phaseOffset * (k + 1));
-                    v.push(val);
-                }
-                B.push(v);
-            }
-            for (let k = 0; k < N; k++) {
-                for (let j = 0; j < k; j++) {
-                    let dot = 0;
-                    for (let i = 0; i < N; i++) dot += B[k][i] * B[j][i];
-                    for (let i = 0; i < N; i++) B[k][i] -= dot * B[j][i];
-                }
-                let s2 = 0;
-                for (let i = 0; i < N; i++) s2 += B[k][i] * B[k][i];
-                const inv = 1 / (Math.sqrt(s2) || 1);
-                for (let i = 0; i < N; i++) B[k][i] *= inv;
-            }
-            return B;
-        }
-
-        const U = orthoBasis(0.15 + presetIdx * 0.4, 0.48);
-        const V = orthoBasis(0.92 + presetIdx * 0.55, 0.42);
-        const sigmas = presetIdx === 1
-            ? [1.0, 0.20, 0.10, 0.055, 0.028, 0.014]
-            : [1.0, 0.16, 0.085, 0.048, 0.025, 0.013];
-
-        const G = Array.from({ length: N }, () => new Array(N).fill(0));
-        for (let r = 0; r < N; r++) {
-            for (let i = 0; i < N; i++) {
-                for (let j = 0; j < N; j++) {
-                    G[i][j] += sigmas[r] * U[r][i] * V[r][j];
-                }
-            }
-        }
-
-        // AdamW SNR/sign-like scalar normalization: m_ij / (sqrt(v_ij) + eps)
-        const adam = Array.from({ length: N }, (_, i) =>
-            Array.from({ length: N }, (__, j) => {
-                const g = G[i][j];
-                const snr = Math.abs(g) / (Math.abs(g) + 0.018);
-                return 0.72 + 0.28 * snr;
-            })
-        );
-
-        // Muon 5-step Newton-Schulz on G
-        let frob2 = 0;
-        for (let i = 0; i < N; i++) {
-            for (let j = 0; j < N; j++) frob2 += G[i][j] * G[i][j];
-        }
-        const invF = 1 / (Math.sqrt(frob2) + 1e-9);
-        let X = G.map((row) => row.map((v) => v * invF));
-        for (let step = 0; step < 5; step++) {
-            const XT = matTransN(X, N);
-            const XTX = matMulN(XT, X, N);
-            const XTX2 = matMulN(XTX, XTX, N);
-            const X3 = matMulN(X, XTX, N);
-            const X5 = matMulN(X, XTX2, N);
-            const next = Array.from({ length: N }, () => new Array(N).fill(0));
-            for (let i = 0; i < N; i++) {
-                for (let j = 0; j < N; j++) {
-                    next[i][j] = NS_A * X[i][j] + NS_B * X3[i][j] + NS_C * X5[i][j];
-                }
-            }
-            X = next;
-        }
-
-        // Normalize visual intensities to [0, 1]
-        let maxG = 0;
-        let maxX = 0;
-        for (let i = 0; i < N; i++) {
-            for (let j = 0; j < N; j++) {
-                maxG = Math.max(maxG, Math.abs(G[i][j]));
-                maxX = Math.max(maxX, Math.abs(X[i][j]));
-            }
-        }
-        const gVis = G.map((row) => row.map((v) => Math.pow(Math.abs(v) / (maxG || 1), 0.78)));
-        const muonVis = X.map((row) => row.map((v) => 0.18 + 0.82 * (Math.abs(v) / (maxX || 1))));
-        return { gVis, adamVis: adam, muonVis };
-    }
-
-    // -------------------------------------------------------------------------
-    // Precomputed Newton-Schulz Spectrum for Muon Act 2
-    // -------------------------------------------------------------------------
-    const NS_INIT_SIGMAS = [0.89, 0.42, 0.18, 0.08, 0.03, 0.01];
-    const NS_STEPS = 5;
-    const NS_HISTORY = (() => {
-        const hist = [NS_INIT_SIGMAS.slice()];
-        for (let k = 1; k <= NS_STEPS; k++) {
-            hist.push(hist[k - 1].map((v) => nsPoly(v)));
-        }
-        return hist;
-    })();
-
-    function effectiveRank(vals) {
-        let sum = 0;
-        for (let i = 0; i < vals.length; i++) sum += Math.max(1e-9, vals[i]);
-        let h = 0;
-        for (let i = 0; i < vals.length; i++) {
-            const p = Math.max(1e-9, vals[i]) / sum;
-            h -= p * Math.log(p);
-        }
-        return Math.exp(h);
-    }
-
-    // -------------------------------------------------------------------------
-    // Precomputed Coupled Canyon Trajectory for Muon Act 3 (2x2 Matrix NS-5!)
-    // -------------------------------------------------------------------------
-    const CANYON_DEG = 35;
-    const CANYON_KAPPA = 18;
-    const CANYON_TOTAL = 56;
-
-    function solveCoupledCanyon(startX, startY) {
-        const theta = (CANYON_DEG * Math.PI) / 180;
-        const c = Math.cos(theta);
-        const s = Math.sin(theta);
-
-        const mul2 = (A, B) => [
-            [A[0][0] * B[0][0] + A[0][1] * B[1][0], A[0][0] * B[0][1] + A[0][1] * B[1][1]],
-            [A[1][0] * B[0][0] + A[1][1] * B[1][0], A[1][0] * B[0][1] + A[1][1] * B[1][1]],
+    function simulateScene3(kappa, startX = -1.32, startY = 0.96) {
+        const H = [
+            [kappa * COS_T * COS_T + SIN_T * SIN_T, (kappa - 1) * COS_T * SIN_T],
+            [(kappa - 1) * COS_T * SIN_T, kappa * SIN_T * SIN_T + COS_T * COS_T],
         ];
-        const tr2 = (A) => [[A[0][0], A[1][0]], [A[0][1], A[1][1]]];
+        let Wa = [[startX, -0.58], [startY, -1.30]];
+        let Wm = [[startX, -0.58], [startY, -1.30]];
+        const ma = [[0, 0], [0, 0]];
+        const va = [[0, 0], [0, 0]];
+        let bm = [[0, 0], [0, 0]];
 
-        const R = [[c, -s], [s, c]];
-        const RT = tr2(R);
-        const HL = mul2(mul2(R, [[CANYON_KAPPA, 0], [0, 1]]), RT);
+        const beta1 = 0.86;
+        const beta2 = 0.985;
+        const eps = 1e-8;
+        const wd = 0.015;
+        const muonBeta = 0.62;
+        const lrAt = (t) => 0.088 * Math.pow(1 - t / S3_STEPS, 1.55);
 
-        const fromXY = (x, y) => {
-            const a = c * x + s * y;
-            const b = -s * x + c * y;
-            return mul2(mul2(R, [[a, 0], [0, b]]), RT);
-        };
-        const toXY = (W) => {
-            const M = mul2(mul2(RT, W), R);
-            const a = M[0][0];
-            const b = M[1][1];
-            return { x: c * a - s * b, y: s * a + c * b };
-        };
-        const lossGrad = (W) => {
-            const G = mul2(HL, W);
-            const L = 0.5 * (W[0][0] * G[0][0] + W[0][1] * G[0][1] + W[1][0] * G[1][0] + W[1][1] * G[1][1]);
-            return { L: Math.max(L, 1e-7), G };
-        };
-        const ns5_2x2 = (M) => {
-            const nrm = Math.hypot(M[0][0], M[0][1], M[1][0], M[1][1]) + 1e-12;
-            let X = [[M[0][0] / nrm, M[0][1] / nrm], [M[1][0] / nrm, M[1][1] / nrm]];
-            for (let k = 0; k < 5; k++) {
-                const XT = tr2(X);
-                const XTX = mul2(XT, X);
-                const XTX2 = mul2(XTX, XTX);
-                const X3 = mul2(X, XTX);
-                const X5 = mul2(X, XTX2);
-                X = [
-                    [NS_A * X[0][0] + NS_B * X3[0][0] + NS_C * X5[0][0], NS_A * X[0][1] + NS_B * X3[0][1] + NS_C * X5[0][1]],
-                    [NS_A * X[1][0] + NS_B * X3[1][0] + NS_C * X5[1][0], NS_A * X[1][1] + NS_B * X3[1][1] + NS_C * X5[1][1]],
-                ];
-            }
-            return X;
-        };
+        const adamPath = [{ x: Wa[0][0], y: Wa[1][0], loss: Math.max(1e-8, eval2DLoss(Wa[0][0], Wa[1][0], kappa)), r: 0.088 }];
+        const muonPath = [{ x: Wm[0][0], y: Wm[1][0], loss: Math.max(1e-8, eval2DLoss(Wm[0][0], Wm[1][0], kappa)), r: 0.088 }];
 
-        let WA = fromXY(startX, startY);
-        let WM = fromXY(startX, startY);
-        const mA = [[0, 0], [0, 0]];
-        const vA = [[0, 0], [0, 0]];
-        const mM = [[0, 0], [0, 0]];
+        for (let t = 1; t <= S3_STEPS; t++) {
+            const lr = lrAt(t - 1);
 
-        const ptsA = [];
-        const ptsM = [];
-        const lossA = [];
-        const lossM = [];
-
-        for (let t = 0; t <= CANYON_TOTAL; t++) {
-            const stA = lossGrad(WA);
-            const stM = lossGrad(WM);
-            ptsA.push(toXY(WA));
-            ptsM.push(toXY(WM));
-            lossA.push(stA.L);
-            lossM.push(stM.L);
-            if (t === CANYON_TOTAL) break;
-
-            const stepIdx = t + 1;
-            const schedA = 0.15 + 0.85 * 0.5 * (1 + Math.cos((Math.PI * t) / CANYON_TOTAL));
+            const Ga = matMul(H, Wa);
+            const bc1 = 1 - Math.pow(beta1, t);
+            const bc2 = 1 - Math.pow(beta2, t);
             for (let i = 0; i < 2; i++) {
                 for (let j = 0; j < 2; j++) {
-                    mA[i][j] = 0.88 * mA[i][j] + 0.12 * stA.G[i][j];
-                    vA[i][j] = 0.98 * vA[i][j] + 0.02 * stA.G[i][j] * stA.G[i][j];
-                    const mh = mA[i][j] / (1 - Math.pow(0.88, stepIdx));
-                    const vh = vA[i][j] / (1 - Math.pow(0.98, stepIdx));
-                    WA[i][j] -= (0.065 * schedA) * (mh / (Math.sqrt(vh) + 1e-8));
-                    mM[i][j] = 0.72 * mM[i][j] + 0.28 * stM.G[i][j];
+                    ma[i][j] = beta1 * ma[i][j] + (1 - beta1) * Ga[i][j];
+                    va[i][j] = beta2 * va[i][j] + (1 - beta2) * Ga[i][j] * Ga[i][j];
+                    const mHat = ma[i][j] / bc1;
+                    const vHat = va[i][j] / bc2;
+                    Wa[i][j] = (1 - lr * wd) * Wa[i][j] - (lr * mHat) / (Math.sqrt(vHat) + eps);
                 }
             }
-            const uM = ns5_2x2(mM);
-            const wNorm = Math.hypot(WM[0][0], WM[0][1], WM[1][0], WM[1][1]);
-            const stepM = Math.min(0.095 * Math.pow(0.955, t), 0.34 * wNorm + 0.0012);
-            for (let i = 0; i < 2; i++) {
-                for (let j = 0; j < 2; j++) {
-                    WM[i][j] -= stepM * uM[i][j];
-                }
-            }
+            adamPath.push({
+                x: Wa[0][0],
+                y: Wa[1][0],
+                loss: Math.max(1e-8, eval2DLoss(Wa[0][0], Wa[1][0], kappa)),
+                r: Math.max(0.03, lr * 1.4),
+            });
+
+            const Gm = matMul(H, Wm);
+            bm = addMat(bm, Gm, muonBeta, 1 - muonBeta);
+            const bNorm = frobNorm(bm);
+            const effStep = Math.min(lr, bNorm / (0.65 * kappa + 2.5));
+            const Om = newtonSchulz(bm, 5);
+            Wm = addMat(scaleMat(Wm, 1 - lr * wd), Om, 1, -effStep);
+            muonPath.push({
+                x: Wm[0][0],
+                y: Wm[1][0],
+                loss: Math.max(1e-8, eval2DLoss(Wm[0][0], Wm[1][0], kappa)),
+                r: Math.max(0.035, effStep * 1.65),
+            });
         }
-        return { ptsA, ptsM, lossA, lossM, HL };
+        return { adamPath, muonPath };
     }
 
-    // -------------------------------------------------------------------------
-    // Precomputed Hyperball Annealing Dynamics for Hyperball Act 2
-    // -------------------------------------------------------------------------
+    function heatColor(val, maxAbs, tint, dark) {
+        const n = clamp(val / (maxAbs || 1), -1, 1);
+        const a = (dark ? 0.16 : 0.15) + 0.80 * Math.abs(n);
+        if (tint === 'muon') {
+            if (dark) return n >= 0 ? `rgba(124, 196, 250, ${a})` : `rgba(88, 108, 235, ${a})`;
+            return n >= 0 ? `rgba(37, 99, 235, ${a})` : `rgba(79, 70, 229, ${a})`;
+        }
+        if (tint === 'adamw') {
+            if (dark) return n >= 0 ? `rgba(245, 208, 97, ${a})` : `rgba(217, 119, 6, ${a})`;
+            return n >= 0 ? `rgba(234, 152, 12, ${a})` : `rgba(180, 83, 9, ${a})`;
+        }
+        if (dark) return n >= 0 ? `rgba(186, 204, 228, ${a})` : `rgba(94, 114, 148, ${a})`;
+        return n >= 0 ? `rgba(51, 65, 85, ${a})` : `rgba(100, 116, 139, ${a})`;
+    }
+
+    // =========================================================================
+    // STORY 1: MUON vs ADAMW 4-ACT INTERACTIVE WALKTHROUGH
+    // =========================================================================
+    function createMuonStory(zh) {
+        let nsStepManual = null;
+        let hoveredBar = -1;
+        let pinnedBar = 5; // default highlights sigma_6 (0.01 -> 0.70)
+        let barRects = [];
+
+        let kappa = 18;
+        let startPt = { x: -1.32, y: 0.96 };
+        let sim3 = simulateScene3(kappa, startPt.x, startPt.y);
+        let contourHitBox = null;
+
+        const ARCH_LAYERS = [
+            {
+                isBlue: false,
+                name: zh ? 'Token Embedding 层' : 'Token Embedding',
+                sub: zh ? 'Vocab × d_model · 稀疏查表' : 'Vocab × d_model · sparse lookup',
+                badge: 'AdamW',
+                memVal: zh ? '2× 状态 (mₜ, vₜ)' : '2× States (mₜ, vₜ)',
+                fTitle: zh ? '当前选中：Token Embedding 层（AdamW）' : 'Selected: Token Embedding (AdamW)',
+                fCode: 'ΔW = −η · m̂ₜ / (√v̂ₜ + ε) − ηλW   [sparse row-wise]',
+                fDesc: zh
+                    ? '每个 batch 仅少数词表行有非零梯度，梯度矩阵高度稀疏、缺乏稠密矩阵谱结构，使用 AdamW 逐行自适应缩放更稳健。'
+                    : 'Only active token rows receive gradients per batch; full-matrix orthogonalization across vocabulary rows is sparse and unwarranted.',
+            },
+            {
+                isBlue: true,
+                name: zh ? 'Attention Q/K/V/O' : 'Attention Q/K/V/O',
+                sub: zh ? 'd_model × d_model · 2D 隐藏权重矩阵' : 'd_model × d_model · 2D hidden matrices',
+                badge: 'Muon',
+                memVal: zh ? '1× 状态 (省 50%)' : '1× State (−50%)',
+                fTitle: zh ? 'RMS 更新尺度对齐公式' : 'RMS Update Scale Alignment',
+                fCode: 'ΔW = −η · 0.2√max(m, n) · NS₅(Bₜ) − ηλW',
+                fDesc: zh
+                    ? 'Attention Q/K/V/O：核心稠密 2D 线性投影（须按 Q/K/V 独立子矩阵切分），Muon 谱正交化可显著放大尾部弱注意力子空间并加速收敛。'
+                    : 'Core 2D attention projections (sliced per Q/K/V subspace): Muon amplifies subtle orthogonal subspaces and accelerates feature diversity.',
+            },
+            {
+                isBlue: true,
+                name: zh ? 'FFN / MLP 矩阵' : 'FFN / MLP Matrices',
+                sub: zh ? 'd_model × 4d_model · 2D 隐藏权重矩阵' : 'd_model × 4d_model · 2D trunk matrices',
+                badge: 'Muon',
+                memVal: zh ? '1× 状态 (省 50%)' : '1× State (−50%)',
+                fTitle: zh ? 'RMS 更新尺度对齐公式' : 'RMS Update Scale Alignment',
+                fCode: 'ΔW = −η · 0.2√max(m, n) · NS₅(Bₜ) − ηλW',
+                fDesc: zh
+                    ? '占大模型参数量主体的 2D 权重块（SwiGLU gate/up 独立切分）。切换为 Muon 在加快收敛的同时将优化器状态显存从 2× 直接减半至 1×。'
+                    : 'Accounts for the bulk of LLM parameters (with gate/up sliced separately): Muon accelerates convergence while halving optimizer state memory from 2× to 1×.',
+            },
+            {
+                isBlue: false,
+                name: 'RMSNorm / LayerNorm / Bias',
+                sub: zh ? '1D 向量参数' : '1D vector parameters',
+                badge: 'AdamW',
+                memVal: zh ? '2× 状态 (体量极小)' : '2× States (<0.1% params)',
+                fTitle: zh ? '当前选中：1D 归一化缩放与偏置（AdamW）' : 'Selected: 1D Normalization Gains & Bias (AdamW)',
+                fCode: 'y = (x / RMS(x)) ⊙ γ   [1D diagonal vector]',
+                fDesc: zh
+                    ? '一维通道缩放与偏置向量不存在二维多通道奇异值谱，无需矩阵极分解，继续保留 AdamW / Adam 更新。'
+                    : '1D gain and bias vectors act as diagonal channel scalers without a 2D singular spectrum, staying on AdamW / Adam.',
+            },
+            {
+                isBlue: false,
+                name: zh ? 'LM Head 输出层' : 'LM Head Output Layer',
+                sub: zh ? 'd_model × Vocab · Logits 映射' : 'd_model × Vocab · logits projection',
+                badge: 'AdamW',
+                memVal: zh ? '2× 状态 (mₜ, vₜ)' : '2× States (mₜ, vₜ)',
+                fTitle: zh ? '当前选中：LM Head 输出分类头（AdamW）' : 'Selected: LM Head Logit Projection (AdamW)',
+                fCode: 'logits = h · W_head   [vocab-scale SNR scaling]',
+                fDesc: zh
+                    ? '直接决定输出词表 logits 尺度与长尾 token 交叉熵校准，工程实践中保留带二阶矩自适应的 AdamW（或套球面的 AdamH）以防分布失稳。'
+                    : 'Governs vocabulary logit calibration under extreme token-frequency skew, keeping AdamW (or spherical AdamH) for second-moment stability.',
+            },
+        ];
+
+        let selectedLayer = 1; // Default Attention Q/K/V/O
+
+        return {
+            legend: [
+                { cls: 'is-blue', label: 'Muon' },
+                { cls: 'is-amber', label: 'AdamW' },
+            ],
+            modules: ARCH_LAYERS,
+            memHeaders: {
+                adamLeft: zh ? 'AdamW（一阶矩 mₜ + 二阶矩 vₜ）' : 'AdamW (1st moment mₜ + 2nd moment vₜ)',
+                adamRight: zh ? '2.0× 状态' : '2.0× States',
+                muonLeft: zh ? 'Muon（仅维护动量矩阵 Bₜ）' : 'Muon (momentum matrix Bₜ only)',
+                muonRight: zh ? '1.0× 状态（省 50%）' : '1.0× State (−50%)',
+            },
+            selectMod(idx) {
+                selectedLayer = idx;
+            },
+            onActEnter(actIdx) {
+                if (actIdx === 1) nsStepManual = null;
+                hoveredBar = -1;
+            },
+            acts: [
+                // -------------------------------------------------------------
+                // ACT 1: Element-Wise Scaling vs Matrix Orthogonalization
+                // -------------------------------------------------------------
+                {
+                    duration: 7.2,
+                    tab: zh ? '1. 逐元素 vs 矩阵' : '1. Element-wise vs Matrix',
+                    title: zh
+                        ? '1. 核心直觉：逐元素缩放 vs. 矩阵整体正交化'
+                        : '1. Core Intuition: Element-Wise Scaling vs. Matrix Orthogonalization',
+                    sub: zh
+                        ? '同一 6×6 病态动量矩阵（强低秩主成分 + 微弱正交细节）：对比 AdamW 逐标量处理与 Muon 整体极分解正交化。'
+                        : 'On the same ill-conditioned 6×6 momentum matrix, contrast AdamW scalar rescaling against Muon full-matrix polar orthogonalization.',
+                    takeaway: zh
+                        ? '<strong>核心结论：</strong>AdamW 把矩阵打散成 36 个独立标量，更新仍被低秩主方向垄断；Muon 保留 2D 算子结构，将所有正交子空间拉到同等更新预算。'
+                        : '<strong>Key takeaway:</strong> AdamW shatters 2D weights into 36 isolated scalars still dominated by rank-1 modes; Muon equalizes every orthogonal subspace.',
+                    render(ctx, W, H, p, pal) {
+                        ctx.clearRect(0, 0, W, H);
+                        const compact = W < 540;
+
+                        function drawMatrix(M, x, y, size, title, sub, tint, reveal = 1) {
+                            const n = M.length;
+                            const cell = size / n;
+                            const maxAbs = Math.max(...M.flat().map(Math.abs));
+
+                            ctx.save();
+                            ctx.fillStyle = pal.titleInk;
+                            ctx.font = `600 ${compact ? 11 : 12.2}px ${pal.sans}`;
+                            ctx.textAlign = 'center';
+                            ctx.fillText(title, x + size / 2, y - 9);
+
+                            for (let i = 0; i < n; i++) {
+                                for (let j = 0; j < n; j++) {
+                                    const order = (i * n + j) / (n * n);
+                                    const alphaScale = clamp((reveal - order * 0.45) / 0.55, 0, 1);
+                                    ctx.save();
+                                    ctx.globalAlpha = 0.20 + 0.80 * alphaScale;
+                                    ctx.fillStyle = heatColor(M[i][j], maxAbs, tint, pal.dark);
+                                    roundRectPath(ctx, x + j * cell + 1.4, y + i * cell + 1.4, cell - 2.8, cell - 2.8, 3.8);
+                                    ctx.fill();
+                                    ctx.restore();
+                                }
+                            }
+                            ctx.fillStyle = pal.sub;
+                            ctx.font = `500 ${compact ? 10 : 11}px ${pal.sans}`;
+                            ctx.fillText(sub, x + size / 2, y + size + 16);
+                            ctx.restore();
+                        }
+
+                        const flowReveal = Math.min(1, p * 1.45);
+
+                        if (!compact) {
+                            const sz = Math.min(132, H * 0.39, W * 0.20);
+                            const rSz = sz * 0.85;
+                            const leftX = W * 0.075;
+                            const midY = H * 0.5 - sz / 2;
+                            const rightX = W * 0.665;
+                            const topY = Math.max(26, H * 0.255 - rSz / 2);
+                            const botY = Math.min(H - rSz - 24, H * 0.755 - rSz / 2);
+
+                            drawMatrix(
+                                B6, leftX, midY, sz,
+                                zh ? '输入动量矩阵 Bₜ (6×6)' : 'Input Momentum Bₜ (6×6)',
+                                zh ? '低秩主成分占比 > 76%' : 'Rank-1 mode > 76%',
+                                'neutral', 1
+                            );
+                            drawMatrix(
+                                ADAM6, rightX, topY, rSz,
+                                zh ? 'AdamW：逐元素归一化' : 'AdamW: Element-Wise SNR',
+                                zh ? '拆成 36 个标量，仍受主块主导' : '36 scalars · rank-1 dominated',
+                                'adamw', flowReveal
+                            );
+                            drawMatrix(
+                                MUON6, rightX, botY, rSz,
+                                zh ? 'Muon：极分解正交化 UVᵀ' : 'Muon: Polar Factor UVᵀ',
+                                zh ? '拉平奇异值，尾部弱特征显现' : 'Spectrum flattened · details amplified',
+                                'muon', flowReveal
+                            );
+
+                            const sx = leftX + sz + 14;
+                            const sy = midY + sz / 2;
+                            const ex = rightX - 14;
+
+                            const drawBranch = (ey, color, glow, label, phaseOffset) => {
+                                ctx.save();
+                                ctx.strokeStyle = color;
+                                ctx.globalAlpha = 0.38;
+                                ctx.lineWidth = 2;
+                                ctx.beginPath();
+                                ctx.moveTo(sx, sy);
+                                ctx.bezierCurveTo(sx + (ex - sx) * 0.45, sy, sx + (ex - sx) * 0.55, ey, ex, ey);
+                                ctx.stroke();
+                                ctx.globalAlpha = 1;
+
+                                const cx1 = sx + (ex - sx) * 0.45;
+                                const cx2 = sx + (ex - sx) * 0.55;
+                                for (let k = 0; k < 3; k++) {
+                                    const t = (p * 2.2 + k / 3 + phaseOffset) % 1;
+                                    const u = 1 - t;
+                                    const px = u * u * u * sx + 3 * u * u * t * cx1 + 3 * u * t * t * cx2 + t * t * t * ex;
+                                    const py = u * u * u * sy + 3 * u * u * t * sy + 3 * u * t * t * ey + t * t * t * ey;
+                                    ctx.save();
+                                    ctx.shadowColor = glow;
+                                    ctx.shadowBlur = 8;
+                                    ctx.fillStyle = color;
+                                    ctx.beginPath();
+                                    ctx.arc(px, py, 3.6, 0, Math.PI * 2);
+                                    ctx.fill();
+                                    ctx.restore();
+                                }
+
+                                ctx.fillStyle = color;
+                                ctx.font = `500 11.5px ${pal.mono}`;
+                                ctx.textAlign = 'center';
+                                ctx.fillText(label, (sx + ex) / 2, (sy + ey) / 2 + (ey < sy ? -15 : 22));
+                                ctx.restore();
+                            };
+
+                            drawBranch(topY + rSz * 0.5, pal.amber, pal.amberGlow, zh ? '逐元素 m̂ₜ / (√v̂ₜ + ε)' : 'Element-wise m̂ₜ / (√v̂ₜ + ε)', 0);
+                            drawBranch(botY + rSz * 0.5, pal.blue, pal.blueGlow, zh ? '整体极分解 NS₅(Bₜ) ≈ UVᵀ' : 'Full-matrix NS₅(Bₜ) ≈ UVᵀ', 0.5);
+                        } else {
+                            const sz = 104;
+                            const topOx = (W - sz) * 0.5;
+                            const topOy = 28;
+                            drawMatrix(
+                                B6, topOx, topOy, sz,
+                                zh ? '输入动量 Bₜ (6×6)' : 'Input Momentum Bₜ',
+                                zh ? '低秩主导 > 76%' : 'Low-rank dominated',
+                                'neutral', 1
+                            );
+                            const botOy = 236;
+                            const leftOx = W * 0.25 - sz * 0.46;
+                            const rightOx = W * 0.75 - sz * 0.46;
+                            drawMatrix(
+                                ADAM6, leftOx, botOy, sz * 0.92,
+                                zh ? 'AdamW 逐元素' : 'AdamW Scalar',
+                                zh ? '36 个独立标量' : '36 scalars',
+                                'adamw', flowReveal
+                            );
+                            drawMatrix(
+                                MUON6, rightOx, botOy, sz * 0.92,
+                                zh ? 'Muon 正交化' : 'Muon Polar UVᵀ',
+                                zh ? '正交细节均衡放大' : 'Orthogonalized',
+                                'muon', flowReveal
+                            );
+
+                            [
+                                [{ x: topOx + sz * 0.35, y: topOy + sz + 22 }, { x: leftOx + sz * 0.46, y: botOy - 24 }, pal.amber],
+                                [{ x: topOx + sz * 0.65, y: topOy + sz + 22 }, { x: rightOx + sz * 0.46, y: botOy - 24 }, pal.blue],
+                            ].forEach(([p0, p3, col], idx) => {
+                                ctx.save();
+                                ctx.strokeStyle = col;
+                                ctx.globalAlpha = 0.4;
+                                ctx.lineWidth = 1.8;
+                                const midY2 = (p0.y + p3.y) * 0.5;
+                                ctx.beginPath();
+                                ctx.moveTo(p0.x, p0.y);
+                                ctx.bezierCurveTo(p0.x, midY2, p3.x, midY2, p3.x, p3.y);
+                                ctx.stroke();
+                                ctx.globalAlpha = 1;
+                                for (let k = 0; k < 2; k++) {
+                                    const t = (p * 2.0 + k * 0.5 + idx * 0.25) % 1;
+                                    const u = 1 - t;
+                                    const px = u * u * u * p0.x + 3 * u * u * t * p0.x + 3 * u * t * t * p3.x + t * t * t * p3.x;
+                                    const py = u * u * u * p0.y + 3 * u * u * t * midY2 + 3 * u * t * t * midY2 + t * t * t * p3.y;
+                                    ctx.fillStyle = col;
+                                    ctx.beginPath();
+                                    ctx.arc(px, py, 3.4, 0, Math.PI * 2);
+                                    ctx.fill();
+                                }
+                                ctx.restore();
+                            });
+                        }
+
+                        return [
+                            { label: zh ? '输入矩阵条件数 κ' : 'Input Condition κ', val: '100.0' },
+                            { label: zh ? 'AdamW 视角' : 'AdamW View', val: zh ? '36 个独立标量' : '36 Isolated Scalars', cls: 'is-amber' },
+                            { label: zh ? 'Muon 谱正交有效秩' : 'Muon Effective Rank', val: '5.99 / 6.00', cls: 'is-blue' },
+                        ];
+                    },
+                },
+
+                // -------------------------------------------------------------
+                // ACT 2: Quintic Newton-Schulz & Singular Spectrum Flattening
+                // -------------------------------------------------------------
+                {
+                    duration: 8.0,
+                    interactive: true,
+                    param: {
+                        label: zh ? 'Newton-Schulz 步数 k' : 'NS Steps k',
+                        min: 0,
+                        max: 5,
+                        step: 1,
+                        getValue: () => (nsStepManual !== null ? nsStepManual : 0),
+                        format: (v) => String(v),
+                        onInput(v) {
+                            nsStepManual = v;
+                            return 'pause-redraw';
+                        },
+                    },
+                    tab: '2. Newton-Schulz',
+                    title: zh
+                        ? '2. Newton-Schulz 五阶迭代与奇异值拉平'
+                        : '2. Quintic Newton-Schulz Iteration & Singular Spectrum Flattening',
+                    sub: zh
+                        ? '无需昂贵 SVD：仅用 5 步纯矩阵乘多项式 f(x) = 3.4445x − 4.7750x³ + 2.0315x⁵ 将衰减奇异值抬升至 1 附近。'
+                        : 'No costly SVD: 5 matrix-multiply steps of f(x) = 3.4445x − 4.7750x³ + 2.0315x⁵ lift decaying singular values onto ~1.',
+                    takeaway: zh
+                        ? '<strong>核心结论：</strong>5 步 BF16 矩阵乘即可将 100:1 的悬殊奇异值谱快速压平，尾部弱特征方向有效秩从 2.5 跃升至接近满秩 6.0。'
+                        : '<strong>Key takeaway:</strong> Five Tensor Core GEMM iterations flatten a 100:1 singular spectrum, lifting effective rank from 2.5 to nearly full rank 6.0.',
+                    onHover(mx, my) {
+                        const hit = barRects.find((b) => mx >= b.x - 3 && mx <= b.x + b.w + 3 && my >= b.y && my <= b.y + b.h);
+                        const next = hit ? hit.i : -1;
+                        if (next !== hoveredBar) {
+                            hoveredBar = next;
+                            return 'redraw';
+                        }
+                        return null;
+                    },
+                    onLeave() {
+                        if (hoveredBar !== -1) {
+                            hoveredBar = -1;
+                            return 'redraw';
+                        }
+                        return null;
+                    },
+                    onClick(mx, my) {
+                        const hit = barRects.find((b) => mx >= b.x - 4 && mx <= b.x + b.w + 4 && my >= b.y && my <= b.y + b.h);
+                        if (hit) {
+                            pinnedBar = hit.i;
+                            return 'redraw';
+                        }
+                        return null;
+                    },
+                    render(ctx, W, H, p, pal, hooks) {
+                        ctx.clearRect(0, 0, W, H);
+                        const compact = W < 540;
+                        const kFloat = nsStepManual !== null ? nsStepManual : Math.min(5, p * 5.45);
+                        const kLow = Math.floor(kFloat);
+                        const kHigh = Math.min(5, kLow + 1);
+                        const frac = kFloat - kLow;
+                        const curSigmas = NS_HISTORY[kLow].map((v, i) => v + (NS_HISTORY[kHigh][i] - v) * frac);
+
+                        if (nsStepManual === null && hooks && hooks.syncParam) {
+                            hooks.syncParam(Math.round(kFloat));
+                        }
+
+                        const leftBox = compact
+                            ? { x: 14, y: 8, w: W - 28, h: Math.floor(H * 0.47) }
+                            : { x: 16, y: 10, w: Math.floor(W * 0.46), h: H - 20 };
+                        const rightBox = compact
+                            ? { x: 14, y: Math.floor(H * 0.51), w: W - 28, h: H - Math.floor(H * 0.51) - 8 }
+                            : { x: Math.floor(W * 0.51), y: 10, w: W - Math.floor(W * 0.51) - 18, h: H - 20 };
+
+                        const activeIdx = hoveredBar >= 0 ? hoveredBar : pinnedBar;
+
+                        // ---- Left: Quintic Polynomial & Multi-Cobweb ----
+                        {
+                            const padL = 36;
+                            const padR = 10;
+                            const padT = 26;
+                            const padB = 28;
+                            const px0 = leftBox.x + padL;
+                            const py0 = leftBox.y + padT;
+                            const pw = leftBox.w - padL - padR;
+                            const ph = leftBox.h - padT - padB;
+                            const maxAxis = 1.22;
+                            const toPX = (v) => px0 + (v / maxAxis) * pw;
+                            const toPY = (v) => py0 + ph - (v / maxAxis) * ph;
+
+                            ctx.save();
+                            ctx.fillStyle = pal.titleInk;
+                            ctx.font = `600 12px ${pal.sans}`;
+                            ctx.textAlign = 'left';
+                            ctx.fillText(
+                                zh ? '五阶多项式迭代映射 f(x)' : 'Quintic Polynomial Map f(x)',
+                                px0,
+                                leftBox.y + 14
+                            );
+
+                            ctx.strokeStyle = pal.axis;
+                            ctx.lineWidth = 1;
+                            ctx.beginPath();
+                            ctx.moveTo(px0, py0);
+                            ctx.lineTo(px0, py0 + ph);
+                            ctx.lineTo(px0 + pw, py0 + ph);
+                            ctx.stroke();
+
+                            ctx.setLineDash([4, 4]);
+                            ctx.strokeStyle = pal.dash;
+                            ctx.beginPath();
+                            ctx.moveTo(toPX(0), toPY(0));
+                            ctx.lineTo(toPX(1.16), toPY(1.16));
+                            ctx.stroke();
+
+                            ctx.strokeStyle = pal.blueDash;
+                            ctx.beginPath();
+                            ctx.moveTo(px0, toPY(1));
+                            ctx.lineTo(px0 + pw, toPY(1));
+                            ctx.stroke();
+                            ctx.setLineDash([]);
+
+                            // Polynomial curve
+                            ctx.strokeStyle = pal.blue;
+                            ctx.lineWidth = 2.2;
+                            ctx.beginPath();
+                            for (let i = 0; i <= 120; i++) {
+                                const x = (i / 120) * 1.16;
+                                const y = clamp(nsPoly(x), 0, 1.24);
+                                if (i === 0) ctx.moveTo(toPX(x), toPY(y));
+                                else ctx.lineTo(toPX(x), toPY(y));
+                            }
+                            ctx.stroke();
+
+                            // Draw background cobwebs first, then highlighted activeIdx cobweb on top
+                            const order = [0, 1, 2, 3, 4, 5].filter((i) => i !== activeIdx).concat([activeIdx]);
+                            order.forEach((idx) => {
+                                const isFocus = idx === activeIdx;
+                                ctx.strokeStyle = isFocus ? pal.amber : pal.blueCobweb;
+                                ctx.lineWidth = isFocus ? 1.85 : 1.05;
+                                ctx.beginPath();
+                                let x = NS_HISTORY[0][idx];
+                                let tipX = x;
+                                let tipY = 0;
+                                ctx.moveTo(toPX(x), toPY(0));
+                                for (let step = 0; step < kLow; step++) {
+                                    const nx = NS_HISTORY[step + 1][idx];
+                                    ctx.lineTo(toPX(x), toPY(nx));
+                                    ctx.lineTo(toPX(nx), toPY(nx));
+                                    x = nx;
+                                    tipX = nx;
+                                    tipY = nx;
+                                }
+                                if (kLow < 5 && frac > 0.01) {
+                                    const nx = NS_HISTORY[kLow + 1][idx];
+                                    const py = x + (nx - x) * Math.min(1, frac * 2);
+                                    ctx.lineTo(toPX(x), toPY(py));
+                                    tipX = x;
+                                    tipY = py;
+                                    if (frac > 0.5) {
+                                        const px = x + (nx - x) * ((frac - 0.5) * 2);
+                                        ctx.lineTo(toPX(px), toPY(nx));
+                                        tipX = px;
+                                        tipY = nx;
+                                    }
+                                }
+                                ctx.stroke();
+
+                                if (isFocus && kFloat > 0.02) {
+                                    ctx.save();
+                                    ctx.shadowColor = pal.amberGlow;
+                                    ctx.shadowBlur = 8;
+                                    ctx.fillStyle = pal.amber;
+                                    ctx.beginPath();
+                                    ctx.arc(toPX(tipX), toPY(tipY), 4.2, 0, Math.PI * 2);
+                                    ctx.fill();
+                                    ctx.restore();
+                                }
+                            });
+
+                            ctx.fillStyle = pal.sub;
+                            ctx.font = `500 10.5px ${pal.mono}`;
+                            ctx.textAlign = 'right';
+                            ctx.fillText('1.0', px0 - 6, toPY(1) + 3.5);
+                            ctx.fillText('0', px0 - 6, toPY(0) + 3.5);
+                            ctx.textAlign = 'center';
+                            ctx.font = `500 10.8px ${pal.sans}`;
+                            ctx.fillText(
+                                zh ? `输入奇异值 x（当前高亮 σ${activeIdx + 1}）` : `Input singular value x (highlighting σ${activeIdx + 1})`,
+                                px0 + pw * 0.5,
+                                py0 + ph + 19
+                            );
+                            ctx.restore();
+                        }
+
+                        // ---- Right: 6 Singular Value Bars ----
+                        {
+                            const padL = 10;
+                            const padR = 8;
+                            const padT = 26;
+                            const padB = 28;
+                            const rx = rightBox.x + padL;
+                            const ry = rightBox.y + padT;
+                            const rw = rightBox.w - padL - padR;
+                            const rh = rightBox.h - padT - padB;
+
+                            ctx.save();
+                            ctx.fillStyle = pal.titleInk;
+                            ctx.font = `600 12px ${pal.sans}`;
+                            ctx.textAlign = 'left';
+                            ctx.fillText(
+                                zh ? `奇异值谱拉平（步数 k = ${kFloat.toFixed(1)}，悬停/点击柱体）` : `Spectrum Flattening (k = ${kFloat.toFixed(1)}, hover/click bar)`,
+                                rx,
+                                rightBox.y + 14
+                            );
+
+                            const y1 = ry + rh - (1.0 / 1.25) * rh;
+                            ctx.setLineDash([4, 4]);
+                            ctx.strokeStyle = pal.blueDash;
+                            ctx.beginPath();
+                            ctx.moveTo(rx, y1);
+                            ctx.lineTo(rx + rw, y1);
+                            ctx.stroke();
+                            ctx.setLineDash([]);
+
+                            ctx.fillStyle = pal.blue;
+                            ctx.font = `500 10.5px ${pal.sans}`;
+                            ctx.textAlign = 'right';
+                            ctx.fillText(zh ? '目标 σ ≈ 1.0' : 'Target σ ≈ 1.0', rx + rw, y1 - 5);
+
+                            barRects = [];
+                            const slotW = rw / 6;
+                            curSigmas.forEach((s, i) => {
+                                const bw = clamp(slotW * 0.56, 16, 32);
+                                const bx = rx + i * slotW + (slotW - bw) / 2;
+                                const bh = Math.max(3, (s / 1.25) * rh);
+                                const by = ry + rh - bh;
+                                barRects.push({ x: bx, y: ry, w: bw, h: rh + 18, i });
+
+                                const isFocus = i === activeIdx;
+                                ctx.fillStyle = isFocus ? pal.amber : i >= 3 ? pal.blue : pal.blueMid;
+                                roundRectPath(ctx, bx, by, bw, bh, [6, 6, 2, 2]);
+                                ctx.fill();
+
+                                ctx.fillStyle = isFocus ? pal.amber : pal.ink;
+                                ctx.font = `600 10.5px ${pal.mono}`;
+                                ctx.textAlign = 'center';
+                                ctx.fillText(s.toFixed(2), bx + bw / 2, by - 6);
+
+                                ctx.fillStyle = isFocus ? pal.amber : pal.sub;
+                                ctx.font = `500 11px ${pal.mono}`;
+                                ctx.fillText(`σ${i + 1}`, bx + bw / 2, ry + rh + 18);
+                            });
+                            ctx.restore();
+                        }
+
+                        const effR = effectiveRank(curSigmas);
+                        const ratio = Math.max(...curSigmas) / (Math.min(...curSigmas) + 1e-6);
+
+                        return [
+                            { label: zh ? '迭代步数 k' : 'Iteration Step k', val: `${Math.round(kFloat)} / 5` },
+                            { label: zh ? '有效秩 Effective Rank' : 'Effective Rank', val: `${effR.toFixed(2)} / 6.00`, cls: 'is-blue' },
+                            hoveredBar >= 0
+                                ? {
+                                      label: zh ? `悬停 σ${hoveredBar + 1} 演化` : `Hovered σ${hoveredBar + 1}`,
+                                      val: `${SIGMA_INIT[hoveredBar].toFixed(2)} → ${curSigmas[hoveredBar].toFixed(2)}`,
+                                      cls: 'is-amber',
+                                  }
+                                : {
+                                      label: zh ? '最大 / 最小奇异值比' : 'Max / Min Singular Ratio',
+                                      val: `${ratio.toFixed(2)}×`,
+                                      cls: ratio < 2 ? 'is-blue' : 'is-amber',
+                                  },
+                        ];
+                    },
+                },
+
+                // -------------------------------------------------------------
+                // ACT 3: Coupled Loss Canyon Trajectory & Trust Regions
+                // -------------------------------------------------------------
+                {
+                    duration: 7.8,
+                    interactive: true,
+                    param: {
+                        label: zh ? '条件数 κ' : 'Condition κ',
+                        min: 2,
+                        max: 40,
+                        step: 1,
+                        getValue: () => kappa,
+                        format: (v) => String(v),
+                        onInput(v) {
+                            kappa = v;
+                            sim3 = simulateScene3(kappa, startPt.x, startPt.y);
+                            return 'replay';
+                        },
+                    },
+                    tab: zh ? '3. 轨迹与信任域' : '3. Trajectory & Trust Region',
+                    title: zh
+                        ? '3. 耦合损失曲面上的优化轨迹与信任域'
+                        : '3. Optimization Trajectory & Trust Regions on a Coupled Canyon',
+                    sub: zh
+                        ? '旋转角 θ = 35° 的病态二次曲面：对比 AdamW 的 ℓ∞ 方形信任域与 Muon 的谱范数各向同性球信任域（可调 κ 或点击等高线换起点）。'
+                        : 'Rotated quadratic canyon (θ = 35°): AdamW’s ℓ∞ square trust region vs. Muon’s isotropic spectral-ball trust region (drag κ or click contour).',
+                    takeaway: zh
+                        ? '<strong>核心结论：</strong>面对强耦合旋转曲率，AdamW 易沿坐标轴锯齿震荡；Muon 具备旋转不变性，沿最速正交方向直达谷底。'
+                        : '<strong>Key takeaway:</strong> Under rotated coupled curvature, coordinate-bound AdamW zig-zags while rotation-invariant Muon descends directly down the valley.',
+                    onClick(mx, my) {
+                        if (!contourHitBox) return null;
+                        const b = contourHitBox;
+                        if (mx >= b.x && mx <= b.x + b.w && my >= b.y && my <= b.y + b.h) {
+                            const wx = (mx - b.cx) / b.scale;
+                            const wy = (b.cy - my) / b.scale;
+                            if (Math.hypot(wx, wy) > 0.22) {
+                                startPt = { x: clamp(wx, -1.75, 1.75), y: clamp(wy, -1.45, 1.45) };
+                                sim3 = simulateScene3(kappa, startPt.x, startPt.y);
+                                return 'replay';
+                            }
+                        }
+                        return null;
+                    },
+                    render(ctx, W, H, p, pal) {
+                        ctx.clearRect(0, 0, W, H);
+                        const compact = W < 540;
+                        const { adamPath, muonPath } = sim3;
+                        const stepF = Math.min(S3_STEPS, p * S3_STEPS);
+                        const stepIdx = Math.floor(stepF);
+                        const rem = stepF - stepIdx;
+
+                        const interpPt = (path) => {
+                            if (stepIdx >= S3_STEPS) return path[S3_STEPS];
+                            const a = path[stepIdx];
+                            const b = path[stepIdx + 1];
+                            return {
+                                x: lerp(a.x, b.x, rem),
+                                y: lerp(a.y, b.y, rem),
+                                loss: Math.pow(10, lerp(Math.log10(a.loss), Math.log10(b.loss), rem)),
+                                r: lerp(a.r, b.r, rem),
+                            };
+                        };
+
+                        const curA = interpPt(adamPath);
+                        const curM = interpPt(muonPath);
+
+                        const leftBox = compact
+                            ? { x: 10, y: 8, w: W - 20, h: Math.floor(H * 0.50) }
+                            : { x: 12, y: 10, w: Math.floor(W * 0.55), h: H - 20 };
+                        const rightBox = compact
+                            ? { x: 14, y: Math.floor(H * 0.54), w: W - 28, h: H - Math.floor(H * 0.54) - 8 }
+                            : { x: Math.floor(W * 0.60), y: 10, w: W - Math.floor(W * 0.60) - 18, h: H - 20 };
+
+                        // ---- Left: Rotated Contours + Moving Trust Regions ----
+                        {
+                            const cx = leftBox.x + leftBox.w * 0.52;
+                            const cy = leftBox.y + leftBox.h * 0.53;
+                            const scale = Math.min(leftBox.w, leftBox.h) * 0.285;
+                            const toX = (x) => cx + x * scale;
+                            const toY = (y) => cy - y * scale;
+                            contourHitBox = {
+                                x: leftBox.x + 4,
+                                y: leftBox.y + 22,
+                                w: leftBox.w - 8,
+                                h: leftBox.h - 44,
+                                cx,
+                                cy,
+                                scale,
+                            };
+
+                            ctx.save();
+                            ctx.fillStyle = pal.titleInk;
+                            ctx.font = `600 12px ${pal.sans}`;
+                            ctx.textAlign = 'left';
+                            ctx.fillText(
+                                zh ? `旋转二次损失曲面 (θ = 35°, κ = ${kappa})` : `Rotated Quadratic Surface (θ = 35°, κ = ${kappa})`,
+                                leftBox.x + 6,
+                                leftBox.y + 14
+                            );
+
+                            ctx.save();
+                            roundRectPath(ctx, contourHitBox.x, contourHitBox.y, contourHitBox.w, contourHitBox.h, 8);
+                            ctx.clip();
+
+                            const levels = [0.12, 0.5, 1.4, 3.2, 6.8, 13.5, 25];
+                            levels.forEach((L, idx) => {
+                                const a = Math.sqrt((2 * L) / kappa) * scale;
+                                const b = Math.sqrt(2 * L) * scale;
+                                ctx.save();
+                                ctx.translate(cx, cy);
+                                ctx.rotate(-S3_THETA);
+                                const alpha = (pal.dark ? 0.16 : 0.15) - idx * 0.013;
+                                ctx.strokeStyle = `rgba(${pal.contourRgb}, ${Math.max(0.04, alpha)})`;
+                                ctx.lineWidth = 1;
+                                ctx.beginPath();
+                                ctx.ellipse(0, 0, a, b, 0, 0, Math.PI * 2);
+                                ctx.stroke();
+                                ctx.restore();
+                            });
+
+                            // Minimum crosshair
+                            ctx.strokeStyle = pal.dash;
+                            ctx.lineWidth = 1.1;
+                            ctx.beginPath();
+                            ctx.moveTo(cx - 5, cy);
+                            ctx.lineTo(cx + 5, cy);
+                            ctx.moveTo(cx, cy - 5);
+                            ctx.lineTo(cx, cy + 5);
+                            ctx.stroke();
+
+                            const drawTrail = (path, cur, color) => {
+                                ctx.strokeStyle = color;
+                                ctx.lineWidth = 2.3;
+                                ctx.lineJoin = 'round';
+                                ctx.lineCap = 'round';
+                                ctx.beginPath();
+                                for (let i = 0; i <= stepIdx; i++) {
+                                    const px = toX(path[i].x);
+                                    const py = toY(path[i].y);
+                                    if (i === 0) ctx.moveTo(px, py);
+                                    else ctx.lineTo(px, py);
+                                }
+                                ctx.lineTo(toX(cur.x), toY(cur.y));
+                                ctx.stroke();
+                            };
+                            drawTrail(adamPath, curA, pal.amber);
+                            drawTrail(muonPath, curM, pal.blue);
+
+                            // AdamW square l_inf trust region
+                            const ax = toX(curA.x);
+                            const ay = toY(curA.y);
+                            const ar = Math.max(10.5, curA.r * scale * 1.18);
+                            ctx.fillStyle = pal.amberSoft;
+                            ctx.strokeStyle = pal.amber;
+                            ctx.lineWidth = 1.4;
+                            ctx.fillRect(ax - ar, ay - ar, ar * 2, ar * 2);
+                            ctx.strokeRect(ax - ar, ay - ar, ar * 2, ar * 2);
+                            ctx.fillStyle = pal.amber;
+                            ctx.beginPath();
+                            ctx.arc(ax, ay, 4.4, 0, Math.PI * 2);
+                            ctx.fill();
+
+                            // Muon circular spectral-ball trust region
+                            const mx = toX(curM.x);
+                            const my = toY(curM.y);
+                            const mr = Math.max(10.5, curM.r * scale * 1.18);
+                            ctx.fillStyle = pal.blueSoft;
+                            ctx.strokeStyle = pal.blue;
+                            ctx.lineWidth = 1.5;
+                            ctx.beginPath();
+                            ctx.arc(mx, my, mr, 0, Math.PI * 2);
+                            ctx.fill();
+                            ctx.stroke();
+                            ctx.fillStyle = pal.blue;
+                            ctx.beginPath();
+                            ctx.arc(mx, my, 4.4, 0, Math.PI * 2);
+                            ctx.fill();
+
+                            ctx.restore();
+
+                            ctx.fillStyle = pal.sub;
+                            ctx.font = `500 10.8px ${pal.sans}`;
+                            ctx.fillText(
+                                zh ? '方形：ℓ∞ 信任域   |   圆形：谱球信任域' : 'Square: ℓ∞ trust region   |   Circle: spectral ball',
+                                leftBox.x + 6,
+                                leftBox.y + leftBox.h - 4
+                            );
+                            ctx.restore();
+                        }
+
+                        // ---- Right: Log10 Loss Curve ----
+                        {
+                            const padL = 16;
+                            const padR = 8;
+                            const padT = 26;
+                            const padB = 26;
+                            const rx = rightBox.x + padL;
+                            const ry = rightBox.y + padT;
+                            const rw = rightBox.w - padL - padR;
+                            const rh = rightBox.h - padT - padB;
+
+                            ctx.save();
+                            ctx.fillStyle = pal.titleInk;
+                            ctx.font = `600 12px ${pal.sans}`;
+                            ctx.textAlign = 'center';
+                            ctx.fillText(
+                                zh ? 'Loss 衰减曲线 (log₁₀)' : 'Loss Decay (log₁₀)',
+                                rx + rw * 0.5,
+                                rightBox.y + 14
+                            );
+
+                            ctx.strokeStyle = pal.axis;
+                            ctx.lineWidth = 1;
+                            ctx.beginPath();
+                            ctx.moveTo(rx, ry);
+                            ctx.lineTo(rx, ry + rh);
+                            ctx.lineTo(rx + rw, ry + rh);
+                            ctx.stroke();
+
+                            const minLog = -7.2;
+                            const maxLog = Math.log10(Math.max(adamPath[0].loss, 1)) + 0.3;
+                            const lx = (t) => rx + (t / S3_STEPS) * rw;
+                            const ly = (loss) => {
+                                const lg = clamp(Math.log10(loss), minLog, maxLog);
+                                return ry + rh - ((lg - minLog) / (maxLog - minLog)) * rh;
+                            };
+
+                            const drawLoss = (path, cur, color) => {
+                                ctx.strokeStyle = color;
+                                ctx.lineWidth = 2.2;
+                                ctx.beginPath();
+                                for (let i = 0; i <= stepIdx; i++) {
+                                    const px = lx(i);
+                                    const py = ly(path[i].loss);
+                                    if (i === 0) ctx.moveTo(px, py);
+                                    else ctx.lineTo(px, py);
+                                }
+                                ctx.lineTo(lx(stepF), ly(cur.loss));
+                                ctx.stroke();
+                            };
+                            drawLoss(adamPath, curA, pal.amber);
+                            drawLoss(muonPath, curM, pal.blue);
+
+                            ctx.fillStyle = pal.sub;
+                            ctx.font = `500 11px ${pal.mono}`;
+                            ctx.fillText(
+                                zh ? `迭代步 t = 0 → ${Math.round(stepF)}` : `Steps t = 0 → ${Math.round(stepF)}`,
+                                rx + rw * 0.5,
+                                ry + rh + 18
+                            );
+                            ctx.restore();
+                        }
+
+                        return [
+                            { label: zh ? '条件数 / 迭代步' : 'Condition / Step', val: `κ=${kappa} · t=${Math.round(stepF)}` },
+                            { label: 'AdamW Loss', val: curA.loss.toExponential(2), cls: 'is-amber' },
+                            { label: 'Muon Loss', val: curM.loss.toExponential(2), cls: 'is-blue' },
+                        ];
+                    },
+                },
+
+                // -------------------------------------------------------------
+                // ACT 4: Hybrid LLM Architecture & State Memory Footprint
+                // -------------------------------------------------------------
+                {
+                    duration: 8.6,
+                    isDomArch: true,
+                    tab: zh ? '4. 大模型混合架构' : '4. Hybrid LLM Architecture',
+                    title: zh
+                        ? '4. 大模型混合训练工程架构与显存对比'
+                        : '4. Hybrid LLM Training Architecture & State Memory Comparison',
+                    sub: zh
+                        ? '点击左侧 Transformer 模块查看优化器分配：2D 隐藏层矩阵采用 Muon，嵌入层与 1D 参数保留 AdamW，并做 RMS 尺度对齐。'
+                        : 'Click any Transformer module on the left: 2D trunk matrices use Muon while Embeddings, LM Head, and 1D norms stay on AdamW.',
+                    takeaway: zh
+                        ? '<strong>核心结论：</strong>Muon 仅维护单份动量状态 Bₜ（优化器显存减半），配合 0.2√max(m,n) RMS 更新尺度对齐即可无缝接入大模型混合训练。'
+                        : '<strong>Key takeaway:</strong> Muon stores a single momentum buffer Bₜ (−50% state memory) and reuses AdamW schedules via 0.2√max(m,n) RMS scaling.',
+                    updateDom(prog, domRefs) {
+                        const pulseSlot = prog < 0.98 ? Math.floor(prog * 15) % ARCH_LAYERS.length : -1;
+                        domRefs.syncSelected(selectedLayer, pulseSlot, prog);
+                        const L = ARCH_LAYERS[selectedLayer];
+                        return [
+                            { label: zh ? '当前选中模块' : 'Selected Module', val: L.name },
+                            { label: zh ? '推荐优化器' : 'Assigned Optimizer', val: L.badge, cls: L.isBlue ? 'is-blue' : 'is-amber' },
+                            { label: zh ? '优化器状态显存' : 'Optimizer State Memory', val: L.memVal, cls: L.isBlue ? 'is-blue' : 'is-amber' },
+                        ];
+                    },
+                },
+            ],
+        };
+    }
+
+    // =========================================================================
+    // STORY 2: HYPERBALL (MUONH vs MUONW) 3-ACT INTERACTIVE WALKTHROUGH
+    // =========================================================================
     const HB_TOTAL = 160;
-    function solveHyperballAnnealing() {
+    function solveHyperballAnnealing(rsPeak) {
         const R0 = 1.0;
-        const rsPeak = 1.98; // Standard init ||theta_0|| < peak equilibrium R*
         const lrPeak = 0.085;
         const wd = 0.22;
 
@@ -383,7 +1155,6 @@
         let errH = 2.35;
 
         const normW = [R0];
-        const normH = [R0];
         const rStar = [rsPeak];
         const lossW = [1 - Math.cos(errW)];
         const lossH = [1 - Math.cos(errH)];
@@ -394,15 +1165,12 @@
             const eta = lrPeak * sched;
             const rs = rsPeak * Math.sqrt(sched);
 
-            // Exponential squared-norm relaxation: tau_t = 1 / (2 * eta_t * wd) stretches as eta_t -> 0
             const prevR = normW[t - 1];
             const relaxRate = 1 - Math.exp(-2 * eta * wd * 2.1);
             const nextR2 = (1 - relaxRate) * prevR * prevR + relaxRate * rs * rs;
             const curRW = Math.sqrt(Math.max(0.2, nextR2));
 
-            // Effective angular step: while prevR < 1.28 (< R*), MuonW gets early sprint;
-            // once prevR inflates to ~1.75 and lags high during Cosine decay, MuonW's step drops well below MuonH!
-            const uScale = 1.26 * R0;
+            const uScale = 0.64 * rsPeak;
             const dPhiW = (eta * uScale) / prevR;
             const dPhiH = eta;
 
@@ -410,915 +1178,70 @@
             errH = errH * Math.exp(-0.56 * dPhiH);
 
             normW.push(curRW);
-            normH.push(R0);
             rStar.push(rs);
             lossW.push(Math.max(1e-5, 1 - Math.cos(errW)));
             lossH.push(Math.max(1e-5, 1 - Math.cos(errH)));
         }
-        return { normW, normH, rStar, lossW, lossH, R0 };
-    }
-    const HB_SIM = solveHyperballAnnealing();
-
-    // =========================================================================
-    // STORY 1: MUON DIRECTION SCULPTING (3 ACTS)
-    // =========================================================================
-    function createMuonStory(zh) {
-        let matrixPreset = 0;
-        let matData = build6x6Demo(matrixPreset);
-        let selectedSigma = 1; // index 1 -> sigma_2 (0.42 -> 1.126)
-        let canyonStart = { x: -1.35, y: 0.95 };
-        let canyonSim = solveCoupledCanyon(canyonStart.x, canyonStart.y);
-        let lastContourBox = null;
-        let lastBarsBoxes = [];
-
-        return {
-            legend: [
-                { cls: 'is-blue', label: 'Muon' },
-                { cls: 'is-amber', label: 'AdamW' },
-            ],
-            acts: [
-                // -------------------------------------------------------------
-                // ACT 1: Element-wise Scaling vs Matrix Orthogonalization
-                // -------------------------------------------------------------
-                {
-                    duration: 5.4,
-                    interactive: true,
-                    tab: zh ? '1. 逐元素 vs 矩阵' : '1. Element-wise vs Matrix',
-                    title: zh
-                        ? '1. 核心直觉：逐元素缩放 vs 矩阵整体正交'
-                        : '1. Core Intuition: Element-Wise Scaling vs. Matrix Orthogonalization',
-                    sub: zh
-                        ? 'AdamW 将 6×6 梯度动量拆解为 36 个独立标量缩放；Muon 保持矩阵算子结构执行极分解正交化 U·Vᵀ。'
-                        : 'AdamW treats a 6×6 momentum matrix as 36 independent scalars; Muon orthogonalizes the full operator into U·Vᵀ.',
-                    takeaway: zh
-                        ? '<strong>核心结论：</strong>Muon 将二维权重更新视为整体线性算子，通过谱正交化放大微弱的正交子空间特征，避免低秩主导方向淹没细节。'
-                        : '<strong>Key takeaway:</strong> Treating 2D updates as linear operators amplifies subtle orthogonal features instead of letting one dominant rank drown them out.',
-                    onClick(mx, my) {
-                        if (mx < 240) {
-                            matrixPreset = (matrixPreset + 1) % 2;
-                            matData = build6x6Demo(matrixPreset);
-                            return 'redraw';
-                        }
-                        return null;
-                    },
-                    render(ctx, w, h, prog, pal) {
-                        ctx.clearRect(0, 0, w, h);
-                        const compact = w < 540;
-                        const N = 6;
-
-                        function drawMatrixGrid(ox, oy, cell, gap, mat, loRgb, hiRgb, revealP, title, subtitle, accentCol) {
-                            const totalW = N * cell + (N - 1) * gap;
-                            ctx.save();
-                            ctx.textAlign = 'center';
-                            ctx.font = `600 ${compact ? 11 : 12}px ${pal.sans}`;
-                            ctx.fillStyle = pal.ink;
-                            ctx.fillText(title, ox + totalW * 0.5, oy - (compact ? 17 : 19));
-                            ctx.font = `500 ${compact ? 9.8 : 10.5}px ${pal.sans}`;
-                            ctx.fillStyle = accentCol || pal.sub;
-                            ctx.fillText(subtitle, ox + totalW * 0.5, oy - 4);
-
-                            for (let r = 0; r < N; r++) {
-                                for (let c = 0; c < N; c++) {
-                                    const diagFrac = (r + c) / (2 * (N - 1));
-                                    const local = clamp((revealP - diagFrac * 0.35) / 0.65, 0, 1);
-                                    const val = mat[r][c] * easeOutCubic(local);
-                                    const x = ox + c * (cell + gap);
-                                    const y = oy + r * (cell + gap);
-                                    roundRectPath(ctx, x, y, cell, cell, compact ? 2.8 : 3.5);
-                                    ctx.fillStyle = mixRgb(loRgb, hiRgb, val);
-                                    ctx.fill();
-                                }
-                            }
-                            ctx.restore();
-                            return { totalW, totalH: totalW };
-                        }
-
-                        if (!compact) {
-                            const cell = clamp(Math.floor(w * 0.0205), 12, 15);
-                            const gap = 2.5;
-                            const gridW = N * cell + (N - 1) * gap;
-                            const leftX = Math.round(w * 0.09);
-                            const leftY = Math.round((h - gridW) * 0.5 + 10);
-                            const rightX = Math.round(w - w * 0.09 - gridW);
-                            const topY = 44;
-                            const botY = Math.round(h - gridW - 18);
-
-                            drawMatrixGrid(
-                                leftX, leftY, cell, gap, matData.gVis,
-                                pal.tileBase, pal.tileHi, 1,
-                                zh ? '输入梯度 G' : 'Input Gradient G',
-                                zh ? '低秩主导 + 微弱细节' : 'Low-rank + faint details',
-                                pal.sub
-                            );
-
-                            const pAdam = clamp((prog - 0.10) / 0.72, 0, 1);
-                            const pMuon = clamp((prog - 0.18) / 0.74, 0, 1);
-
-                            drawMatrixGrid(
-                                rightX, topY, cell, gap, matData.adamVis,
-                                pal.amberLo, pal.amberHi, Math.max(0.22, pAdam),
-                                zh ? 'AdamW 更新' : 'AdamW Update',
-                                zh ? '标量独立缩放' : 'Scalar-wise scaling',
-                                pal.sub
-                            );
-
-                            drawMatrixGrid(
-                                rightX, botY, cell, gap, matData.muonVis,
-                                pal.blueLo, pal.blueHi, Math.max(0.22, pMuon),
-                                zh ? 'Muon 更新' : 'Muon Update',
-                                zh ? '正交细节均衡放大' : 'Orthogonal details amplified',
-                                pal.sub
-                            );
-
-                            // Bezier flow branches
-                            const sx = leftX + gridW + 14;
-                            const syTop = leftY + gridW * 0.36;
-                            const syBot = leftY + gridW * 0.64;
-                            const ex = rightX - 14;
-                            const eyTop = topY + gridW * 0.52;
-                            const eyBot = botY + gridW * 0.48;
-                            const midX = (sx + ex) * 0.5;
-
-                            const topC0 = { x: sx, y: syTop };
-                            const topC1 = { x: midX - 16, y: syTop };
-                            const topC2 = { x: midX + 16, y: eyTop };
-                            const topC3 = { x: ex, y: eyTop };
-
-                            const botC0 = { x: sx, y: syBot };
-                            const botC1 = { x: midX - 16, y: syBot };
-                            const botC2 = { x: midX + 16, y: eyBot };
-                            const botC3 = { x: ex, y: eyBot };
-
-                            // Top amber path
-                            ctx.save();
-                            ctx.strokeStyle = pal.amber;
-                            ctx.lineWidth = 1.75;
-                            ctx.globalAlpha = 0.85;
-                            ctx.beginPath();
-                            ctx.moveTo(topC0.x, topC0.y);
-                            ctx.bezierCurveTo(topC1.x, topC1.y, topC2.x, topC2.y, topC3.x, topC3.y);
-                            ctx.stroke();
-
-                            // Bottom blue path
-                            ctx.strokeStyle = pal.blue;
-                            ctx.beginPath();
-                            ctx.moveTo(botC0.x, botC0.y);
-                            ctx.bezierCurveTo(botC1.x, botC1.y, botC2.x, botC2.y, botC3.x, botC3.y);
-                            ctx.stroke();
-                            ctx.restore();
-
-                            // Flowing particles
-                            const tDotA = easeInOutCubic(clamp(prog / 0.86, 0, 1));
-                            const tDotM = easeInOutCubic(clamp((prog - 0.08) / 0.86, 0, 1));
-                            const ptA = bezierPoint(topC0, topC1, topC2, topC3, tDotA);
-                            const ptM = bezierPoint(botC0, botC1, botC2, botC3, tDotM);
-
-                            [
-                                [ptA, pal.amber, pal.amberGlow],
-                                [ptM, pal.blue, pal.blueGlow],
-                            ].forEach(([pt, col, glow]) => {
-                                ctx.save();
-                                ctx.shadowColor = glow;
-                                ctx.shadowBlur = 12;
-                                ctx.fillStyle = col;
-                                ctx.beginPath();
-                                ctx.arc(pt.x, pt.y, 4.6, 0, Math.PI * 2);
-                                ctx.fill();
-                                ctx.restore();
-                            });
-
-                            // Path formula labels
-                            ctx.save();
-                            ctx.textAlign = 'center';
-                            ctx.font = `500 11px ${pal.mono}`;
-                            ctx.fillStyle = pal.sub;
-                            ctx.fillText(
-                                zh ? '逐元素 m_t / (√v_t + ε)' : 'Element-wise m_t / (√v_t + ε)',
-                                midX,
-                                Math.min(syTop, eyTop) - 10
-                            );
-                            ctx.fillText(
-                                zh ? '整体极分解 msign(m_t) = U·Vᵀ' : 'Polar orthogonal msign(m_t) = U·Vᵀ',
-                                midX,
-                                Math.max(syBot, eyBot) + 20
-                            );
-                            ctx.restore();
-                        } else {
-                            // Clean vertical-flow layout on narrow mobile (<540px)
-                            const cell = 15;
-                            const gap = 2.5;
-                            const gridW = N * cell + (N - 1) * gap;
-                            const topOx = Math.round((w - gridW) * 0.5);
-                            const topOy = 44;
-                            drawMatrixGrid(
-                                topOx, topOy, cell, gap, matData.gVis,
-                                pal.tileBase, pal.tileHi, 1,
-                                zh ? '输入梯度 G' : 'Input Gradient G',
-                                zh ? '低秩主导 + 微弱细节' : 'Low-rank + faint details',
-                                pal.sub
-                            );
-                            const botOy = 258;
-                            const leftOx = Math.round(w * 0.25 - gridW * 0.5);
-                            const rightOx = Math.round(w * 0.75 - gridW * 0.5);
-                            const pA = clamp((prog - 0.1) / 0.75, 0, 1);
-                            drawMatrixGrid(
-                                leftOx, botOy, cell, gap, matData.adamVis,
-                                pal.amberLo, pal.amberHi, Math.max(0.25, pA),
-                                zh ? 'AdamW 更新' : 'AdamW Update',
-                                zh ? '标量独立缩放' : 'Scalar scaling',
-                                pal.sub
-                            );
-                            drawMatrixGrid(
-                                rightOx, botOy, cell, gap, matData.muonVis,
-                                pal.blueLo, pal.blueHi, Math.max(0.25, pA),
-                                zh ? 'Muon 更新' : 'Muon Update',
-                                zh ? '正交细节放大' : 'Orthogonalized',
-                                pal.sub
-                            );
-
-                            // Connecting curves
-                            const sA = { x: topOx + gridW * 0.35, y: topOy + gridW + 8 };
-                            const eA = { x: leftOx + gridW * 0.5, y: botOy - 32 };
-                            const sM = { x: topOx + gridW * 0.65, y: topOy + gridW + 8 };
-                            const eM = { x: rightOx + gridW * 0.5, y: botOy - 32 };
-                            [
-                                [sA, eA, pal.amber],
-                                [sM, eM, pal.blue],
-                            ].forEach(([p0, p3, col]) => {
-                                const p1 = { x: p0.x, y: (p0.y + p3.y) * 0.5 };
-                                const p2 = { x: p3.x, y: (p0.y + p3.y) * 0.5 };
-                                ctx.save();
-                                ctx.strokeStyle = col;
-                                ctx.lineWidth = 1.7;
-                                ctx.beginPath();
-                                ctx.moveTo(p0.x, p0.y);
-                                ctx.bezierCurveTo(p1.x, p1.y, p2.x, p2.y, p3.x, p3.y);
-                                ctx.stroke();
-                                const d = bezierPoint(p0, p1, p2, p3, easeInOutCubic(clamp(prog / 0.88, 0, 1)));
-                                ctx.fillStyle = col;
-                                ctx.beginPath();
-                                ctx.arc(d.x, d.y, 4, 0, Math.PI * 2);
-                                ctx.fill();
-                                ctx.restore();
-                            });
-                        }
-
-                        return [
-                            { label: zh ? '梯度矩阵维度' : 'Matrix Shape', val: '6 × 6' },
-                            { label: zh ? 'AdamW 视角' : 'AdamW View', val: zh ? '36 个独立标量' : '36 Isolated Scalars' },
-                            { label: zh ? 'Muon 视角' : 'Muon View', val: zh ? '极分解 U·Vᵀ' : 'Polar Factor U·Vᵀ' },
-                        ];
-                    },
-                },
-
-                // -------------------------------------------------------------
-                // ACT 2: Quintic Newton-Schulz & Singular Value Flattening
-                // -------------------------------------------------------------
-                {
-                    duration: 5.8,
-                    interactive: true,
-                    tab: '2. Newton-Schulz',
-                    title: zh
-                        ? '2. Newton-Schulz 五阶迭代与奇异值拉平'
-                        : '2. Quintic Newton-Schulz Iteration & Singular Spectrum Flattening',
-                    sub: zh
-                        ? '多项式 f(x) = 3.4445x − 4.7750x³ + 2.0315x⁵ 仅需 5 步矩阵乘法，即可将衰减奇异值谱拉平至 1 附近。'
-                        : 'Five matrix-multiply steps of f(x) = 3.4445x − 4.7750x³ + 2.0315x⁵ lift decaying singular values onto ~1.',
-                    takeaway: zh
-                        ? '<strong>核心结论：</strong>无需昂贵的精确 SVD 分解，五阶 Newton-Schulz 迭代在 GPU Tensor Core 上高度并行，5 步内迅速拉高更新矩阵的有效秩。'
-                        : '<strong>Key takeaway:</strong> Without costly SVD, 5 quintic Newton-Schulz GEMM iterations rapidly lift the effective rank of the momentum matrix on GPUs.',
-                    onClick(mx, my) {
-                        for (let i = 0; i < lastBarsBoxes.length; i++) {
-                            const b = lastBarsBoxes[i];
-                            if (mx >= b.x - 4 && mx <= b.x + b.w + 4 && my >= b.y && my <= b.y + b.h) {
-                                selectedSigma = i;
-                                return 'redraw';
-                            }
-                        }
-                        return null;
-                    },
-                    render(ctx, w, h, prog, pal) {
-                        ctx.clearRect(0, 0, w, h);
-                        const compact = w < 540;
-                        // Continuous step kFloat in [0, 5]
-                        const kFloat = clamp(prog / 0.86, 0, 1) * NS_STEPS;
-                        const kFloor = Math.min(NS_STEPS - 1, Math.floor(kFloat));
-                        const kFrac = easeInOutCubic(kFloat - kFloor);
-                        const kDisp = Math.min(NS_STEPS, Math.round(kFloat));
-
-                        const curVals = NS_INIT_SIGMAS.map((_, idx) => {
-                            if (kFloat >= NS_STEPS) return NS_HISTORY[NS_STEPS][idx];
-                            return lerp(NS_HISTORY[kFloor][idx], NS_HISTORY[kFloor + 1][idx], kFrac);
-                        });
-
-                        const leftRect = compact
-                            ? { x: 18, y: 12, w: w - 36, h: Math.floor(h * 0.47) }
-                            : { x: 24, y: 14, w: Math.floor(w * 0.45), h: h - 28 };
-                        const rightRect = compact
-                            ? { x: 18, y: Math.floor(h * 0.52), w: w - 36, h: h - Math.floor(h * 0.52) - 10 }
-                            : { x: Math.floor(w * 0.51), y: 14, w: w - Math.floor(w * 0.51) - 24, h: h - 28 };
-
-                        // ---- Left Panel: Quintic Polynomial + Cobweb ----
-                        {
-                            const padL = 36;
-                            const padR = 14;
-                            const padT = 28;
-                            const padB = 26;
-                            const px0 = leftRect.x + padL;
-                            const py0 = leftRect.y + padT;
-                            const pw = leftRect.w - padL - padR;
-                            const ph = leftRect.h - padT - padB;
-                            const xMax = 1.22;
-                            const yMax = 1.28;
-                            const sx = (v) => px0 + (v / xMax) * pw;
-                            const sy = (v) => py0 + ph - (v / yMax) * ph;
-
-                            ctx.save();
-                            ctx.textAlign = 'center';
-                            ctx.font = `600 11.5px ${pal.sans}`;
-                            ctx.fillStyle = pal.ink;
-                            ctx.fillText(
-                                zh ? '五阶多项式映射 y = f(x)' : 'Quintic Polynomial Map y = f(x)',
-                                leftRect.x + leftRect.w * 0.5,
-                                leftRect.y + 13
-                            );
-
-                            // Subtle grid + axes
-                            ctx.strokeStyle = pal.grid;
-                            ctx.lineWidth = 1;
-                            [0.5, 1.0].forEach((g) => {
-                                ctx.beginPath();
-                                ctx.moveTo(sx(g), py0);
-                                ctx.lineTo(sx(g), py0 + ph);
-                                ctx.stroke();
-                                ctx.beginPath();
-                                ctx.moveTo(px0, sy(g));
-                                ctx.lineTo(px0 + pw, sy(g));
-                                ctx.stroke();
-                            });
-
-                            ctx.strokeStyle = pal.axis;
-                            ctx.beginPath();
-                            ctx.moveTo(px0, py0);
-                            ctx.lineTo(px0, py0 + ph);
-                            ctx.lineTo(px0 + pw, py0 + ph);
-                            ctx.stroke();
-
-                            // Dashed y = 1.0 and y = x
-                            ctx.setLineDash([4, 4]);
-                            ctx.strokeStyle = pal.dash;
-                            ctx.beginPath();
-                            ctx.moveTo(px0, sy(1.0));
-                            ctx.lineTo(px0 + pw, sy(1.0));
-                            ctx.stroke();
-
-                            ctx.beginPath();
-                            ctx.moveTo(sx(0), sy(0));
-                            ctx.lineTo(sx(1.2), sy(1.2));
-                            ctx.stroke();
-                            ctx.setLineDash([]);
-
-                            // Axis labels
-                            ctx.font = `500 10.5px ${pal.mono}`;
-                            ctx.fillStyle = pal.sub;
-                            ctx.textAlign = 'right';
-                            ctx.fillText('1.0', px0 - 7, sy(1.0) + 3.5);
-                            ctx.fillText('0', px0 - 7, sy(0) + 3.5);
-                            ctx.textAlign = 'center';
-                            ctx.fillText('1.0', sx(1.0), py0 + ph + 16);
-
-                            // Quintic polynomial curve
-                            ctx.strokeStyle = pal.blue;
-                            ctx.lineWidth = 2.2;
-                            ctx.beginPath();
-                            const N_PTS = 110;
-                            for (let i = 0; i <= N_PTS; i++) {
-                                const xv = (i / N_PTS) * 1.18;
-                                const yv = clamp(nsPoly(xv), 0, 1.27);
-                                if (i === 0) ctx.moveTo(sx(xv), sy(yv));
-                                else ctx.lineTo(sx(xv), sy(yv));
-                            }
-                            ctx.stroke();
-
-                            // Animated Amber Cobweb Staircase for selectedSigma
-                            const sIdx = selectedSigma;
-                            const seq = NS_HISTORY.map((row) => row[sIdx]);
-                            // Build cobweb vertices: (x0, 0) -> (x0, x1) -> (x1, x1) -> (x1, x2) -> ...
-                            const verts = [{ x: seq[0], y: 0 }];
-                            for (let m = 0; m < NS_STEPS; m++) {
-                                verts.push({ x: seq[m], y: seq[m + 1] });
-                                verts.push({ x: seq[m + 1], y: seq[m + 1] });
-                            }
-                            const segProgress = kFloat * 2; // 2 segments per NS step
-                            const fullSegs = Math.min(verts.length - 1, Math.floor(segProgress));
-                            const rem = segProgress - fullSegs;
-
-                            if (segProgress > 0.01) {
-                                ctx.strokeStyle = pal.amber;
-                                ctx.lineWidth = 1.65;
-                                ctx.beginPath();
-                                ctx.moveTo(sx(verts[0].x), sy(verts[0].y));
-                                let tipX = verts[0].x;
-                                let tipY = verts[0].y;
-                                for (let i = 1; i <= fullSegs; i++) {
-                                    ctx.lineTo(sx(verts[i].x), sy(verts[i].y));
-                                    tipX = verts[i].x;
-                                    tipY = verts[i].y;
-                                }
-                                if (fullSegs < verts.length - 1 && rem > 0) {
-                                    tipX = lerp(verts[fullSegs].x, verts[fullSegs + 1].x, rem);
-                                    tipY = lerp(verts[fullSegs].y, verts[fullSegs + 1].y, rem);
-                                    ctx.lineTo(sx(tipX), sy(tipY));
-                                }
-                                ctx.stroke();
-
-                                ctx.shadowColor = pal.amberGlow;
-                                ctx.shadowBlur = 10;
-                                ctx.fillStyle = pal.amber;
-                                ctx.beginPath();
-                                ctx.arc(sx(tipX), sy(tipY), 4.6, 0, Math.PI * 2);
-                                ctx.fill();
-                            }
-                            ctx.restore();
-                        }
-
-                        // ---- Right Panel: 6 Animated Singular Value Bars ----
-                        {
-                            const padL = 14;
-                            const padR = 10;
-                            const padT = 28;
-                            const padB = 26;
-                            const bx0 = rightRect.x + padL;
-                            const by0 = rightRect.y + padT;
-                            const bw = rightRect.w - padL - padR;
-                            const bh = rightRect.h - padT - padB;
-                            const yMax = 1.28;
-                            const sy = (v) => by0 + bh - (v / yMax) * bh;
-
-                            ctx.save();
-                            ctx.textAlign = 'center';
-                            ctx.font = `600 11.5px ${pal.sans}`;
-                            ctx.fillStyle = pal.ink;
-                            ctx.fillText(
-                                zh ? `奇异值谱变化 (k = ${kDisp})` : `Singular Spectrum (k = ${kDisp})`,
-                                rightRect.x + rightRect.w * 0.5,
-                                rightRect.y + 13
-                            );
-
-                            // Dashed target 1.0 line
-                            ctx.setLineDash([4, 4]);
-                            ctx.strokeStyle = pal.dash;
-                            ctx.lineWidth = 1.1;
-                            ctx.beginPath();
-                            ctx.moveTo(bx0, sy(1.0));
-                            ctx.lineTo(bx0 + bw, sy(1.0));
-                            ctx.stroke();
-                            ctx.setLineDash([]);
-
-                            const nBars = curVals.length;
-                            const slotW = bw / nBars;
-                            const barW = clamp(slotW * 0.54, 16, 28);
-                            lastBarsBoxes = [];
-
-                            for (let i = 0; i < nBars; i++) {
-                                const val = curVals[i];
-                                const cx = bx0 + slotW * (i + 0.5);
-                                const x = cx - barW * 0.5;
-                                const topY = sy(val);
-                                const barH = Math.max(4, by0 + bh - topY);
-                                const isSel = i === selectedSigma;
-
-                                lastBarsBoxes.push({ x, y: by0, w: barW, h: bh + 20 });
-
-                                roundRectPath(ctx, x, topY, barW, barH, Math.min(8, barW * 0.34));
-                                if (isSel) {
-                                    const grad = ctx.createLinearGradient(0, topY, 0, by0 + bh);
-                                    grad.addColorStop(0, pal.amber);
-                                    grad.addColorStop(1, pal.dark ? '#b69243' : '#f59e0b');
-                                    ctx.fillStyle = grad;
-                                } else {
-                                    const grad = ctx.createLinearGradient(0, topY, 0, by0 + bh);
-                                    grad.addColorStop(0, pal.slateBarTop);
-                                    grad.addColorStop(1, pal.slateBar);
-                                    ctx.fillStyle = grad;
-                                }
-                                ctx.fill();
-
-                                // Live value above bar
-                                ctx.font = `600 10.2px ${pal.mono}`;
-                                ctx.fillStyle = isSel ? pal.ink : pal.sub;
-                                ctx.fillText(val.toFixed(2), cx, topY - 6);
-
-                                // Label below bar
-                                ctx.font = `500 10.5px ${pal.mono}`;
-                                ctx.fillStyle = isSel ? pal.amber : pal.sub;
-                                ctx.fillText(`σ${i + 1}`, cx, by0 + bh + 16);
-                            }
-                            ctx.restore();
-                        }
-
-                        const eRank = effectiveRank(curVals);
-                        const sInit = NS_INIT_SIGMAS[selectedSigma];
-                        const sNow = curVals[selectedSigma];
-
-                        return [
-                            { label: zh ? '当前迭代步数' : 'Iteration Step', val: `k = ${kDisp} / ${NS_STEPS}` },
-                            { label: zh ? '有效秩 (Eff. Rank)' : 'Effective Rank', val: `${eRank.toFixed(2)} / 6.00` },
-                            {
-                                label: zh ? `σ${selectedSigma + 1} 数值变化 (可点选柱)` : `σ${selectedSigma + 1} Evolution (click bar)`,
-                                val: `${sInit.toFixed(2)} → ${sNow.toFixed(3)}`,
-                            },
-                        ];
-                    },
-                },
-
-                // -------------------------------------------------------------
-                // ACT 3: Optimization Trajectory & Trust Regions on Coupled Surface
-                // -------------------------------------------------------------
-                {
-                    duration: 6.2,
-                    interactive: true,
-                    tab: zh ? '3. 轨迹与信任域' : '3. Trajectory & Trust Region',
-                    title: zh
-                        ? '3. 耦合损失曲面上的优化轨迹与信任域'
-                        : '3. Optimization Trajectory & Trust Regions on a Coupled Canyon',
-                    sub: zh
-                        ? '旋转角 θ = 35° 的病态二次曲面：对比 AdamW 的 ℓ∞ 方形信任域与 Muon 的谱范数各向同性球信任域（点击等高线可换起点）。'
-                        : 'Rotated quadratic canyon (θ = 35°, κ = 18): AdamW’s ℓ∞ box trust region vs. Muon’s isotropic spectral-ball trust region (click contour to move start).',
-                    takeaway: zh
-                        ? '<strong>核心结论：</strong>面对强耦合旋转曲率，AdamW 易受坐标轴束缚产生锯齿振荡；Muon 具备旋转不变性，沿正交化谷底方向快速直达极小点。'
-                        : '<strong>Key takeaway:</strong> Under rotated coupled curvature, coordinate-bound AdamW zig-zags while rotation-invariant Muon descends smoothly down the valley.',
-                    onClick(mx, my) {
-                        if (lastContourBox) {
-                            const b = lastContourBox;
-                            if (mx >= b.x && mx <= b.x + b.w && my >= b.y && my <= b.y + b.h) {
-                                const wx = lerp(-1.8, 1.8, (mx - b.x) / b.w);
-                                const wy = lerp(1.55, -1.55, (my - b.y) / b.h);
-                                if (Math.hypot(wx, wy) > 0.25) {
-                                    canyonStart = { x: wx, y: wy };
-                                    canyonSim = solveCoupledCanyon(wx, wy);
-                                    return 'replay';
-                                }
-                            }
-                        }
-                        return null;
-                    },
-                    render(ctx, w, h, prog, pal) {
-                        ctx.clearRect(0, 0, w, h);
-                        const compact = w < 540;
-                        const tFloat = clamp(prog / 0.90, 0, 1) * CANYON_TOTAL;
-                        const tIdx = Math.min(CANYON_TOTAL - 1, Math.floor(tFloat));
-                        const tRem = tFloat - tIdx;
-                        const tDisp = Math.min(CANYON_TOTAL, Math.round(tFloat));
-
-                        const leftRect = compact
-                            ? { x: 16, y: 10, w: w - 32, h: Math.floor(h * 0.50) }
-                            : { x: 20, y: 12, w: Math.floor(w * 0.52), h: h - 24 };
-                        const rightRect = compact
-                            ? { x: 16, y: Math.floor(h * 0.54), w: w - 32, h: h - Math.floor(h * 0.54) - 10 }
-                            : { x: Math.floor(w * 0.56), y: 12, w: w - Math.floor(w * 0.56) - 20, h: h - 24 };
-
-                        // ---- Left Panel: Rotated Contour Surface + Moving Trust Regions ----
-                        {
-                            const padT = 24;
-                            const padB = 22;
-                            const bx = leftRect.x + 8;
-                            const by = leftRect.y + padT;
-                            const bw = leftRect.w - 16;
-                            const bh = leftRect.h - padT - padB;
-                            lastContourBox = { x: bx, y: by, w: bw, h: bh };
-
-                            const xMin = -1.8;
-                            const xMax = 1.8;
-                            const yMin = -1.55;
-                            const yMax = 1.55;
-                            const sx = (x) => bx + ((x - xMin) / (xMax - xMin)) * bw;
-                            const sy = (y) => by + bh - ((y - yMin) / (yMax - yMin)) * bh;
-
-                            ctx.save();
-                            ctx.font = `600 11.2px ${pal.sans}`;
-                            ctx.fillStyle = pal.sub;
-                            ctx.textAlign = 'left';
-                            ctx.fillText(
-                                zh ? '旋转二次损失曲面 (θ = 35°)' : 'Rotated Loss Contours (θ = 35°)',
-                                bx + 2,
-                                leftRect.y + 13
-                            );
-
-                            // Clip contours inside panel
-                            ctx.save();
-                            roundRectPath(ctx, bx, by, bw, bh, 8);
-                            ctx.clip();
-
-                            // Analytical rotated ellipses: R diag(18, 1) R^T => major valley along (-sin 35, cos 35)
-                            const ang = ((CANYON_DEG + 90) * Math.PI) / 180; // valley long axis angle (125 deg)
-                            const levels = [0.06, 0.22, 0.55, 1.15, 2.1, 3.5, 5.4, 8.0];
-                            ctx.strokeStyle = pal.dark ? 'rgba(255, 255, 255, 0.085)' : 'rgba(15, 23, 42, 0.09)';
-                            ctx.lineWidth = 1;
-                            const scaleX = bw / (xMax - xMin);
-                            const scaleY = bh / (yMax - yMin);
-                            const unitPx = (scaleX + scaleY) * 0.5;
-
-                            levels.forEach((lv) => {
-                                const rLong = Math.sqrt(2 * lv) * unitPx;
-                                const rShort = Math.sqrt((2 * lv) / CANYON_KAPPA) * unitPx;
-                                ctx.beginPath();
-                                ctx.ellipse(sx(0), sy(0), rLong, rShort, -ang, 0, Math.PI * 2);
-                                ctx.stroke();
-                            });
-
-                            // Minimum target marker
-                            ctx.fillStyle = pal.ink;
-                            ctx.globalAlpha = 0.7;
-                            ctx.beginPath();
-                            ctx.arc(sx(0), sy(0), 2.8, 0, Math.PI * 2);
-                            ctx.fill();
-                            ctx.globalAlpha = 1;
-
-                            // Helper to draw partial trajectory + moving head
-                            function drawTraj(pts, col, glow, isSquareRegion) {
-                                ctx.strokeStyle = col;
-                                ctx.lineWidth = 2.0;
-                                ctx.lineJoin = 'round';
-                                ctx.lineCap = 'round';
-                                ctx.beginPath();
-                                ctx.moveTo(sx(pts[0].x), sy(pts[0].y));
-                                for (let i = 1; i <= tIdx; i++) {
-                                    ctx.lineTo(sx(pts[i].x), sy(pts[i].y));
-                                }
-                                let hx = pts[tIdx].x;
-                                let hy = pts[tIdx].y;
-                                if (tFloat < CANYON_TOTAL) {
-                                    hx = lerp(pts[tIdx].x, pts[tIdx + 1].x, tRem);
-                                    hy = lerp(pts[tIdx].y, pts[tIdx + 1].y, tRem);
-                                    ctx.lineTo(sx(hx), sy(hy));
-                                } else {
-                                    hx = pts[CANYON_TOTAL].x;
-                                    hy = pts[CANYON_TOTAL].y;
-                                }
-                                ctx.stroke();
-
-                                const px = sx(hx);
-                                const py = sy(hy);
-
-                                // Moving trust region overlay (Square l_inf vs Circle spectral ball)
-                                ctx.save();
-                                ctx.strokeStyle = col;
-                                ctx.lineWidth = 1.35;
-                                ctx.globalAlpha = 0.78;
-                                if (isSquareRegion) {
-                                    const half = 12;
-                                    ctx.fillStyle = pal.amberSoft;
-                                    ctx.fillRect(px - half, py - half, half * 2, half * 2);
-                                    ctx.strokeRect(px - half, py - half, half * 2, half * 2);
-                                } else {
-                                    const rad = 13.5;
-                                    ctx.fillStyle = pal.blueSoft;
-                                    ctx.beginPath();
-                                    ctx.arc(px, py, rad, 0, Math.PI * 2);
-                                    ctx.fill();
-                                    ctx.stroke();
-                                }
-                                ctx.restore();
-
-                                // Glowing particle head
-                                ctx.save();
-                                ctx.shadowColor = glow;
-                                ctx.shadowBlur = 10;
-                                ctx.fillStyle = col;
-                                ctx.beginPath();
-                                ctx.arc(px, py, 4.3, 0, Math.PI * 2);
-                                ctx.fill();
-                                ctx.restore();
-                            }
-
-                            drawTraj(canyonSim.ptsA, pal.amber, pal.amberGlow, true);
-                            drawTraj(canyonSim.ptsM, pal.blue, pal.blueGlow, false);
-                            ctx.restore();
-
-                            // Bottom-left trust-region legend
-                            ctx.font = `500 10px ${pal.sans}`;
-                            ctx.fillStyle = pal.dim;
-                            ctx.fillText(
-                                zh ? '方形: ℓ∞ 信任域   |   圆形: 谱球信任域' : 'Square: ℓ∞ box   |   Circle: spectral ball',
-                                bx + 2,
-                                by + bh + 15
-                            );
-                            ctx.restore();
-                        }
-
-                        // ---- Right Panel: Synchronized Log10 Loss Curve ----
-                        {
-                            const padL = 26;
-                            const padR = 12;
-                            const padT = 26;
-                            const padB = 24;
-                            const gx = rightRect.x + padL;
-                            const gy = rightRect.y + padT;
-                            const gw = rightRect.w - padL - padR;
-                            const gh = rightRect.h - padT - padB;
-
-                            ctx.save();
-                            ctx.textAlign = 'center';
-                            ctx.font = `600 11.2px ${pal.sans}`;
-                            ctx.fillStyle = pal.sub;
-                            ctx.fillText(
-                                zh ? 'Loss 衰减曲线 (log₁₀)' : 'Loss Decay (log₁₀)',
-                                rightRect.x + rightRect.w * 0.5,
-                                rightRect.y + 13
-                            );
-
-                            ctx.strokeStyle = pal.axis;
-                            ctx.lineWidth = 1;
-                            ctx.beginPath();
-                            ctx.moveTo(gx, gy);
-                            ctx.lineTo(gx, gy + gh);
-                            ctx.lineTo(gx + gw, gy + gh);
-                            ctx.stroke();
-
-                            // Determine log10 bounds dynamically from current trajectory
-                            const allLogs = canyonSim.lossA.concat(canyonSim.lossM).map((v) => Math.log10(v));
-                            const hiLog = Math.ceil(Math.max(...allLogs) * 2) / 2;
-                            const loLog = Math.min(-4.4, Math.floor(Math.min(...allLogs)));
-                            const sx = (step) => gx + (step / CANYON_TOTAL) * gw;
-                            const sy = (lVal) => {
-                                const lg = clamp(Math.log10(lVal), loLog, hiLog);
-                                return gy + gh - ((lg - loLog) / (hiLog - loLog)) * (gh - 8) - 4;
-                            };
-
-                            function drawLossSeries(arr, col) {
-                                ctx.strokeStyle = col;
-                                ctx.lineWidth = 2.0;
-                                ctx.beginPath();
-                                ctx.moveTo(sx(0), sy(arr[0]));
-                                for (let i = 1; i <= tIdx; i++) {
-                                    ctx.lineTo(sx(i), sy(arr[i]));
-                                }
-                                if (tFloat < CANYON_TOTAL) {
-                                    const interpL = Math.pow(
-                                        10,
-                                        lerp(Math.log10(arr[tIdx]), Math.log10(arr[tIdx + 1]), tRem)
-                                    );
-                                    ctx.lineTo(sx(tFloat), sy(interpL));
-                                } else {
-                                    ctx.lineTo(sx(CANYON_TOTAL), sy(arr[CANYON_TOTAL]));
-                                }
-                                ctx.stroke();
-                            }
-
-                            drawLossSeries(canyonSim.lossA, pal.amber);
-                            drawLossSeries(canyonSim.lossM, pal.blue);
-
-                            ctx.font = `500 10.2px ${pal.mono}`;
-                            ctx.fillStyle = pal.dim;
-                            ctx.fillText(
-                                zh ? `迭代步 t = 0 → ${CANYON_TOTAL}` : `Steps t = 0 → ${CANYON_TOTAL}`,
-                                gx + gw * 0.5,
-                                gy + gh + 16
-                            );
-                            ctx.restore();
-                        }
-
-                        const curLA = canyonSim.lossA[tDisp];
-                        const curLM = canyonSim.lossM[tDisp];
-
-                        return [
-                            { label: zh ? '条件数 / 迭代步' : 'Condition / Step', val: `κ=${CANYON_KAPPA} · t=${tDisp}` },
-                            { label: 'AdamW Loss', val: curLA.toExponential(2) },
-                            { label: 'Muon Loss', val: curLM.toExponential(2) },
-                        ];
-                    },
-                },
-            ],
-        };
+        return { normW, rStar, lossW, lossH };
     }
 
-    // =========================================================================
-    // STORY 2: HYPERBALL ANGULAR STEPS & HYBRID LLM ARCHITECTURE (3 ACTS)
-    // =========================================================================
     function createHyperballStory(zh) {
-        const MODULES = [
-            {
-                id: 'emb',
-                isBlue: false,
-                name: 'Token Embedding',
-                sub: zh ? 'Vocab × d_model · 稀疏行查表' : 'Vocab × d_model · sparse row lookup',
-                badge: 'AdamW / Adam',
-                memVal: zh ? '2× 状态 (m_t, v_t)' : '2× States (m_t, v_t)',
-                fTitle: zh ? '稀疏词表行更新（不宜做全矩阵正交化）' : 'Sparse Row Updates (Skip Matrix msign)',
-                fCode: 'u_t = m̂_t / (√v̂_t + ε)   [row-wise sparse update]',
-                fDesc: zh
-                    ? 'Embedding 每步仅按输入 token 激活少数独立词向量行，跨整个词表做矩阵正交化既不合理也极昂贵，因此保留 AdamW / Adam。'
-                    : 'Only active token rows receive gradients per batch; full-matrix orthogonalization across vocabulary rows is semantically wrong and costly.',
-            },
-            {
-                id: 'attn',
-                isBlue: true,
-                name: 'Attention Q/K/V/O',
-                sub: zh ? '2D 隐藏权重矩阵 · Q/K/V 独立切片' : '2D hidden matrices · slice Q/K/V separately',
-                badge: 'MuonH / Muon',
-                memVal: zh ? '1× 状态 (省 50%)' : '1× State (−50% mem)',
-                fTitle: zh ? '超球面谱正交更新（严禁融合矩阵直接跑 msign）' : 'Hypersphere Spectral Update (Slice Fused QKV First)',
-                fCode: 'θ_t = R · Normalize(θ_{t-1} − η_t R · Normalize(msign(m_t)))',
-                fDesc: zh
-                    ? '核心 2D 注意力投影：工程上须先将融合的 [Q, K, V] 逻辑切回独立子矩阵再批量执行 Newton-Schulz 与球面投影，并配合前向 QK-Norm / QK-Clip 稳住 logits。'
-                    : 'Slice fused [Q, K, V] buffers back into logical sub-matrices before batched Newton-Schulz and spherical retraction; pairs naturally with QK-Norm / QK-Clip.',
-            },
-            {
-                id: 'ffn',
-                isBlue: true,
-                name: zh ? 'FFN / MoE 专家矩阵' : 'FFN / MoE Expert Matrices',
-                sub: zh ? '2D 隐藏权重矩阵 · gate/up 独立正交化' : '2D trunk matrices · slice gate & up',
-                badge: 'MuonH / Muon',
-                memVal: zh ? '1× 状态 (省 50%)' : '1× State (−50% mem)',
-                fTitle: zh ? '占模型参数主体（90%+）的显存与算力主力收益区' : '90%+ Parameter Bulk: Peak Memory & Token-Efficiency Gain',
-                fCode: 'MuonH: Δφ_t ≈ η_t  |  MuonW: η_eff = η · 0.2·√max(m, n)',
-                fDesc: zh
-                    ? 'SwiGLU 的 gate / up 及 MoE 路由专家占总参数绝大部分：省去二阶矩 v_t 直接砍半优化器状态显存，并通过 Grouped GEMM 批量执行 5 步正交化。'
-                    : 'SwiGLU gate/up and MoE experts dominate total parameters: dropping v_t halves optimizer state memory while Grouped GEMMs batch 5-step Newton-Schulz.',
-            },
-            {
-                id: 'norm',
-                isBlue: false,
-                name: 'RMSNorm / LayerNorm',
-                sub: zh ? '1D 通道缩放向量 γ' : '1D channel gain vector γ',
-                badge: 'Adam / AdamW',
-                memVal: zh ? '2× 状态 (体量极小)' : '2× States (tiny <0.1%)',
-                fTitle: zh ? '1D 对角缩放自由度（承接球面权重的尺度吸收）' : '1D Diagonal Gain (Absorbs Spherical Weight Scale)',
-                fCode: 'y = (x / RMS(x)) ⊙ γ   [1D vector -> Adam, WD = 0]',
-                fDesc: zh
-                    ? '1D 向量退化为对角缩放算子（msign 退化为逐元素 sign），且需自由调节输出幅值以承接前层定范数球面权重，通常使用无衰减的 Adam。'
-                    : '1D gains act as diagonal channel scalers that freely absorb upstream spherical weight norms; routed to standard zero-WD Adam.',
-            },
-            {
-                id: 'head',
-                isBlue: false,
-                name: zh ? 'LM Head 输出层' : 'LM Head Output Projection',
-                sub: 'd_model × Vocab',
-                badge: 'AdamW / AdamH',
-                memVal: zh ? '2× 状态 (m_t, v_t)' : '2× States (m_t, v_t)',
-                fTitle: zh ? '超宽词表投影层（保留二阶矩自适应）' : 'Wide Vocabulary Logit Projection (Keep Second Moment)',
-                fCode: 'AdamW (decoupled λ)  or  AdamH (Marin 535B Frobenius sphere)',
-                fDesc: zh
-                    ? '词表维度极宽且长尾 token 梯度频率悬殊，二阶矩 √v_t 的逐坐标信噪比调节不可或缺；Marin 535B 等方案进一步对其套上 Hyperball 构成 AdamH。'
-                    : 'Extreme token-frequency skew across large vocabularies requires Adam’s √v_t SNR scaling; Marin 535B wraps LM Head in Hyperball (AdamH).',
-            },
-        ];
-
-        let selectedModIdx = 1; // Default Attention Q/K/V/O (matching Screenshot 4!)
-        let userPinnedMod = false;
+        let rStarRatio = 1.72;
+        let rsPeakAnneal = 1.98;
+        let hbSim = solveHyperballAnnealing(rsPeakAnneal);
 
         return {
             legend: [
                 { cls: 'is-blue', label: 'MuonH (Hyperball)' },
                 { cls: 'is-amber', label: 'MuonW / AdamW' },
             ],
-            modules: MODULES,
-            getSelectedMod: () => selectedModIdx,
-            selectMod(idx, fromUser) {
-                selectedModIdx = idx;
-                if (fromUser) userPinnedMod = true;
-            },
-            resetModTour() {
-                userPinnedMod = false;
-            },
             acts: [
                 // -------------------------------------------------------------
-                // ACT 1: Weight-Decay R* Tug-of-War vs Hyperball Constant Sphere R
+                // ACT 1: Weight-Decay R* Tug-of-War vs Hyperball Retraction
                 // -------------------------------------------------------------
                 {
-                    duration: 5.6,
-                    interactive: false,
+                    duration: 6.4,
+                    param: {
+                        label: zh ? '平衡半径比 R*/R' : 'Equilibrium R*/R',
+                        min: 1.25,
+                        max: 2.1,
+                        step: 0.05,
+                        getValue: () => rStarRatio,
+                        format: (v) => `${Number(v).toFixed(2)}×`,
+                        onInput(v) {
+                            rStarRatio = v;
+                            return 'redraw';
+                        },
+                    },
                     tab: zh ? '1. 平衡半径 vs 超球面' : '1. Equilibrium R* vs Hypersphere',
                     title: zh
-                        ? '1. 核心直觉：Weight Decay 勾股拔河 vs Hyperball 超球面投影'
+                        ? '1. 核心直觉：Weight Decay 勾股拔河 vs. Hyperball 超球面投影'
                         : '1. Core Intuition: Weight-Decay Tug-of-War vs. Hyperball Retraction',
                     sub: zh
-                        ? '尺度不变层仅对角度敏感：MuonW 靠径向收缩与正交步长拔河推向平衡球 R*；MuonH 直接投影锁定恒定半径 R。'
-                        : 'Scale-invariant layers care only about angle: MuonW spirals toward equilibrium R* while MuonH retracts onto fixed radius R.',
+                        ? '尺度不变层仅对方向角敏感：MuonW 靠径向收缩与切向步长拔河推向平衡球 R*；MuonH 直接径向投影锁定恒定半径 R。'
+                        : 'Scale-invariant layers depend only on angle: MuonW spirals toward equilibrium R* while MuonH retracts onto fixed radius R.',
                     takeaway: zh
-                        ? '<strong>核心结论：</strong>Hyperball 将参数与切向步长双双锚定在初始半径 R 上，彻底消去模长与维度缩放干扰，省去超参 λ 并令 Δφ_t ≈ η_t。'
-                        : '<strong>Key takeaway:</strong> Anchoring both weights and steps to radius R cancels norm and dimension drift, removing λ and binding Δφ_t ≈ η_t.',
-                    render(ctx, w, h, prog, pal) {
-                        ctx.clearRect(0, 0, w, h);
-                        const compact = w < 540;
+                        ? '<strong>核心结论：</strong>Hyperball 将权重与切向步幅双双锚定在初始半径 R 上，彻底约去模长与维度缩放因子，省去超参 λ 并令 Δφₜ ≈ ηₜ。'
+                        : '<strong>Key takeaway:</strong> Anchoring both weights and steps to radius R cancels norm and dimension drift, removing λ and binding Δφₜ ≈ ηₜ.',
+                    render(ctx, W, H, prog, pal) {
+                        ctx.clearRect(0, 0, W, H);
+                        const compact = W < 540;
                         const N_STEPS = 12;
                         const sFloat = clamp(prog / 0.88, 0, 1) * N_STEPS;
                         const sFloor = Math.min(N_STEPS - 1, Math.floor(sFloat));
                         const sFrac = easeInOutCubic(sFloat - sFloor);
 
                         const leftRect = compact
-                            ? { x: 14, y: 10, w: w - 28, h: Math.floor(h * 0.48) }
-                            : { x: 18, y: 12, w: Math.floor(w * 0.49) - 18, h: h - 24 };
+                            ? { x: 14, y: 8, w: W - 28, h: Math.floor(H * 0.48) }
+                            : { x: 18, y: 10, w: Math.floor(W * 0.49) - 18, h: H - 20 };
                         const rightRect = compact
-                            ? { x: 14, y: Math.floor(h * 0.52), w: w - 28, h: h - Math.floor(h * 0.52) - 10 }
-                            : { x: Math.floor(w * 0.51), y: 12, w: w - Math.floor(w * 0.51) - 18, h: h - 24 };
+                            ? { x: 14, y: Math.floor(H * 0.52), w: W - 28, h: H - Math.floor(H * 0.52) - 8 }
+                            : { x: Math.floor(W * 0.51), y: 10, w: W - Math.floor(W * 0.51) - 18, h: H - 20 };
 
                         const R0 = 1.0;
-                        const R_STAR = 1.72;
+                        const R_STAR = rStarRatio;
                         const eta = 0.145;
 
-                        // Precompute 12 discrete geometric steps for Left (spiral R0 -> R*) and Right (locked R0)
                         const ptsW = [{ r: R0, a: -0.35 }];
                         for (let i = 0; i < N_STEPS; i++) {
                             const prev = ptsW[i];
@@ -1326,26 +1249,23 @@
                             const dPhi = (eta * 1.32) / prev.r;
                             ptsW.push({ r: nextR, a: prev.a + dPhi });
                         }
-
                         const ptsH = [{ r: R0, a: -0.35 }];
                         for (let i = 0; i < N_STEPS; i++) {
-                            const prev = ptsH[i];
-                            ptsH.push({ r: R0, a: prev.a + eta });
+                            ptsH.push({ r: R0, a: ptsH[i].a + eta });
                         }
 
                         function drawPolarPanel(rect, title, isHyper) {
                             const cx = rect.x + rect.w * 0.5;
-                            const cy = rect.y + rect.h * 0.58;
+                            const cy = rect.y + rect.h * 0.57;
                             const maxR = Math.min(rect.w, rect.h - 42) * 0.40;
-                            const unitPx = maxR / 1.88;
+                            const unitPx = maxR / 2.15;
 
                             ctx.save();
                             ctx.textAlign = 'center';
-                            ctx.font = `600 11.3px ${pal.sans}`;
-                            ctx.fillStyle = pal.ink;
+                            ctx.font = `600 12px ${pal.sans}`;
+                            ctx.fillStyle = pal.titleInk;
                             ctx.fillText(title, cx, rect.y + 14);
 
-                            // Subtle crosshairs
                             ctx.strokeStyle = pal.grid;
                             ctx.lineWidth = 1;
                             ctx.beginPath();
@@ -1355,40 +1275,32 @@
                             ctx.lineTo(cx, cy + maxR * 1.02);
                             ctx.stroke();
 
-                            // Initial R0 circle
                             ctx.beginPath();
                             ctx.arc(cx, cy, R0 * unitPx, 0, Math.PI * 2);
                             if (isHyper) {
                                 ctx.strokeStyle = pal.blue;
-                                ctx.lineWidth = 1.9;
+                                ctx.lineWidth = 2.0;
                                 ctx.stroke();
+                                ctx.font = `500 10.5px ${pal.mono}`;
+                                ctx.fillStyle = pal.blue;
+                                ctx.fillText('‖θₜ‖_F ≡ R = ‖θ₀‖_F', cx, cy - R0 * unitPx - 9);
                             } else {
                                 ctx.setLineDash([3, 3]);
                                 ctx.strokeStyle = pal.dash;
                                 ctx.lineWidth = 1.1;
                                 ctx.stroke();
-                                ctx.setLineDash([]);
 
-                                // Outer equilibrium R* dashed amber circle
                                 ctx.setLineDash([5, 4]);
                                 ctx.strokeStyle = pal.amber;
-                                ctx.lineWidth = 1.4;
+                                ctx.lineWidth = 1.45;
                                 ctx.beginPath();
                                 ctx.arc(cx, cy, R_STAR * unitPx, 0, Math.PI * 2);
                                 ctx.stroke();
                                 ctx.setLineDash([]);
 
-                                ctx.font = `500 10px ${pal.mono}`;
+                                ctx.font = `500 10.5px ${pal.mono}`;
                                 ctx.fillStyle = pal.amber;
-                                ctx.textAlign = 'center';
-                                ctx.fillText('R* = U√(η/2λ)', cx, cy - R_STAR * unitPx - 7);
-                            }
-
-                            if (isHyper) {
-                                ctx.font = `500 10px ${pal.mono}`;
-                                ctx.fillStyle = pal.blue;
-                                ctx.textAlign = 'center';
-                                ctx.fillText('‖θ_t‖_F ≡ R = ‖θ_0‖_F', cx, cy - R0 * unitPx - 8);
+                                ctx.fillText(`R* = ${R_STAR.toFixed(2)}R`, cx, cy - R_STAR * unitPx - 7);
                             }
 
                             const pts = isHyper ? ptsH : ptsW;
@@ -1401,11 +1313,9 @@
                                 y: cy - r * unitPx * Math.sin(a),
                             });
 
-                            // Draw completed steps + current active step wedge & chord/retraction
                             const curR = sFloat >= N_STEPS ? pts[N_STEPS].r : lerp(pts[sFloor].r, pts[sFloor + 1].r, sFrac);
                             const curA = sFloat >= N_STEPS ? pts[N_STEPS].a : lerp(pts[sFloor].a, pts[sFloor + 1].a, sFrac);
 
-                            // Swept angular sector for current step
                             const basePt = pts[Math.min(sFloor, N_STEPS - 1)];
                             ctx.fillStyle = soft;
                             ctx.beginPath();
@@ -1414,9 +1324,8 @@
                             ctx.closePath();
                             ctx.fill();
 
-                            // Trajectory path
                             ctx.strokeStyle = col;
-                            ctx.lineWidth = 2.1;
+                            ctx.lineWidth = 2.2;
                             ctx.beginPath();
                             const p0 = toScreen(pts[0].r, pts[0].a);
                             ctx.moveTo(p0.x, p0.y);
@@ -1429,7 +1338,6 @@
                             ctx.lineTo(head.x, head.y);
                             ctx.stroke();
 
-                            // On Hyperball panel, explicitly show tangent overshoot tilde{theta}_t retracting back onto R!
                             if (isHyper && sFloat < N_STEPS) {
                                 const a0 = pts[sFloor].a;
                                 const pBase = toScreen(R0, a0);
@@ -1448,7 +1356,6 @@
                                 ctx.restore();
                             }
 
-                            // Current parameter vector ray from origin -> head
                             ctx.strokeStyle = col;
                             ctx.lineWidth = 2.0;
                             ctx.beginPath();
@@ -1456,10 +1363,9 @@
                             ctx.lineTo(head.x, head.y);
                             ctx.stroke();
 
-                            // Origin & Glowing head
                             ctx.fillStyle = pal.sub;
                             ctx.beginPath();
-                            ctx.arc(cx, cy, 2.6, 0, Math.PI * 2);
+                            ctx.arc(cx, cy, 2.8, 0, Math.PI * 2);
                             ctx.fill();
 
                             ctx.shadowColor = glow;
@@ -1468,7 +1374,6 @@
                             ctx.beginPath();
                             ctx.arc(head.x, head.y, 4.5, 0, Math.PI * 2);
                             ctx.fill();
-
                             ctx.restore();
                             return curR;
                         }
@@ -1485,11 +1390,10 @@
                         );
 
                         const curDPhiW = (eta * 1.32) / curRW;
-
                         return [
-                            { label: zh ? 'MuonW 模长 ‖θ_t‖' : 'MuonW Norm ‖θ_t‖', val: `${curRW.toFixed(2)} R  (R*=${R_STAR.toFixed(2)}R)` },
-                            { label: zh ? 'MuonW 单步转角' : 'MuonW Angular Step', val: `${curDPhiW.toFixed(3)} rad` },
-                            { label: zh ? 'MuonH 球面转角' : 'MuonH Spherical Step', val: `Δφ_t ≈ η = ${eta.toFixed(3)} rad` },
+                            { label: zh ? 'MuonW 模长 ‖θₜ‖' : 'MuonW Norm ‖θₜ‖', val: `${curRW.toFixed(2)}R (R*=${R_STAR.toFixed(2)}R)`, cls: 'is-amber' },
+                            { label: zh ? 'MuonW 单步转角' : 'MuonW Angular Step', val: `${curDPhiW.toFixed(3)} rad`, cls: 'is-amber' },
+                            { label: zh ? 'MuonH 球面转角' : 'MuonH Spherical Step', val: `Δφₜ ≈ η = ${eta.toFixed(3)} rad`, cls: 'is-blue' },
                         ];
                     },
                 },
@@ -1498,103 +1402,111 @@
                 // ACT 2: Cosine Annealing Radius Lag & Mid-to-Late Overtake
                 // -------------------------------------------------------------
                 {
-                    duration: 6.0,
-                    interactive: false,
+                    duration: 7.2,
+                    param: {
+                        label: zh ? '峰值平衡比 R*/R₀' : 'Peak R*/R₀',
+                        min: 1.4,
+                        max: 2.3,
+                        step: 0.05,
+                        getValue: () => rsPeakAnneal,
+                        format: (v) => `${Number(v).toFixed(2)}×`,
+                        onInput(v) {
+                            rsPeakAnneal = v;
+                            hbSim = solveHyperballAnnealing(rsPeakAnneal);
+                            return 'replay';
+                        },
+                    },
                     tab: zh ? '2. 退火滞后与反超' : '2. Annealing Lag & Overtake',
                     title: zh
                         ? '2. Cosine 退火期的半径收缩滞后与中后期反超'
                         : '2. Cosine Annealing Radius Lag and Mid-to-Late Overtake',
                     sub: zh
-                        ? '退火后期 η_t → 0 使松弛常数 τ_t = 1/(2η_tλ) 拉长：MuonW 因历史大模长压低有效角速度，MuonH 全程锁定半径 R 完成反超。'
-                        : 'As η_t anneals, τ_t = 1/(2η_tλ) stretches: MuonW’s inflated norm suppresses angular steps while fixed-R MuonH overtakes.',
+                        ? '退火后期 ηₜ → 0 使松弛常数 τₜ = 1/(2ηₜλ) 拉长：MuonW 因历史大模长压低有效角速度，MuonH 全程锁定半径 R 完成反超。'
+                        : 'As ηₜ anneals, τₜ = 1/(2ηₜλ) stretches: MuonW’s inflated norm suppresses angular steps while fixed-R MuonH overtakes.',
                     takeaway: zh
-                        ? '<strong>核心结论：</strong>MuonW 开局借偏小初始半径短暂冲刺，退火期却被收缩滞后的分母 ‖θ_t‖ 拖慢角步长；MuonH 无模长滞后，在退火阶段稳定反超。'
-                        : '<strong>Key takeaway:</strong> MuonW sprints briefly while ‖θ_0‖ < R* but stalls under annealing norm lag; zero-lag MuonH sustains exploration and overtakes.',
-                    render(ctx, w, h, prog, pal) {
-                        ctx.clearRect(0, 0, w, h);
-                        const compact = w < 540;
-                        const tFloat = clamp(prog / 0.88, 0, 1) * HB_TOTAL;
+                        ? '<strong>核心结论：</strong>MuonW 开局借偏小初始半径短暂冲刺，退火期却被收缩滞后的分母 ‖θₜ‖ 拖慢角步长；MuonH 无模长滞后，在退火阶段稳定反超。'
+                        : '<strong>Key takeaway:</strong> MuonW sprints briefly while ‖θ₀‖ < R* but stalls under annealing norm lag; zero-lag MuonH sustains exploration and overtakes.',
+                    render(ctx, W, H, prog, pal) {
+                        ctx.clearRect(0, 0, W, H);
+                        const compact = W < 540;
+                        const tFloat = clamp(prog / 0.90, 0, 1) * HB_TOTAL;
                         const tIdx = Math.min(HB_TOTAL - 1, Math.floor(tFloat));
                         const tRem = tFloat - tIdx;
                         const tDisp = Math.min(HB_TOTAL, Math.round(tFloat));
 
                         const leftRect = compact
-                            ? { x: 16, y: 10, w: w - 32, h: Math.floor(h * 0.47) }
-                            : { x: 22, y: 12, w: Math.floor(w * 0.48) - 18, h: h - 24 };
+                            ? { x: 14, y: 8, w: W - 28, h: Math.floor(H * 0.47) }
+                            : { x: 20, y: 10, w: Math.floor(W * 0.48) - 18, h: H - 20 };
                         const rightRect = compact
-                            ? { x: 16, y: Math.floor(h * 0.52), w: w - 32, h: h - Math.floor(h * 0.52) - 10 }
-                            : { x: Math.floor(w * 0.51), y: 12, w: w - Math.floor(w * 0.51) - 22, h: h - 24 };
+                            ? { x: 14, y: Math.floor(H * 0.52), w: W - 28, h: H - Math.floor(H * 0.52) - 8 }
+                            : { x: Math.floor(W * 0.51), y: 10, w: W - Math.floor(W * 0.51) - 20, h: H - 20 };
 
-                        // ---- Left Panel: Parameter Norm ‖θ_t‖ vs Theoretical R*(t) ----
+                        // Left: Norm vs R*(t)
                         {
                             const padL = 32;
                             const padR = 12;
                             const padT = 26;
-                            const padB = 24;
+                            const padB = 26;
                             const gx = leftRect.x + padL;
                             const gy = leftRect.y + padT;
                             const gw = leftRect.w - padL - padR;
                             const gh = leftRect.h - padT - padB;
-                            const yMax = 2.35;
+                            const yMax = 2.45;
                             const sx = (step) => gx + (step / HB_TOTAL) * gw;
                             const sy = (v) => gy + gh - (clamp(v, 0, yMax) / yMax) * gh;
 
                             ctx.save();
                             ctx.textAlign = 'center';
-                            ctx.font = `600 11.2px ${pal.sans}`;
-                            ctx.fillStyle = pal.ink;
+                            ctx.font = `600 12px ${pal.sans}`;
+                            ctx.fillStyle = pal.titleInk;
                             ctx.fillText(
-                                zh ? '参数模长 ‖θ_t‖ vs 理论平衡半径 R*(t)' : 'Weight Norm ‖θ_t‖ vs. Target R*(t)',
+                                zh ? '参数模长 ‖θₜ‖ vs 理论平衡半径 R*(t)' : 'Weight Norm ‖θₜ‖ vs. Target R*(t)',
                                 leftRect.x + leftRect.w * 0.5,
-                                leftRect.y + 13
+                                leftRect.y + 14
                             );
 
                             ctx.strokeStyle = pal.axis;
-                            ctx.lineWidth = 1;
                             ctx.beginPath();
                             ctx.moveTo(gx, gy);
                             ctx.lineTo(gx, gy + gh);
                             ctx.lineTo(gx + gw, gy + gh);
                             ctx.stroke();
 
-                            // Axis ticks
-                            ctx.font = `500 10px ${pal.mono}`;
+                            ctx.font = `500 10.2px ${pal.mono}`;
                             ctx.fillStyle = pal.sub;
                             ctx.textAlign = 'right';
                             ctx.fillText('1.0', gx - 6, sy(1.0) + 3.5);
                             ctx.fillText('2.0', gx - 6, sy(2.0) + 3.5);
 
-                            // Full faint dashed target R*(t)
                             ctx.setLineDash([4, 4]);
                             ctx.strokeStyle = pal.dash;
                             ctx.lineWidth = 1.25;
                             ctx.beginPath();
                             for (let i = 0; i <= HB_TOTAL; i++) {
-                                if (i === 0) ctx.moveTo(sx(i), sy(HB_SIM.rStar[i]));
-                                else ctx.lineTo(sx(i), sy(HB_SIM.rStar[i]));
+                                if (i === 0) ctx.moveTo(sx(i), sy(hbSim.rStar[i]));
+                                else ctx.lineTo(sx(i), sy(hbSim.rStar[i]));
                             }
                             ctx.stroke();
                             ctx.setLineDash([]);
 
-                            // Shaded annealing lag gap where normW > rStar
-                            if (tDisp > 45) {
+                            if (tDisp > 38) {
                                 ctx.fillStyle = pal.amberSoft;
                                 ctx.beginPath();
                                 let started = false;
-                                for (let i = 45; i <= tDisp; i++) {
-                                    if (HB_SIM.normW[i] > HB_SIM.rStar[i]) {
+                                for (let i = 38; i <= tDisp; i++) {
+                                    if (hbSim.normW[i] > hbSim.rStar[i]) {
                                         if (!started) {
-                                            ctx.moveTo(sx(i), sy(HB_SIM.normW[i]));
+                                            ctx.moveTo(sx(i), sy(hbSim.normW[i]));
                                             started = true;
                                         } else {
-                                            ctx.lineTo(sx(i), sy(HB_SIM.normW[i]));
+                                            ctx.lineTo(sx(i), sy(hbSim.normW[i]));
                                         }
                                     }
                                 }
                                 if (started) {
-                                    for (let i = tDisp; i >= 45; i--) {
-                                        if (HB_SIM.normW[i] > HB_SIM.rStar[i]) {
-                                            ctx.lineTo(sx(i), sy(HB_SIM.rStar[i]));
+                                    for (let i = tDisp; i >= 38; i--) {
+                                        if (hbSim.normW[i] > hbSim.rStar[i]) {
+                                            ctx.lineTo(sx(i), sy(hbSim.rStar[i]));
                                         }
                                     }
                                     ctx.closePath();
@@ -1602,50 +1514,47 @@
                                 }
                             }
 
-                            // MuonH flat R = 1.0 line
                             ctx.strokeStyle = pal.blue;
-                            ctx.lineWidth = 2.1;
+                            ctx.lineWidth = 2.2;
                             ctx.beginPath();
                             ctx.moveTo(sx(0), sy(1.0));
                             ctx.lineTo(sx(tFloat), sy(1.0));
                             ctx.stroke();
 
-                            // MuonW actual norm curve
                             ctx.strokeStyle = pal.amber;
-                            ctx.lineWidth = 2.1;
+                            ctx.lineWidth = 2.2;
                             ctx.beginPath();
-                            ctx.moveTo(sx(0), sy(HB_SIM.normW[0]));
-                            for (let i = 1; i <= tIdx; i++) ctx.lineTo(sx(i), sy(HB_SIM.normW[i]));
-                            const curNW = tFloat < HB_TOTAL ? lerp(HB_SIM.normW[tIdx], HB_SIM.normW[tIdx + 1], tRem) : HB_SIM.normW[HB_TOTAL];
+                            ctx.moveTo(sx(0), sy(hbSim.normW[0]));
+                            for (let i = 1; i <= tIdx; i++) ctx.lineTo(sx(i), sy(hbSim.normW[i]));
+                            const curNW = tFloat < HB_TOTAL ? lerp(hbSim.normW[tIdx], hbSim.normW[tIdx + 1], tRem) : hbSim.normW[HB_TOTAL];
                             ctx.lineTo(sx(tFloat), sy(curNW));
                             ctx.stroke();
 
-                            // Labels inside plot
                             ctx.textAlign = 'left';
-                            ctx.font = `500 10px ${pal.mono}`;
-                            ctx.fillStyle = pal.dash;
-                            ctx.fillText('R*(η_t)', sx(HB_TOTAL * 0.68), sy(HB_SIM.rStar[Math.floor(HB_TOTAL * 0.68)]) + 15);
-                            if (tDisp > 90) {
+                            ctx.font = `500 10.2px ${pal.mono}`;
+                            ctx.fillStyle = pal.sub;
+                            ctx.fillText('R*(ηₜ)', sx(HB_TOTAL * 0.68), sy(hbSim.rStar[Math.floor(HB_TOTAL * 0.68)]) + 15);
+                            if (tDisp > 85) {
                                 ctx.fillStyle = pal.amber;
-                                ctx.fillText(zh ? '收缩滞后' : 'Norm lag', sx(HB_TOTAL * 0.62), sy(1.78));
+                                ctx.fillText(zh ? '收缩滞后区' : 'Norm lag gap', sx(HB_TOTAL * 0.56), sy(curNW) - 8);
                             }
 
                             ctx.textAlign = 'center';
-                            ctx.fillStyle = pal.dim;
+                            ctx.fillStyle = pal.sub;
                             ctx.fillText(
                                 zh ? `Cosine 退火步 t = 0 → ${HB_TOTAL}` : `Cosine Annealing Steps t = 0 → ${HB_TOTAL}`,
                                 gx + gw * 0.5,
-                                gy + gh + 16
+                                gy + gh + 18
                             );
                             ctx.restore();
                         }
 
-                        // ---- Right Panel: Scale-Invariant Angular Loss Crossover ----
+                        // Right: Angular Loss Crossover
                         {
-                            const padL = 28;
+                            const padL = 26;
                             const padR = 12;
                             const padT = 26;
-                            const padB = 24;
+                            const padB = 26;
                             const gx = rightRect.x + padL;
                             const gy = rightRect.y + padT;
                             const gw = rightRect.w - padL - padR;
@@ -1660,25 +1569,24 @@
 
                             ctx.save();
                             ctx.textAlign = 'center';
-                            ctx.font = `600 11.2px ${pal.sans}`;
-                            ctx.fillStyle = pal.ink;
+                            ctx.font = `600 12px ${pal.sans}`;
+                            ctx.fillStyle = pal.titleInk;
                             ctx.fillText(
                                 zh ? '尺度不变角误差 Loss (log₁₀)' : 'Scale-Invariant Angular Loss (log₁₀)',
                                 rightRect.x + rightRect.w * 0.5,
-                                rightRect.y + 13
+                                rightRect.y + 14
                             );
 
                             ctx.strokeStyle = pal.axis;
-                            ctx.lineWidth = 1;
                             ctx.beginPath();
                             ctx.moveTo(gx, gy);
                             ctx.lineTo(gx, gy + gh);
                             ctx.lineTo(gx + gw, gy + gh);
                             ctx.stroke();
 
-                            function drawSeries(arr, col, glow) {
+                            const drawCurve = (arr, col, glow) => {
                                 ctx.strokeStyle = col;
-                                ctx.lineWidth = 2.1;
+                                ctx.lineWidth = 2.2;
                                 ctx.beginPath();
                                 ctx.moveTo(sx(0), sy(arr[0]));
                                 for (let i = 1; i <= tIdx; i++) ctx.lineTo(sx(i), sy(arr[i]));
@@ -1693,76 +1601,194 @@
                                 ctx.shadowBlur = 8;
                                 ctx.fillStyle = col;
                                 ctx.beginPath();
-                                ctx.arc(sx(tFloat), sy(curV), 3.8, 0, Math.PI * 2);
+                                ctx.arc(sx(tFloat), sy(curV), 4.0, 0, Math.PI * 2);
                                 ctx.fill();
                                 ctx.restore();
-                            }
+                            };
 
-                            drawSeries(HB_SIM.lossW, pal.amber, pal.amberGlow);
-                            drawSeries(HB_SIM.lossH, pal.blue, pal.blueGlow);
+                            drawCurve(hbSim.lossW, pal.amber, pal.amberGlow);
+                            drawCurve(hbSim.lossH, pal.blue, pal.blueGlow);
 
-                            if (tDisp > 72) {
-                                ctx.font = `500 10px ${pal.sans}`;
+                            if (tDisp > 75) {
+                                ctx.font = `500 10.5px ${pal.sans}`;
                                 ctx.fillStyle = pal.blue;
                                 ctx.textAlign = 'right';
                                 ctx.fillText(
                                     zh ? 'MuonH 退火期反超' : 'MuonH late overtake',
                                     gx + gw - 4,
-                                    sy(HB_SIM.lossH[Math.min(tDisp, HB_TOTAL)]) - 9
+                                    sy(hbSim.lossH[Math.min(tDisp, HB_TOTAL)]) - 10
                                 );
                             }
 
                             ctx.textAlign = 'center';
-                            ctx.font = `500 10px ${pal.mono}`;
-                            ctx.fillStyle = pal.dim;
+                            ctx.font = `500 10.5px ${pal.mono}`;
+                            ctx.fillStyle = pal.sub;
                             ctx.fillText(
                                 zh ? '前期 MuonW 冲刺 · 中后期 MuonH 反超' : 'Early MuonW sprint · Late MuonH overtake',
                                 gx + gw * 0.5,
-                                gy + gh + 16
+                                gy + gh + 18
                             );
                             ctx.restore();
                         }
 
-                        const curNW = HB_SIM.normW[tDisp];
-                        const curLW = HB_SIM.lossW[tDisp];
-                        const curLH = HB_SIM.lossH[tDisp];
-
+                        const curNW = hbSim.normW[tDisp];
                         return [
-                            { label: zh ? 'Cosine 退火进度' : 'Annealing Step', val: `t = ${tDisp} / ${HB_TOTAL}` },
-                            { label: zh ? 'MuonW 模长 / Loss' : 'MuonW Norm / Loss', val: `${curNW.toFixed(2)}R · ${curLW.toExponential(2)}` },
-                            { label: zh ? 'MuonH 模长 / Loss' : 'MuonH Norm / Loss', val: `1.00R · ${curLH.toExponential(2)}` },
+                            { label: zh ? 'Cosine 退火步' : 'Annealing Step', val: `t = ${tDisp} / ${HB_TOTAL}` },
+                            { label: 'MuonW Norm / Loss', val: `${curNW.toFixed(2)}R · ${hbSim.lossW[tDisp].toExponential(2)}`, cls: 'is-amber' },
+                            { label: 'MuonH Norm / Loss', val: `1.00R · ${hbSim.lossH[tDisp].toExponential(2)}`, cls: 'is-blue' },
                         ];
                     },
                 },
 
                 // -------------------------------------------------------------
-                // ACT 3: Hybrid LLM Architecture & Memory Footprint (DOM Stage!)
+                // ACT 3: Cross-Width Optimal LR Transfer (MuonW vs MuonH)
                 // -------------------------------------------------------------
                 {
-                    duration: 6.4,
-                    isDomArch: true,
-                    tab: zh ? '3. 大模型混合架构' : '3. Hybrid LLM Architecture',
+                    duration: 6.8,
+                    tab: zh ? '3. 跨宽度超参迁移' : '3. Cross-Width LR Transfer',
                     title: zh
-                        ? '3. 大模型混合训练工程架构与显存对比'
-                        : '3. Hybrid LLM Optimizer Routing & State Memory Footprint',
+                        ? '3. 隐藏层宽度扩展 (d = 128 → 2048)：最优学习率迁移对比'
+                        : '3. Width Scaling (d = 128 → 2048): Optimal Learning-Rate Transfer',
                     sub: zh
-                        ? '点击左侧 Transformer 模块查看优化器分配：2D 隐藏层独立子矩阵采用 MuonH / Muon，词表嵌入与 1D 归一化保留 AdamW / Adam。'
-                        : 'Click any Transformer module on the left: 2D trunk sub-matrices route to MuonH / Muon while Embeddings and 1D norms stay on AdamW / Adam.',
+                        ? '矩阵宽度翻倍会改变 ‖uₜ‖ 与初始范数 R：MuonW 最优学习率随宽度左移 2–4×；MuonH 约去尺度因子，最优学习率几乎垂直对齐。'
+                        : 'Scaling hidden width shifts ‖uₜ‖ and R: MuonW optimal LR drifts 2–4× leftward while MuonH keeps optimal LR vertically aligned (~1.4×).',
                     takeaway: zh
-                        ? '<strong>核心结论：</strong>MuonH / Muon 仅维护单份一阶动量 m_t（状态显存减半），配合融合权重语义切片与球面投影即可接入大规模预训练。'
-                        : '<strong>Key takeaway:</strong> MuonH / Muon stores only first-moment momentum m_t (50% state memory) while semantic slicing preserves per-subspace spectra.',
-                    updateDom(prog, domRefs) {
-                        if (!userPinnedMod && prog > 0.02 && prog < 0.96) {
-                            const tourOrder = [1, 2, 0, 3, 4, 1];
-                            const slot = Math.min(tourOrder.length - 1, Math.floor(prog * tourOrder.length));
-                            selectedModIdx = tourOrder[slot];
+                        ? '<strong>核心结论：</strong>tan Δφₜ = ηₜ 从代数上消去了球半径 R 与更新范数 ‖uₜ‖，使小尺度代理实验搜出的最优学习率可直接迁移至千亿大模型。'
+                        : '<strong>Key takeaway:</strong> Canceling R and ‖uₜ‖ out of tan Δφₜ = ηₜ lets optimal learning rates tuned on small proxy models transfer directly to large scale.',
+                    render(ctx, W, H, prog, pal) {
+                        ctx.clearRect(0, 0, W, H);
+                        const compact = W < 540;
+                        const WIDTHS = [128, 256, 512, 1024, 2048];
+                        const revealFloat = clamp(prog / 0.86, 0.15, 1) * WIDTHS.length;
+                        const activeCount = Math.min(WIDTHS.length, Math.max(1, Math.ceil(revealFloat)));
+
+                        const leftRect = compact
+                            ? { x: 14, y: 8, w: W - 28, h: Math.floor(H * 0.47) }
+                            : { x: 20, y: 10, w: Math.floor(W * 0.48) - 18, h: H - 20 };
+                        const rightRect = compact
+                            ? { x: 14, y: Math.floor(H * 0.52), w: W - 28, h: H - Math.floor(H * 0.52) - 8 }
+                            : { x: Math.floor(W * 0.51), y: 10, w: W - Math.floor(W * 0.51) - 20, h: H - 20 };
+
+                        function drawTransferPanel(rect, title, isHyper) {
+                            const padL = 28;
+                            const padR = 14;
+                            const padT = 28;
+                            const padB = 26;
+                            const gx = rect.x + padL;
+                            const gy = rect.y + padT;
+                            const gw = rect.w - padL - padR;
+                            const gh = rect.h - padT - padB;
+
+                            const xMin = -3.1;
+                            const xMax = 1.4;
+                            const yMin = 2.15;
+                            const yMax = 3.85;
+                            const sx = (x) => gx + ((x - xMin) / (xMax - xMin)) * gw;
+                            const sy = (y) => gy + gh - ((y - yMin) / (yMax - yMin)) * gh;
+
+                            ctx.save();
+                            ctx.textAlign = 'center';
+                            ctx.font = `600 12px ${pal.sans}`;
+                            ctx.fillStyle = pal.titleInk;
+                            ctx.fillText(title, rect.x + rect.w * 0.5, rect.y + 14);
+
+                            ctx.strokeStyle = pal.axis;
+                            ctx.beginPath();
+                            ctx.moveTo(gx, gy);
+                            ctx.lineTo(gx, gy + gh);
+                            ctx.lineTo(gx + gw, gy + gh);
+                            ctx.stroke();
+
+                            ctx.save();
+                            ctx.beginPath();
+                            ctx.rect(gx + 1, gy, gw - 2, gh - 1);
+                            ctx.clip();
+
+                            const stars = [];
+                            for (let i = 0; i < activeCount; i++) {
+                                const fracW = i / (WIDTHS.length - 1);
+                                const localAlpha = i === activeCount - 1 ? clamp(revealFloat - i, 0.25, 1) : 1;
+                                const optX = isHyper ? -0.45 - 0.38 * fracW : 0.25 - 1.80 * fracW;
+                                const baseLoss = 3.18 - 0.82 * fracW;
+                                stars.push({ x: optX, y: baseLoss, d: WIDTHS[i], a: localAlpha });
+
+                                ctx.save();
+                                ctx.globalAlpha = (0.38 + 0.55 * fracW) * localAlpha;
+                                ctx.strokeStyle = isHyper ? pal.blue : pal.amber;
+                                ctx.lineWidth = i === activeCount - 1 ? 2.2 : 1.5;
+                                ctx.beginPath();
+                                for (let s = 0; s <= 64; s++) {
+                                    const xv = lerp(optX - 1.35, optX + 1.05, s / 64);
+                                    const dx = xv - optX;
+                                    const bowl = baseLoss + 0.34 * dx * dx + (dx > 0 ? 0.18 * dx * dx * dx : 0);
+                                    if (s === 0) ctx.moveTo(sx(xv), sy(bowl));
+                                    else ctx.lineTo(sx(xv), sy(bowl));
+                                }
+                                ctx.stroke();
+                                ctx.restore();
+                            }
+                            ctx.restore();
+
+                            // Connect optimal LR points with dashed drift trajectory
+                            if (stars.length > 1) {
+                                ctx.save();
+                                ctx.setLineDash([4, 3]);
+                                ctx.strokeStyle = isHyper ? pal.blue : pal.amber;
+                                ctx.lineWidth = 1.6;
+                                ctx.beginPath();
+                                stars.forEach((st, idx) => {
+                                    if (idx === 0) ctx.moveTo(sx(st.x), sy(st.y));
+                                    else ctx.lineTo(sx(st.x), sy(st.y));
+                                });
+                                ctx.stroke();
+                                ctx.restore();
+                            }
+
+                            // Draw optimal LR markers + d labels
+                            stars.forEach((st, idx) => {
+                                ctx.save();
+                                ctx.globalAlpha = st.a;
+                                ctx.fillStyle = isHyper ? pal.blue : pal.amber;
+                                ctx.beginPath();
+                                ctx.arc(sx(st.x), sy(st.y), 4.0, 0, Math.PI * 2);
+                                ctx.fill();
+                                if (idx === 0 || idx === stars.length - 1) {
+                                    ctx.font = `600 10px ${pal.mono}`;
+                                    ctx.textAlign = isHyper ? 'left' : 'right';
+                                    ctx.fillText(`d=${st.d}`, sx(st.x) + (isHyper ? 7 : -7), sy(st.y) + 3);
+                                }
+                                ctx.restore();
+                            });
+
+                            ctx.font = `500 10.5px ${pal.mono}`;
+                            ctx.fillStyle = pal.sub;
+                            ctx.textAlign = 'center';
+                            ctx.fillText(
+                                isHyper
+                                    ? zh ? 'log₂(LR) · 最优点近似垂直对齐 (~1.4×)' : 'log₂(LR) · Optima vertically aligned (~1.4×)'
+                                    : zh ? 'log₂(LR) · 最优点随宽度显著左移 (~3.6×)' : 'log₂(LR) · Optima drift leftward (~3.6×)',
+                                gx + gw * 0.5,
+                                gy + gh + 18
+                            );
+                            ctx.restore();
                         }
-                        const mod = MODULES[selectedModIdx];
-                        domRefs.syncSelected(selectedModIdx, prog);
+
+                        drawTransferPanel(
+                            leftRect,
+                            zh ? 'MuonW / AdamW：最优 LR 随宽度漂移' : 'MuonW / AdamW: Optimal LR Drifts with Width',
+                            false
+                        );
+                        drawTransferPanel(
+                            rightRect,
+                            zh ? 'MuonH / AdamH：跨宽度最优 LR 准零漂移' : 'MuonH / AdamH: Near-Zero Optimal LR Drift',
+                            true
+                        );
+
+                        const curMaxD = WIDTHS[activeCount - 1];
                         return [
-                            { label: zh ? '当前选中模块' : 'Selected Module', val: mod.name },
-                            { label: zh ? '推荐优化器' : 'Assigned Optimizer', val: mod.badge },
-                            { label: zh ? '优化器状态显存' : 'Optimizer State Memory', val: mod.memVal },
+                            { label: zh ? '扫描隐藏层宽度 d' : 'Swept Hidden Width d', val: `128 → ${curMaxD}` },
+                            { label: zh ? 'MuonW 最优 LR 漂移' : 'MuonW Optimal LR Drift', val: '3.6× (需重搜)', cls: 'is-amber' },
+                            { label: zh ? 'MuonH 最优 LR 漂移' : 'MuonH Optimal LR Drift', val: '1.35× (直接迁移)', cls: 'is-blue' },
                         ];
                     },
                 },
@@ -1778,7 +1804,6 @@
         const storyKind = container.dataset.story || 'muon';
         const story = storyKind === 'hyperball' ? createHyperballStory(zh) : createMuonStory(zh);
         const numActs = story.acts.length;
-
         const prefersReduced = !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
 
         container.classList.add('story-viz');
@@ -1827,7 +1852,14 @@
                     <button type="button" class="story-btn story-btn-nav" data-act="prev">${ICON_PREV}<span>${zh ? '上一幕' : 'Prev'}</span></button>
                     <button type="button" class="story-btn story-btn-nav" data-act="next"><span>${zh ? '下一幕' : 'Next'}</span>${ICON_NEXT}</button>
                 </div>
-                <button type="button" class="story-btn" data-act="replay">${ICON_REPLAY}<span>${zh ? '重播本幕' : 'Replay Act'}</span></button>
+                <div class="story-ctrl-right">
+                    <label class="story-param" hidden>
+                        <span class="story-param-label"></span>
+                        <input type="range" class="story-param-slider">
+                        <span class="story-param-val"></span>
+                    </label>
+                    <button type="button" class="story-btn" data-act="replay">${ICON_REPLAY}<span>${zh ? '重播本幕' : 'Replay'}</span></button>
+                </div>
             </div>
         `;
 
@@ -1845,14 +1877,20 @@
         const prevBtn = container.querySelector('[data-act="prev"]');
         const nextBtn = container.querySelector('[data-act="next"]');
         const replayBtn = container.querySelector('[data-act="replay"]');
+        const paramWrap = container.querySelector('.story-param');
+        const paramLabel = container.querySelector('.story-param-label');
+        const paramSlider = container.querySelector('.story-param-slider');
+        const paramVal = container.querySelector('.story-param-val');
 
-        // Build DOM stage if story has Hybrid Architecture Act
+        // Build DOM stage for Hybrid Architecture Act (Scene 4)
         let domRefs = null;
         if (story.modules) {
+            const mh = story.memHeaders;
             const modsHtml = story.modules
                 .map(
                     (m, idx) => `
                     <button type="button" class="story-mod-btn ${m.isBlue ? 'is-blue' : 'is-amber'}" data-mod="${idx}">
+                        <span class="story-mod-pulse"></span>
                         <span class="story-mod-meta">
                             <span class="story-mod-name">${m.name}</span>
                             <span class="story-mod-sub">${m.sub}</span>
@@ -1868,14 +1906,19 @@
                     <div class="story-mod-list">${modsHtml}</div>
                 </div>
                 <div class="story-arch-col">
-                    <p class="story-arch-label">${zh ? '优化器状态显存占用对比' : 'Optimizer State Memory Comparison'}</p>
+                    <p class="story-arch-label">${zh ? '优化器状态显存占用对比（每参数）' : 'Optimizer State Memory Footprint (Per Param)'}</p>
                     <div class="story-mem-item">
-                        <div class="story-mem-caption"><span>${zh ? 'AdamW: 2× 状态 (m_t, v_t)' : 'AdamW: 2× States (m_t, v_t)'}</span><span>100%</span></div>
-                        <div class="story-mem-track"><div class="story-mem-bar is-amber" data-bar="adamw"></div></div>
+                        <div class="story-mem-caption"><span>${mh.adamLeft}</span><span class="story-mem-tag is-amber">${mh.adamRight}</span></div>
+                        <div class="story-mem-track">
+                            <div class="story-mem-bar is-amber" data-bar="adamM"></div>
+                            <div class="story-mem-bar is-amber-2" data-bar="adamV"></div>
+                        </div>
                     </div>
                     <div class="story-mem-item">
-                        <div class="story-mem-caption"><span>${zh ? 'Muon / MuonH: 1× 状态 (仅动量 m_t)' : 'Muon / MuonH: 1× State (only m_t)'}</span><span>50%</span></div>
-                        <div class="story-mem-track"><div class="story-mem-bar is-blue" data-bar="muon"></div></div>
+                        <div class="story-mem-caption"><span>${mh.muonLeft}</span><span class="story-mem-tag is-blue">${mh.muonRight}</span></div>
+                        <div class="story-mem-track">
+                            <div class="story-mem-bar is-blue" data-bar="muonB"></div>
+                        </div>
                     </div>
                     <div class="story-formula-card">
                         <p class="story-formula-title"></p>
@@ -1886,25 +1929,34 @@
             `;
 
             const modBtns = Array.from(archWrap.querySelectorAll('.story-mod-btn'));
-            const barAdam = archWrap.querySelector('[data-bar="adamw"]');
-            const barMuon = archWrap.querySelector('[data-bar="muon"]');
+            const barAdamM = archWrap.querySelector('[data-bar="adamM"]');
+            const barAdamV = archWrap.querySelector('[data-bar="adamV"]');
+            const barMuonB = archWrap.querySelector('[data-bar="muonB"]');
             const fTitle = archWrap.querySelector('.story-formula-title');
             const fCode = archWrap.querySelector('.story-formula-code');
             const fDesc = archWrap.querySelector('.story-formula-desc');
 
             modBtns.forEach((btn, idx) => {
                 btn.addEventListener('click', () => {
-                    story.selectMod(idx, true);
+                    story.selectMod(idx);
                     renderFrame();
                 });
             });
 
             domRefs = {
-                syncSelected(selIdx, prog) {
-                    const grow = easeOutCubic(clamp(prog / 0.14, 0.75, 1));
-                    barAdam.style.width = `${(100 * grow).toFixed(1)}%`;
-                    barMuon.style.width = `${(50 * grow).toFixed(1)}%`;
-                    modBtns.forEach((b, i) => b.classList.toggle('is-active', i === selIdx));
+                resetBars() {
+                    barAdamM.style.width = '0%';
+                    barAdamV.style.width = '0%';
+                    barMuonB.style.width = '0%';
+                },
+                syncSelected(selIdx, pulseIdx) {
+                    barAdamM.style.width = '49.5%';
+                    barAdamV.style.width = '49.5%';
+                    barMuonB.style.width = '49.5%';
+                    modBtns.forEach((b, i) => {
+                        b.classList.toggle('is-active', i === selIdx);
+                        b.classList.toggle('is-pulsing', i === pulseIdx);
+                    });
                     const mod = story.modules[selIdx];
                     fTitle.textContent = mod.fTitle;
                     fCode.textContent = mod.fCode;
@@ -1915,12 +1967,20 @@
         }
 
         let actIdx = 0;
-        let actProg = prefersReduced ? 1 : 0; // [0, 1]
-        let holdTimer = 0;
+        let actProg = prefersReduced ? 1 : 0;
         let playing = !prefersReduced;
         let inViewport = false;
         let rafId = 0;
         let lastTs = 0;
+
+        const hooks = {
+            syncParam(val) {
+                const act = story.acts[actIdx];
+                if (!act.param) return;
+                paramSlider.value = String(val);
+                paramVal.textContent = act.param.format(val);
+            },
+        };
 
         function syncPlayBtn() {
             playBtn.innerHTML = playing
@@ -1940,13 +2000,29 @@
                 btn.setAttribute('aria-selected', String(active));
             });
 
+            if (act.param) {
+                paramWrap.hidden = false;
+                paramLabel.textContent = act.param.label;
+                paramSlider.min = String(act.param.min);
+                paramSlider.max = String(act.param.max);
+                paramSlider.step = String(act.param.step);
+                const curV = act.param.getValue();
+                paramSlider.value = String(curV);
+                paramVal.textContent = act.param.format(curV);
+            } else {
+                paramWrap.hidden = true;
+            }
+
             const isDom = !!act.isDomArch;
             canvas.hidden = isDom;
             archWrap.hidden = !isDom;
             canvas.classList.toggle('is-interactive', !!act.interactive);
+            canvas.style.cursor = '';
 
-            prevBtn.disabled = actIdx === 0;
-            nextBtn.disabled = actIdx === numActs - 1;
+            if (isDom && domRefs) {
+                domRefs.resetBars();
+                window.requestAnimationFrame(() => renderFrame());
+            }
         }
 
         function renderFrame() {
@@ -1962,7 +2038,7 @@
             } else {
                 const { ctx, w, h } = resizeCanvas(canvas);
                 const pal = getThemeColors();
-                kpis = act.render(ctx, w, h, actProg, pal);
+                kpis = act.render(ctx, w, h, actProg, pal, hooks);
             }
 
             if (kpis) {
@@ -1970,16 +2046,17 @@
                     if (kpis[i]) {
                         kpiLabels[i].textContent = kpis[i].label;
                         kpiVals[i].textContent = kpis[i].val;
+                        kpiVals[i].classList.toggle('is-blue', kpis[i].cls === 'is-blue');
+                        kpiVals[i].classList.toggle('is-amber', kpis[i].cls === 'is-amber');
                     }
                 }
             }
         }
 
         function goToAct(newIdx, startFromZero, autoPlay) {
-            actIdx = clamp(newIdx, 0, numActs - 1);
+            actIdx = ((newIdx % numActs) + numActs) % numActs;
             actProg = startFromZero ? 0 : 1;
-            holdTimer = 0;
-            if (story.resetModTour && startFromZero) story.resetModTour();
+            if (story.onActEnter) story.onActEnter(actIdx);
             if (autoPlay !== undefined) playing = autoPlay;
             syncPlayBtn();
             syncActChrome();
@@ -1991,31 +2068,27 @@
             rafId = 0;
             if (!playing || !inViewport) return;
 
-            const dt = lastTs ? Math.min(0.08, (ts - lastTs) / 1000) : 0.016;
+            const dt = lastTs ? Math.min(0.06, (ts - lastTs) / 1000) : 0.016;
             lastTs = ts;
 
             const act = story.acts[actIdx];
-            if (actProg < 1) {
-                actProg = Math.min(1, actProg + dt / act.duration);
-                renderFrame();
-            } else {
-                holdTimer += dt;
-                if (holdTimer >= 1.25) {
-                    if (actIdx < numActs - 1) {
-                        actIdx += 1;
-                        actProg = 0;
-                        holdTimer = 0;
-                        if (story.resetModTour) story.resetModTour();
-                        syncActChrome();
-                        renderFrame();
-                    } else {
-                        // Completed final act: stop cleanly at 100%
-                        playing = false;
-                        syncPlayBtn();
-                        renderFrame();
-                        return;
-                    }
+            actProg += dt / act.duration;
+            if (actProg >= 1) {
+                if (actIdx < numActs - 1) {
+                    actIdx += 1;
+                    actProg = 0;
+                    if (story.onActEnter) story.onActEnter(actIdx);
+                    syncActChrome();
+                    renderFrame();
+                } else {
+                    actProg = 1;
+                    playing = false;
+                    syncPlayBtn();
+                    renderFrame();
+                    return;
                 }
+            } else {
+                renderFrame();
             }
             rafId = window.requestAnimationFrame(tick);
         }
@@ -2027,15 +2100,12 @@
             }
         }
 
-        // Controls
         playBtn.addEventListener('click', () => {
             if (!playing) {
                 if (actProg >= 0.999) {
-                    // If at end of final act, restart story from Act 0; if at end of single act, replay current act
                     if (actIdx === numActs - 1) actIdx = 0;
                     actProg = 0;
-                    holdTimer = 0;
-                    if (story.resetModTour) story.resetModTour();
+                    if (story.onActEnter) story.onActEnter(actIdx);
                     syncActChrome();
                 }
                 playing = true;
@@ -2047,24 +2117,51 @@
             }
         });
 
-        prevBtn.addEventListener('click', () => {
-            if (actIdx > 0) goToAct(actIdx - 1, true, true);
-        });
-
-        nextBtn.addEventListener('click', () => {
-            if (actIdx < numActs - 1) goToAct(actIdx + 1, true, true);
-        });
-
-        replayBtn.addEventListener('click', () => {
-            goToAct(actIdx, true, true);
-        });
+        prevBtn.addEventListener('click', () => goToAct(actIdx - 1, true, true));
+        nextBtn.addEventListener('click', () => goToAct(actIdx + 1, true, true));
+        replayBtn.addEventListener('click', () => goToAct(actIdx, true, true));
 
         tabBtns.forEach((btn, idx) => {
             btn.addEventListener('click', () => goToAct(idx, true, true));
         });
-
         segBtns.forEach((btn, idx) => {
             btn.addEventListener('click', () => goToAct(idx, true, true));
+        });
+
+        paramSlider.addEventListener('input', () => {
+            const act = story.acts[actIdx];
+            if (!act.param) return;
+            const val = Number(paramSlider.value);
+            paramVal.textContent = act.param.format(val);
+            const mode = act.param.onInput(val);
+            if (mode === 'pause-redraw') {
+                playing = false;
+                syncPlayBtn();
+                renderFrame();
+            } else if (mode === 'replay') {
+                actProg = 0;
+                playing = true;
+                syncPlayBtn();
+                renderFrame();
+                ensureLoop();
+            } else {
+                renderFrame();
+            }
+        });
+
+        canvas.addEventListener('mousemove', (e) => {
+            const act = story.acts[actIdx];
+            if (!act.onHover) return;
+            const rect = canvas.getBoundingClientRect();
+            const res = act.onHover(e.clientX - rect.left, e.clientY - rect.top);
+            if (res === 'redraw') renderFrame();
+        });
+
+        canvas.addEventListener('mouseleave', () => {
+            const act = story.acts[actIdx];
+            if (!act.onLeave) return;
+            const res = act.onLeave();
+            if (res === 'redraw') renderFrame();
         });
 
         canvas.addEventListener('click', (e) => {
@@ -2073,13 +2170,16 @@
             const rect = canvas.getBoundingClientRect();
             const res = act.onClick(e.clientX - rect.left, e.clientY - rect.top);
             if (res === 'replay') {
-                goToAct(actIdx, true, true);
+                actProg = 0;
+                playing = true;
+                syncPlayBtn();
+                renderFrame();
+                ensureLoop();
             } else if (res === 'redraw') {
                 renderFrame();
             }
         });
 
-        // Viewport Observer
         if ('IntersectionObserver' in window) {
             const io = new IntersectionObserver(
                 (entries) => {
@@ -2095,12 +2195,11 @@
             inViewport = true;
         }
 
-        // Theme & Resize Listeners
         const mo = new MutationObserver(() => renderFrame());
         mo.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
         window.addEventListener('resize', () => renderFrame());
 
-        // Initial paint
+        if (story.onActEnter) story.onActEnter(0);
         syncPlayBtn();
         syncActChrome();
         renderFrame();
