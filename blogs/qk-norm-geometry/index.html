@@ -22,8 +22,8 @@
     <meta name="twitter:card" content="summary_large_image">
     <link rel="preload" href="../../assets/fonts/inter-latin.woff2" as="font" type="font/woff2" crossorigin>
     <link rel="stylesheet" href="../../assets/vendor/katex/katex.min.css">
-    <link rel="stylesheet" href="../../assets/css/blog.css?v=20261207.1">
-    <script src="../../assets/js/blog-theme.js?v=20261207.1"></script>
+    <link rel="stylesheet" href="../../assets/css/blog.css?v=20261208.1">
+    <script src="../../assets/js/blog-theme.js?v=20261208.1"></script>
 </head>
 <body>
 
@@ -234,9 +234,11 @@
 
         <p>Here $\boldsymbol{\alpha}_A, \boldsymbol{\alpha}_M \in \mathbb{R}_{\ge 0}^d$ are learnable per-channel step sizes (termed <em>eigen learning rates</em>) controlling how far the hidden state moves along the sphere toward $\boldsymbol{h}_A$ or $\boldsymbol{h}_M$.</p>
 
-        <figure>
-            <img src="./fig-standard-vs-ngpt.svg" width="1200" height="560" alt="Two-panel geometric diagram contrasting Euclidean residual addition h + h_A drifting outside the constant-radius arc against nGPT's LERP chord plus spherical retraction keeping h_next on the unit hypersphere." loading="lazy">
-            <figcaption>Fig. 3. Standard Euclidean residual accumulation (left) lets state and parameter norms grow across depth, whereas nGPT (right) transports states strictly along $\mathbb{S}^{d-1}$ via LERP plus normalization<a class="cite" href="#ref-18">[18]</a>. <a href="./fig-standard-vs-ngpt.svg">Open full size</a></figcaption>
+        <figure class="interactive-fig">
+            <div class="ngpt-viz" data-lang="en" role="region" aria-label="Interactive animation comparing Euclidean residual norm drift against nGPT hypersphere LERP and retraction updates">
+                <noscript><p class="ngpt-noscript">Enable JavaScript to view the interactive animation, or open the <a href="./fig-standard-vs-ngpt.svg">static diagram</a>.</p></noscript>
+            </div>
+            <figcaption>Fig. 3. Interactive trajectory comparison: standard Euclidean residual accumulation (left) drifts radially outward and shrinks each layer's angular step $\Delta\theta$, whereas nGPT (right) moves along the LERP chord and retracts onto $\mathbb{S}^{d-1}$ at every layer (hollow diamond marks exact SLERP)<a class="cite" href="#ref-18">[18]</a>.</figcaption>
         </figure>
 
         <p>nGPT's faster convergence (reported as 4–20× fewer training steps depending on sequence length) reflects a clean optimization geometry:</p>
@@ -386,6 +388,7 @@
 
 <script src="../../assets/vendor/katex/katex.min.js"></script>
 <script src="../../assets/vendor/katex/contrib/auto-render.min.js"></script>
-<script src="../../assets/js/blog-post.js?v=20261207.1"></script>
+<script src="../../assets/js/blog-post.js?v=20261208.1"></script>
+<script src="./ngpt-viz.js?v=20261208.1"></script>
 </body>
 </html>

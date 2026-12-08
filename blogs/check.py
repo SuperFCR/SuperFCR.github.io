@@ -308,44 +308,60 @@ def check_article(page, slug, lang, has_zh):
         err(page, f'citation block must cite the English URL {SITE}/blogs/{slug}/')
 
     # figures
-    number = 0
     for img in content.find_all('img'):
         src = img.attrs.get('src', '')
         fig = next((a for a in img.ancestors() if a.tag == 'figure'), None)
         if fig is None:
             err(page, f'{src}: images go inside <figure> with a <figcaption>')
+
+    number = 0
+    for fig in content.find_all('figure'):
+        imgs = fig.find_all('img')
+        is_interactive = 'interactive-fig' in fig.classes and not imgs
+        if not imgs and not is_interactive:
             continue
-        for attr in ('width', 'height', 'alt'):
-            if not img.attrs.get(attr):
-                err(page, f'{src}: missing {attr}')
-        if img.attrs.get('loading') != 'lazy':
-            err(page, f'{src}: add loading="lazy"')
-        file = local_target(page, src)
-        if not file or not file.exists():
-            continue
-        if file.parent != BLOGS / slug:
-            err(page, f'{src}: keep figures in blogs/{slug}/')
-        if file.suffix not in ('.webp', '.svg'):
-            err(page, f'{src}: use WebP for pictures or SVG for diagrams')
-        check_file_size(page, file)
-        size = image_size(file)
-        if size and img.attrs.get('width', '').isdigit() and img.attrs.get('height', '').isdigit():
-            w, h = int(img.attrs['width']), int(img.attrs['height'])
-            if abs(w / h - size[0] / size[1]) > 0.01:
-                err(page, f'{src}: width/height {w}x{h} do not match the file ({size[0]}x{size[1]})')
         cap = fig.find('figcaption')
-        if not cap:
-            err(page, f'{src}: missing <figcaption>')
+        if is_interactive:
+            if not cap:
+                err(page, 'interactive <figure>: missing <figcaption>')
+                continue
+            number += 1
+            m = re.match(L['fig'], clean(cap.text()))
+            if not m or int(m.group(1)) != number:
+                err(page, 'interactive <figure>: caption must start with "' + ('Fig. %d. ' if lang == 'en' else '图 %d：') % number + '"')
             continue
-        number += 1
-        m = re.match(L['fig'], clean(cap.text()))
-        if not m or int(m.group(1)) != number:
-            err(page, f'{src}: caption must start with "' + ('Fig. %d. ' if lang == 'en' else '图 %d：') % number + '"')
-        if file.suffix == '.svg':
-            links = [a for a in cap.find_all('a') if local_target(page, a.attrs.get('href', '')) == file]
-            last = cap.children[-1] if cap.children else None
-            if not links or clean(links[-1].text()) != L['full'] or links[-1] is not last:
-                err(page, f'{src}: end the caption with <a href="{src}">{L["full"]}</a>')
+        for img in imgs:
+            src = img.attrs.get('src', '')
+            for attr in ('width', 'height', 'alt'):
+                if not img.attrs.get(attr):
+                    err(page, f'{src}: missing {attr}')
+            if img.attrs.get('loading') != 'lazy':
+                err(page, f'{src}: add loading="lazy"')
+            file = local_target(page, src)
+            if not file or not file.exists():
+                continue
+            if file.parent != BLOGS / slug:
+                err(page, f'{src}: keep figures in blogs/{slug}/')
+            if file.suffix not in ('.webp', '.svg'):
+                err(page, f'{src}: use WebP for pictures or SVG for diagrams')
+            check_file_size(page, file)
+            size = image_size(file)
+            if size and img.attrs.get('width', '').isdigit() and img.attrs.get('height', '').isdigit():
+                w, h = int(img.attrs['width']), int(img.attrs['height'])
+                if abs(w / h - size[0] / size[1]) > 0.01:
+                    err(page, f'{src}: width/height {w}x{h} do not match the file ({size[0]}x{size[1]})')
+            if not cap:
+                err(page, f'{src}: missing <figcaption>')
+                continue
+            number += 1
+            m = re.match(L['fig'], clean(cap.text()))
+            if not m or int(m.group(1)) != number:
+                err(page, f'{src}: caption must start with "' + ('Fig. %d. ' if lang == 'en' else '图 %d：') % number + '"')
+            if file.suffix == '.svg':
+                links = [a for a in cap.find_all('a') if local_target(page, a.attrs.get('href', '')) == file]
+                last = cap.children[-1] if cap.children else None
+                if not links or clean(links[-1].text()) != L['full'] or links[-1] is not last:
+                    err(page, f'{src}: end the caption with <a href="{src}">{L["full"]}</a>')
 
     for table in content.find_all('table'):
         if table.parent is None or 'table-wrap' not in table.parent.classes:

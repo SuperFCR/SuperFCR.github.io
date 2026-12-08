@@ -22,8 +22,8 @@
     <meta name="twitter:card" content="summary_large_image">
     <link rel="preload" href="../../../assets/fonts/inter-latin.woff2" as="font" type="font/woff2" crossorigin>
     <link rel="stylesheet" href="../../../assets/vendor/katex/katex.min.css">
-    <link rel="stylesheet" href="../../../assets/css/blog.css?v=20261207.1">
-    <script src="../../../assets/js/blog-theme.js?v=20261207.1"></script>
+    <link rel="stylesheet" href="../../../assets/css/blog.css?v=20261208.1">
+    <script src="../../../assets/js/blog-theme.js?v=20261208.1"></script>
 </head>
 <body>
 
@@ -234,9 +234,11 @@
 
         <p>其中 $\boldsymbol{\alpha}_A, \boldsymbol{\alpha}_M \in \mathbb{R}_{\ge 0}^d$ 是可学习的逐通道步长（作者称为特征学习率 / eigen learning rates），控制隐状态在球面上朝目标点 $\boldsymbol{h}_A$ 或 $\boldsymbol{h}_M$ 移动的步幅。</p>
 
-        <figure>
-            <img src="../fig-standard-vs-ngpt.svg" width="1200" height="560" alt="双面板几何图对比标准 Transformer 欧氏残差累加导致的模长外漂与 nGPT 在单位超球面上通过 LERP 弦加球面投影保持单位范数的测地线更新。" loading="lazy">
-            <figcaption>图 3：标准 Transformer 欧氏空间残差累加（左）与 nGPT 超球面 LERP 加球面投影更新（右）的几何对比<a class="cite" href="#ref-18">[18]</a>。<a href="../fig-standard-vs-ngpt.svg">查看原图</a></figcaption>
+        <figure class="interactive-fig">
+            <div class="ngpt-viz" data-lang="zh" role="region" aria-label="交互式几何动画，对比标准 Transformer 欧氏残差累加导致的模长外漂与 nGPT 在单位超球面上的 LERP 加球面投影更新">
+                <noscript><p class="ngpt-noscript">请启用 JavaScript 查看交互动画，或打开<a href="../fig-standard-vs-ngpt.svg">静态示意图</a>。</p></noscript>
+            </div>
+            <figcaption>图 3：交互式轨迹对比——标准 Transformer 欧氏空间残差累加（左）随层数向外漂移并压缩每步转角 $\Delta\theta$，nGPT（右）每层先沿 LERP 弦移动再经球面投影回弹至 $\mathbb{S}^{d-1}$（空心菱形标出精确 SLERP 位置）<a class="cite" href="#ref-18">[18]</a>。</figcaption>
         </figure>
 
         <p>nGPT 能在不同序列长度下把收敛步数压缩 4–20 倍，背后对应着两点直观的优化几何：</p>
@@ -386,6 +388,7 @@
 
 <script src="../../../assets/vendor/katex/katex.min.js"></script>
 <script src="../../../assets/vendor/katex/contrib/auto-render.min.js"></script>
-<script src="../../../assets/js/blog-post.js?v=20261207.1"></script>
+<script src="../../../assets/js/blog-post.js?v=20261208.1"></script>
+<script src="../ngpt-viz.js?v=20261208.1"></script>
 </body>
 </html>
