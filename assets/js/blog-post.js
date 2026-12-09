@@ -1,6 +1,6 @@
 // Article reading enhancements: desktop sticky TOC + ScrollSpy, code copy buttons,
 // reading progress bar, image lightbox, anchor copy, back-to-top, hash-preserving lang switch,
-// self-hosted KaTeX math rendering, and inline citation hover cards.
+// self-hosted KaTeX math rendering, inline citation hover cards, and Appreciate Button likes.
 (() => {
     const isZh = document.documentElement.lang === 'zh-CN';
     const L = isZh
@@ -17,6 +17,12 @@
             eqPrefix: (n) => `式 (${n})`,
             jumpEq: '定位公式 ↕',
             eqCard: '公式预览',
+            apprRegion: '文章点赞',
+            apprLabel: '为本文点赞',
+            apprTitle: '觉得这篇笔记有帮助？',
+            apprIdle: '无需登录，最多可连续点按 5 次',
+            apprProgress: (used, max) => `已点按 ${used} / ${max} 次 · 感谢支持`,
+            apprMaxed: '已点满 5 / 5 次 · 感谢你的认可与支持！',
         }
         : {
             copy: 'Copy',
@@ -31,6 +37,12 @@
             eqPrefix: (n) => `Eq. (${n})`,
             jumpEq: 'Jump to equation ↕',
             eqCard: 'Equation preview',
+            apprRegion: 'Post appreciation',
+            apprLabel: 'Appreciate this post',
+            apprTitle: 'Found this post helpful?',
+            apprIdle: 'No sign-in required · click up to 5 times',
+            apprProgress: (used, max) => `${used} / ${max} claps · thanks for reading`,
+            apprMaxed: '5 / 5 · thank you so much for reading!',
         };
 
     const copyText = async (text) => {
@@ -821,6 +833,432 @@
                 if (document.readyState === 'complete') window.requestAnimationFrame(showDemo);
                 else window.addEventListener('load', () => window.requestAnimationFrame(showDemo), { once: true });
             }
+        }
+    }
+
+    // 10. End-of-article Appreciate Button (MIT widget by Medhat Dawoud,
+    //     https://github.com/medhatdawoud/appreciate-button, Copyright (c) 2026 Medhat Dawoud)
+    //     bridged to the public OpenHeart counter API (https://api.oh.dddddddddzzzz.org).
+    if (content && typeof customElements !== 'undefined') {
+        const slugMatch = window.location.pathname.match(/\/blogs\/([^/]+)(?:\/|$)/);
+        const slug = slugMatch ? decodeURIComponent(slugMatch[1]) : '';
+        if (slug && slug !== 'example' && slug !== 'zh' && !slug.endsWith('.html')) {
+            const AppreciateButton=(()=>{var S=Object.defineProperty;var Pt=Object.getOwnPropertyDescriptor;var Et=Object.getOwnPropertyNames;var _t=Object.prototype.hasOwnProperty;var Mt=(t,n,e)=>n in t?S(t,n,{enumerable:!0,configurable:!0,writable:!0,value:e}):t[n]=e;var Bt=(t,n)=>{for(var e in n)S(t,e,{get:n[e],enumerable:!0})},Lt=(t,n,e,i)=>{if(n&&typeof n=="object"||typeof n=="function")for(let r of Et(n))!_t.call(t,r)&&r!==e&&S(t,r,{get:()=>n[r],enumerable:!(i=Pt(n,r))||i.enumerable});return t};var Rt=t=>Lt(S({},"__esModule",{value:!0}),t);var a=(t,n,e)=>Mt(t,typeof n!="symbol"?n+"":n,e);var ae={};Bt(ae,{ApiClient:()=>g,ApiError:()=>d,AppreciateButton:()=>p,BURST_MS:()=>J,BURST_PARTICLES:()=>L,PULSE_MS:()=>B,ROLL_MS:()=>y,TAG_NAME:()=>Tt,THANKS_MS:()=>K,apiBaseFromScriptSrc:()=>I,autoMount:()=>N,define:()=>Q,getDefaultApi:()=>wt,mount:()=>oe,setDefaultApi:()=>R,stateIcon:()=>At});var d=class extends Error{constructor(e,i,r,o){super(r);a(this,"status");a(this,"code");a(this,"retryAfter");this.name="ApiError",this.status=e,this.code=i,this.retryAfter=o}};function It(t){let n=Number(t.headers.get("retry-after"));return Number.isFinite(n)&&n>=0?n:void 0}async function Nt(t){try{let n=await t.json();return typeof n=="object"&&n!==null?n:{}}catch{return{}}}var g=class{constructor(n,e){a(this,"base");this.base=`${n.replace(/\/+$/,"")}/v1/buttons/${encodeURIComponent(e)}`}getConfig(){return this.request(`${this.base}/config`)}getState(n){let e=new URLSearchParams({item:n});return this.request(`${this.base}/state?${e.toString()}`)}click(n){return this.request(`${this.base}/click`,{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({item:n})})}async request(n,e={}){let i;try{i=await fetch(n,{...e,mode:"cors",credentials:"omit"})}catch{throw new d(0,"network_error",`Could not reach ${n}`)}if(!i.ok){let r=await Nt(i);throw new d(i.status,typeof r.error=="string"?r.error:"request_failed",typeof r.message=="string"?r.message:`Request failed with status ${i.status}`,It(i))}return await i.json()}};function tt(t){let{viewBox:n,box:e,bbox:i,strokeWidth:r}=t;if(n.width<=0||n.height<=0||e.width<=0||e.height<=0||!(i.height>0))return null;let o=Math.min(e.width/n.width,e.height/n.height),s=(e.height-n.height*o)/2,l=Math.max(0,r)/2,u=Math.max(n.y,i.y-l),c=Math.min(n.y+n.height,i.y+i.height+l);if(c<=u)return null;let h=s+(u-n.y)*o,m=s+(c-n.y)*o;return{top:$(h/e.height*100),bottom:$(100-m/e.height*100)}}function et(t,n){if(t<=0)return 100;let{top:e,bottom:i}=n??{top:0,bottom:0},r=100-e-i;return $(e+r*(1-Math.min(100,t)/100))}function $(t){return Math.round(t*100)/100}var $t=new Set(["script","foreignobject","iframe","embed","object","set"]),zt=/^\s*(javascript:|data:\s*text\/html)/i,x="data-appreciate-button-style";function Ot(t){return t.replace(/<[^>]+>/g,n=>n.replace(/(\s)style(\s*=)/gi,`$1${x}$2`))}function Dt(t){for(let n of[t,...Array.from(t.querySelectorAll(`[${x}]`))]){let e=n.getAttribute(x);e!==null&&(n.removeAttribute(x),n.style.cssText=e)}}function f(t,n=document){let e;try{e=new DOMParser().parseFromString(Ot(t),"image/svg+xml")}catch{return null}let i=e.documentElement;if(i===null||i.localName!=="svg"||e.getElementsByTagName("parsererror").length>0)return null;for(let o of[i,...Array.from(i.querySelectorAll("*"))]){if($t.has(o.localName.toLowerCase())){o.remove();continue}for(let s of Array.from(o.attributes)){let l=s.name.toLowerCase();(l.startsWith("on")||l.endsWith("href")&&zt.test(s.value))&&o.removeAttribute(s.name)}}let r=n.importNode(i,!0);return Dt(r),r.setAttribute("aria-hidden","true"),r.setAttribute("focusable","false"),r}function it(t,n){return n?"clicked":t?.maxed?"full":"default"}function z(t){return t!==null&&!t.maxed}function rt(t){return t===null||t.maxClicks<=0?0:Math.min(100,Math.max(0,Math.round(100*t.visitorCount/t.maxClicks)))}var nt=10;function ot(t){if(t===null||t.maxClicks<=0||t.visitorCount<=0)return 0;let n=Math.min(1,t.visitorCount/t.maxClicks);return Math.round(nt+(100-nt)*n)}function O(t){if(t.maxed)return t;let n=t.visitorCount+1,e=Math.max(t.maxClicks-n,0);return{...t,totalCount:t.totalCount+1,visitorCount:n,visitorRemaining:e,maxed:e===0}}var H=new Set,at=!1;function D(){for(let t of H)t()}function Ht(){at=!0;let t=window.navigation;if(t!==void 0&&typeof t.addEventListener=="function"){t.addEventListener("currententrychange",D);return}for(let n of["pushState","replaceState"]){let e=history[n];history[n]=function(...i){e.apply(this,i),D()}}window.addEventListener("popstate",D)}function st(t){return at||Ht(),H.add(t),()=>{H.delete(t)}}var U;function Ut(){if(U!==void 0)return U;let t=typeof window>"u"?{}:window,n=t.AudioContext??t.webkitAudioContext,e;try{e=n===void 0?null:new n}catch{e=null}return U=e,e}function q(t){let n=Ut();if(n!==null)try{n.state==="suspended"&&n.resume();let e=n.currentTime;for(let i of t){let r=e+i.at,o=r+i.length,s=n.createOscillator(),l=n.createGain();s.type=i.type,s.frequency.setValueAtTime(i.from,r),s.frequency.exponentialRampToValueAtTime(i.to,r+i.length*.5),l.gain.setValueAtTime(1e-4,r),l.gain.exponentialRampToValueAtTime(i.volume,r+.005),l.gain.exponentialRampToValueAtTime(1e-4,o),s.connect(l).connect(n.destination),s.start(r),s.stop(o+.02)}}catch{}}var w=520,lt=360;function ut(t){let n=w+lt*Math.min(1,Math.max(0,t));q([{at:0,from:n,to:n*1.5,length:.09,volume:.12,type:"triangle"}])}function ct(){let t=w+lt;q([{at:0,from:t,to:t,length:.16,volume:.1,type:"sine"},{at:.07,from:t*1.5,to:t*1.5,length:.22,volume:.1,type:"sine"}])}function dt(){q([{at:0,from:w*.75,to:w,length:.07,volume:.06,type:"triangle"}])}var qt=3,Gt=500,Vt=1e4;function jt(t){return t instanceof d&&(t.status===0||t.status===429||t.status>=500)}function Wt(t,n,e=Math.random){let i=t instanceof d?t.retryAfter:void 0,r=i!==void 0?i*1e3:1e3*2**n*(.8+.4*e());return Math.min(Vt,Math.max(Gt,Math.round(r)))}async function G(t,n){for(let e=0;;e+=1)try{return await t()}catch(i){if(e>=qt||!jt(i)||n()||(await new Promise(r=>setTimeout(r,Wt(i,e))),n()))throw i}}var Ft="appreciate-button:counts:";function A(){try{return globalThis.localStorage??null}catch{return null}}function ht(t,n){return`${Ft}${t}:${n}`}function Yt(t){if(typeof t!="object"||t===null)return!1;let n=t;return typeof n.totalCount=="number"&&typeof n.maxClicks=="number"&&typeof n.visitorCount=="number"&&typeof n.visitorRemaining=="number"&&typeof n.maxed=="boolean"}function ft(t,n,e=A()){if(e===null)return null;try{let i=e.getItem(ht(t,n));if(i===null)return null;let r=JSON.parse(i);return Yt(r)?r:null}catch{return null}}function V(t,n,e,i=A()){if(i!==null)try{i.setItem(ht(t,n),JSON.stringify(e))}catch{}}var Xt="appreciate-button:config:";function mt(t){return`${Xt}${t}`}var Jt=["default","hover","clicked","full"];function pt(t){if(typeof t!="object"||t===null)return!1;let n=t;return Jt.every(e=>typeof n[e]=="string")}function Kt(t){if(typeof t!="object"||t===null)return!1;let n=t;return typeof n.maxClicks=="number"&&typeof n.svgSource=="string"&&pt(n.colors)&&(n.svgSources===void 0||pt(n.svgSources))&&(n.urlNormalization==="pathname"||n.urlNormalization==="full")}function gt(t,n=A()){if(n===null)return null;try{let e=n.getItem(mt(t));if(e===null)return null;let i=JSON.parse(e);return Kt(i)?i:null}catch{return null}}function vt(t,n,e=A()){if(e!==null)try{e.setItem(mt(t),JSON.stringify(n))}catch{}}var B=350,J=450,y=320,K=1500,T=8,P=.08,bt=.35,Y=.6,b=.55,X=.3,L=5,Zt={right:0,bottom:Math.PI/2,left:Math.PI,top:-Math.PI/2},xt=["default","hover","clicked","full"],_={default:.45,hover:.6},M="defs, defs *, mask *, clipPath *, pattern *, marker *, symbol *",yt=.3,Ct=`
+/* inline-flex, not inline-block: no line box, so no room left under the
+   button for descenders, and the host ends where the button does. */
+:host { display: inline-flex; line-height: 1; position: relative; }
+:host([hidden]) { display: none; }
+button {
+  all: unset;
+  box-sizing: border-box;
+  display: inline-flex;
+  align-items: center;
+  gap: calc(var(--appreciate-size, 1.5em) / 2);
+  cursor: pointer;
+  font: inherit;
+  color: inherit;
+  -webkit-tap-highlight-color: transparent;
+  /* Quick taps are clicks: no double-tap zoom on phones, and no selecting
+     the count or opening a callout when it is tapped repeatedly. */
+  touch-action: manipulation;
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+}
+button:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; border-radius: 4px; }
+button:disabled { cursor: default; }
+/* Read-only takes no pointer events at all, the element included: the pointer
+   goes straight to whatever holds it, such as a link around a post card, for
+   clicks, hover and the cursor alike. */
+:host([data-readonly]:not([data-readonly="false"])) { pointer-events: none; }
+:host([data-count="left"]) button { flex-direction: row-reverse; }
+:host([data-count="top"]) button {
+  flex-direction: column-reverse;
+  gap: calc(var(--appreciate-size, 1.5em) / 4);
+}
+:host([data-count="bottom"]) button {
+  flex-direction: column;
+  gap: calc(var(--appreciate-size, 1.5em) / 4);
+}
+:host([data-ring]) button { gap: calc(var(--appreciate-size, 1.5em) * 0.75); }
+:host([data-ring][data-count="top"]) button,
+:host([data-ring][data-count="bottom"]) button {
+  gap: calc(var(--appreciate-size, 1.5em) / 2);
+}
+/* The count is text on the page: it takes the page's text colour in every
+   state, unless the page sets --appreciate-count. */
+[part="count"] {
+  color: var(--appreciate-count, inherit);
+  font-size: calc(var(--appreciate-size, 1.5em) * 0.65);
+  display: inline-grid;
+  overflow: hidden;
+  justify-items: start;
+}
+:host([data-count="left"]) [part="count"] { justify-items: end; }
+:host([data-count="top"]) [part="count"],
+:host([data-count="bottom"]) [part="count"] { justify-items: center; }
+[part="count"] > span { grid-area: 1 / 1; }
+[part="count"] > .roll-out {
+  animation: appreciate-roll-out ${y}ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+[part="count"] > .roll-in {
+  animation: appreciate-roll-in ${y}ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+/* Holds the icon and, beside it rather than inside, the burst: the icon's
+   pulse and hover scale must not carry the flying copies with them. */
+.stage {
+  display: inline-grid;
+  position: relative;
+}
+[part="icon"] {
+  display: inline-grid;
+  transition: transform 150ms ease;
+}
+:host(:not([data-state="full"])) button:not(:disabled):hover [part="icon"] { transform: scale(1.08); }
+:host([data-state="clicked"]) [part="icon"] {
+  animation: appreciate-pulse ${B}ms ease-out;
+}
+[part="icon"] > svg {
+  grid-area: 1 / 1;
+  width: var(--appreciate-size, 1.5em);
+  height: var(--appreciate-size, 1.5em);
+}
+svg[data-layer="base"] {
+  --appr-fill: var(--appreciate-default, var(--_c-default));
+  --appr-stroke: var(--appreciate-default, var(--_c-default));
+  opacity: ${_.default};
+  transition: opacity 150ms ease;
+}
+:host([data-own-colors]) svg[data-layer="base"] { filter: grayscale(1); }
+:host(:not([data-state="full"])) button:not(:disabled):hover svg[data-layer="base"] {
+  --appr-fill: var(--appreciate-hover, var(--_c-hover));
+  --appr-stroke: var(--appreciate-hover, var(--_c-hover));
+  opacity: ${_.hover};
+}
+svg[data-layer="fill"] {
+  --appr-fill: var(--appreciate-full, var(--_c-full));
+  --appr-stroke: var(--appreciate-full, var(--_c-full));
+  clip-path: inset(100% 0 0 0);
+  transition: clip-path 800ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+:host([data-state="clicked"]) svg[data-layer="fill"] {
+  --appr-fill: var(--appreciate-clicked, var(--_c-clicked));
+  --appr-stroke: var(--appreciate-clicked, var(--_c-clicked));
+}
+:host([data-icons="states"]) [part="icon"] > svg { display: none; }
+:host([data-icons="single"]:not([data-own-colors])) svg[data-layer] :not(${M}),
+:host([data-icons="single"]:not([data-own-colors])) [part="burst"] svg :not(${M}) {
+  fill: var(--appr-fill) !important;
+  stroke: var(--appr-stroke) !important;
+}
+:host([data-icons="states"][data-state="default"]) svg[data-for="default"],
+:host([data-icons="states"][data-state="clicked"]) svg[data-for="clicked"],
+:host([data-icons="states"][data-state="full"]) svg[data-for="full"] {
+  display: block;
+}
+:host([data-icons="states"][data-state="default"]) button:not(:disabled):hover svg[data-for="default"] {
+  display: none;
+}
+:host([data-icons="states"][data-state="default"]) button:not(:disabled):hover svg[data-for="hover"] {
+  display: block;
+}
+:host([data-ring]) [part="icon"] {
+  --_ring: var(--appreciate-default, var(--_c-default));
+  border: 1px solid var(--_ring);
+  border-radius: 50%;
+  padding: calc(var(--appreciate-size, 1.5em) * ${yt});
+  transition: transform 150ms ease, border-color 300ms ease;
+}
+:host([data-ring][data-state="default"]) button:not(:disabled):hover [part="icon"] {
+  --_ring: var(--appreciate-hover, var(--_c-hover));
+}
+:host([data-ring][data-state="clicked"]) [part="icon"] {
+  --_ring: var(--appreciate-clicked, var(--_c-clicked));
+}
+:host([data-ring][data-state="full"]) [part="icon"] {
+  --_ring: var(--appreciate-full, var(--_c-full));
+}
+[part="burst"] {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+:host([data-ring]) [part="burst"] { --_edge: ${.5+yt}; }
+[part="burst"] > * {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  opacity: 0;
+  visibility: hidden;
+}
+[part="burst"] svg {
+  --appr-fill: var(--appreciate-clicked, var(--_c-clicked));
+  --appr-stroke: var(--appreciate-clicked, var(--_c-clicked));
+  width: calc(var(--appreciate-size, 1.5em) * ${b});
+  height: calc(var(--appreciate-size, 1.5em) * ${b});
+  margin: calc(var(--appreciate-size, 1.5em) * ${-b/2}) 0 0 calc(var(--appreciate-size, 1.5em) * ${-b/2});
+}
+[part="burst"] > .dash {
+  width: calc(var(--appreciate-size, 1.5em) * 0.08);
+  height: calc(var(--appreciate-size, 1.5em) * ${X});
+  margin: calc(var(--appreciate-size, 1.5em) * ${-X/2}) 0 0 calc(var(--appreciate-size, 1.5em) * -0.04);
+  border-radius: 999px;
+  background: var(--appreciate-clicked, var(--_c-clicked));
+}
+:host([data-burst]) [part="burst"] > * {
+  visibility: visible;
+  animation: appreciate-burst 380ms cubic-bezier(0.33, 1, 0.68, 1) var(--delay, 0ms) both;
+}
+@keyframes appreciate-burst {
+  0% { transform: translate(var(--sx), var(--sy)) rotate(var(--turn, 0deg)) scale(${Y}); opacity: 0; }
+  10% { opacity: 1; }
+  65% { opacity: 1; }
+  100% { transform: translate(var(--dx), var(--dy)) rotate(var(--turn, 0deg)) scale(${Y}); opacity: 0; }
+}
+@keyframes appreciate-roll-out {
+  to { transform: translateY(-100%); opacity: 0; }
+}
+@keyframes appreciate-roll-in {
+  from { transform: translateY(100%); opacity: 0; }
+}
+@keyframes appreciate-pulse {
+  0% { transform: scale(1); }
+  40% { transform: scale(1.3); }
+  100% { transform: scale(1); }
+}
+[part="thanks"] {
+  position: absolute;
+  left: 50%;
+  --_gap: 0.8em;
+  top: calc(100% + var(--_gap));
+  transform: translate(calc(-50% + var(--_shift, 0px)), -0.25em);
+  width: max-content;
+  max-width: 11em;
+  font-size: 0.8em;
+  line-height: 1.3;
+  text-align: center;
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transition: opacity 300ms ease, transform 300ms ease, visibility 0s linear 300ms;
+}
+:host([data-ring]) [part="thanks"] { --_gap: 1.1em; }
+:host([data-count="bottom"]) [part="thanks"] {
+  top: auto;
+  bottom: calc(100% + var(--_gap));
+  transform: translate(calc(-50% + var(--_shift, 0px)), 0.25em);
+}
+:host([data-thanked]) [part="thanks"] {
+  opacity: 0.8;
+  visibility: visible;
+  transform: translate(calc(-50% + var(--_shift, 0px)), 0);
+  transition: opacity 300ms ease, transform 300ms ease;
+}
+@media (prefers-reduced-motion: reduce) {
+  [part="icon"], svg, [part="thanks"] { transition: none; animation: none !important; }
+  [part="burst"] { display: none; }
+  [part="count"] > span { animation: none !important; }
+  [part="count"] > .roll-out { display: none; }
+}
+`,E;function Qt(t){if("adoptedStyleSheets"in t&&typeof CSSStyleSheet<"u"&&"replaceSync"in CSSStyleSheet.prototype){E===void 0&&(E=new CSSStyleSheet,E.replaceSync(Ct)),t.adoptedStyleSheets=[E];return}let n=document.createElement("style");n.textContent=Ct,t.append(n)}var Z;function R(t){Z=t}function wt(){return Z}var p=class extends HTMLElement{constructor(){super();a(this,"button");a(this,"icon");a(this,"burstLayer");a(this,"countLabel");a(this,"thanks");a(this,"thanksMessage","");a(this,"ownsHostName",!1);a(this,"clickSound",!0);a(this,"api",null);a(this,"config",null);a(this,"counts",null);a(this,"key","");a(this,"item","");a(this,"pending",0);a(this,"draining",null);a(this,"pulsing",!1);a(this,"pulseTimer");a(this,"burstTimer");a(this,"thanksTimer");a(this,"skipCache",!1);a(this,"previewConfig",null);a(this,"stopNavigation");a(this,"painted",null);a(this,"iconOverride",null);a(this,"lastConfig",null);a(this,"shownTotal",null);a(this,"rollNext",!1);a(this,"bounds",null);a(this,"generation",0);a(this,"initScheduled",!1);a(this,"ready",Promise.resolve());let e=this.attachShadow({mode:"open"});Qt(e),this.button=document.createElement("button"),this.button.type="button",this.button.disabled=!0,this.button.setAttribute("part","button"),this.icon=document.createElement("span"),this.icon.setAttribute("part","icon"),this.burstLayer=document.createElement("span"),this.burstLayer.setAttribute("part","burst");let i=document.createElement("span");i.className="stage",i.append(this.icon,this.burstLayer),this.countLabel=document.createElement("span"),this.countLabel.setAttribute("part","count"),this.button.append(i,this.countLabel),this.thanks=document.createElement("span"),this.thanks.setAttribute("part","thanks"),this.thanks.setAttribute("role","status"),e.append(this.button,this.thanks),this.button.addEventListener("click",()=>this.handleClick())}whenReady(){return this.ready}whenIdle(){return this.draining??Promise.resolve()}refresh(){return this.skipCache=!0,this.scheduleInitialize(),this.ready}preview(e){return this.previewConfig=e,this.scheduleInitialize(),this.ready}get iconSource(){return this.iconOverride}set iconSource(e){if(this.iconOverride=e,this.lastConfig!==null){if(!this.applyConfig(this.lastConfig)){this.fail("invalid_svg","The button icon could not be parsed");return}this.getAttribute("data-error")==="invalid_svg"?this.scheduleInitialize():this.render()}}get currentCounts(){return this.displayedCounts()}connectedCallback(){this.stopNavigation??(this.stopNavigation=st(()=>this.handleNavigation())),this.scheduleInitialize()}disconnectedCallback(){this.stopNavigation?.(),this.stopNavigation=void 0,this.generation+=1,this.clearPulse(),this.clearBurst(),this.clearThanks()}attributeChangedCallback(e){this.isConnected&&(e==="data-readonly"?this.render():this.scheduleInitialize())}scheduleInitialize(){this.initScheduled||(this.initScheduled=!0,this.ready=Promise.resolve().then(()=>(this.initScheduled=!1,this.initialize())))}handleNavigation(){if(this.previewConfig!==null||this.api===null||this.dataset.item?.trim())return;let e=this.config?.urlNormalization??"pathname";St(window.location.href,e)!==St(this.item,e)&&this.scheduleInitialize()}reset(){this.config=null,this.pending=0,this.clearPulse(),this.clearBurst(),this.clearThanks(),this.removeAttribute("data-error")}async initialize(){let e=++this.generation;if(this.previewConfig!==null){this.startPreview(this.previewConfig);return}let{key:i,item:r}=this.dataset,o=this.dataset.api||Z;if(!o||!i){this.fail("missing_attributes","data-key is required, and data-api unless the widget was loaded from the Appreciate Button server");return}this.key=i,this.item=r?.trim()||window.location.href;let s=new g(o,i);this.api=s,this.reset(),this.counts=this.skipCache?null:ft(i,this.item),this.skipCache=!1;let l=gt(i);l!==null&&this.applyConfig(l),this.render();let u=()=>e!==this.generation,c=G(()=>s.getConfig(),u),h=this.item,m=G(()=>s.getState(h),u);m.catch(()=>{});let C;try{C=await c}catch(v){if(u())return;this.fail(W(v),F(v));return}if(u())return;if(!this.applyConfig(C)){this.fail("invalid_svg","The button icon could not be parsed");return}vt(i,C);let k;try{k=await m}catch(v){if(u())return;this.fail(W(v),F(v));return}u()||(this.config=C,this.counts=k,V(i,this.item,k),this.render(),this.emit("appreciate:ready",k))}startPreview(e){if(this.api=null,this.reset(),!this.applyConfig(e)){this.fail("invalid_svg","The button icon could not be parsed");return}this.config=e,this.counts={totalCount:0,maxClicks:e.maxClicks,visitorCount:0,visitorRemaining:e.maxClicks,maxed:e.maxClicks<=0},this.render(),this.emit("appreciate:ready",this.counts)}applyConfig(e){this.lastConfig=e;let i=this.iconOverride===null?e:{...e,svgSource:this.iconOverride,svgSources:void 0,keepIconColors:!1},r=JSON.stringify(i);if(r===this.painted)return!0;let o=te(i);if(o===null)return!1;this.icon.replaceChildren(...o),this.burstLayer.replaceChildren(...ee(i)),kt(this.burstLayer.children,this.dataset.count),this.bounds=null,this.setAttribute("data-icons",i.svgSources===void 0?"single":"states"),this.toggleAttribute("data-own-colors",i.svgSources===void 0&&i.keepIconColors===!0),this.toggleAttribute("data-ring",i.iconRing===!0),this.thanksMessage=i.thanksMessage?.trim()??"",this.clickSound=i.clickSound!==!1;for(let s of xt)this.button.style.setProperty(`--_c-${s}`,i.colors[s]);return this.painted=r,!0}fail(e,i){this.config=null,this.setAttribute("data-error",e),this.render(),this.emit("appreciate:error",{code:e,message:i})}handleClick(){let e=this.displayedCounts();if(this.config===null||e===null||this.readonly)return;if(!z(e)){this.emit("appreciate:burst",e),this.thank(),this.sounds&&dt();return}this.pending+=1,this.pulse(),this.rollNext=!0,this.burst();let i=this.displayedCounts();i?.maxed===!0&&this.thank(),this.sounds&&(i?.maxed===!0?ct():ut(i===null?0:i.visitorCount/Math.max(1,i.maxClicks))),this.render(),this.draining??(this.draining=this.drain().finally(()=>{this.draining=null}))}async drain(){let{api:e,generation:i}=this;if(!(e===null&&this.previewConfig===null))for(;this.pending>0&&i===this.generation;){let r=this.counts,o;if(e===null){if(r===null)return;o=await Promise.resolve(O(r))}else try{o=await e.click(this.item)}catch(s){if(i!==this.generation)return;this.pending=0,this.emit("appreciate:error",{code:W(s),message:F(s)}),o=await this.resync(e,r)}if(i!==this.generation)return;this.counts=o,this.pending=o.maxed?0:Math.max(this.pending-1,0),e!==null&&V(this.key,this.item,o),this.render(),this.emit("appreciate:change",o),o.maxed&&r?.maxed!==!0&&this.emit("appreciate:maxed",o)}}async resync(e,i){try{return await e.getState(this.item)}catch{return i??{totalCount:0,maxClicks:0,visitorCount:0,visitorRemaining:0,maxed:!0}}}displayedCounts(){let e=this.counts;for(let i=0;e!==null&&i<this.pending;i+=1)e=O(e);return e}pulse(){this.clearPulse(),this.pulsing=!0,this.removeAttribute("data-state"),this.button.offsetWidth,this.pulseTimer=setTimeout(()=>{this.pulseTimer=void 0,this.pulsing=!1,this.render()},B)}burst(){this.clearBurst(),this.removeAttribute("data-burst"),kt(this.burstLayer.children,this.dataset.count),this.button.offsetWidth,this.setAttribute("data-burst",""),this.burstTimer=setTimeout(()=>{this.burstTimer=void 0,this.removeAttribute("data-burst")},J),this.emit("appreciate:burst",this.displayedCounts())}thank(){this.clearThanks(),this.thanksMessage!==""&&(this.thanks.textContent=this.thanksMessage,this.keepThanksOnScreen(),this.setAttribute("data-thanked",""),this.thanksTimer=setTimeout(()=>{this.thanksTimer=void 0,this.removeAttribute("data-thanked")},K))}keepThanksOnScreen(){this.thanks.style.setProperty("--_shift","0px");let{left:e,right:i}=this.thanks.getBoundingClientRect(),r=document.documentElement.clientWidth||window.innerWidth,o=0;i>r-T&&(o=r-T-i),e+o<T&&(o=T-e),this.thanks.style.setProperty("--_shift",`${Math.round(o)}px`)}clearThanks(){this.thanksTimer!==void 0&&clearTimeout(this.thanksTimer),this.thanksTimer=void 0,this.removeAttribute("data-thanked"),this.thanks.textContent=""}clearBurst(){this.burstTimer!==void 0&&clearTimeout(this.burstTimer),this.burstTimer=void 0,this.removeAttribute("data-burst")}clearPulse(){this.pulseTimer!==void 0&&clearTimeout(this.pulseTimer),this.pulseTimer=void 0,this.pulsing=!1}render(){let e=this.displayedCounts();this.setAttribute("data-state",it(e,this.pulsing));let i=ot(e);this.setAttribute("data-progress",String(rt(e))),this.style.setProperty("--appr-progress",`${i}%`);let r=this.icon.querySelector('svg[data-layer="fill"]');r!==null&&(this.bounds??(this.bounds=ne(r)),r.style.setProperty("clip-path",`inset(${et(i,this.bounds)}% 0 0 0)`));let o=e?.totalCount??0;this.renderCount(o);let s=e!==null&&!z(e),l=this.readonly;this.button.disabled=this.config===null||e===null,s&&!l?this.button.setAttribute("aria-disabled","true"):this.button.removeAttribute("aria-disabled");let u=this.dataset.label??"Appreciate",c=e?.visitorRemaining,h=c===void 0||l?`${u}, ${o} total`:s?`${u}, ${o} total, all used`:`${u}, ${o} total, ${c} left for you`;this.button.setAttribute("aria-label",h),this.renderReadonly(l,h)}renderReadonly(e,i){if(this.button.toggleAttribute("data-readonly",e),e){this.button.tabIndex=-1,this.button.setAttribute("aria-hidden","true"),(this.ownsHostName||!this.hasAttribute("role"))&&(this.setAttribute("role","img"),this.setAttribute("aria-label",i),this.ownsHostName=!0);return}this.button.removeAttribute("tabindex"),this.button.removeAttribute("aria-hidden"),this.ownsHostName&&(this.removeAttribute("role"),this.removeAttribute("aria-label"),this.ownsHostName=!1)}renderCount(e){let i=this.rollNext&&this.shownTotal!==null&&e>this.shownTotal;if(this.rollNext=!1,e===this.shownTotal)return;this.shownTotal=e;let r=document.createElement("span");if(r.textContent=String(e),!i){this.countLabel.replaceChildren(r);return}for(let o of this.countLabel.querySelectorAll(".roll-out"))o.remove();for(let o of this.countLabel.querySelectorAll("span")){o.classList.remove("roll-in"),o.classList.add("roll-out"),o.setAttribute("aria-hidden","true");let s=()=>o.remove();o.addEventListener("animationend",s,{once:!0}),setTimeout(s,y+50)}r.classList.add("roll-in"),this.countLabel.append(r)}get sounds(){return this.clickSound&&this.dataset.sound!=="off"}get readonly(){let e=this.dataset.readonly;return e!==void 0&&e!=="false"}emit(e,i){this.dispatchEvent(new CustomEvent(e,{detail:i,bubbles:!0,composed:!0}))}};a(p,"observedAttributes",["data-api","data-key","data-item","data-readonly"]);function te(t){let{svgSources:n}=t;if(n===void 0){let i=f(t.svgSource),r=f(t.svgSource);return i===null||r===null?null:(i.setAttribute("data-layer","base"),r.setAttribute("data-layer","fill"),[i,r])}let e=[];for(let i of xt){let r=f(n[i]);if(r===null)return null;r.setAttribute("data-for",i),e.push(r)}return e}function ee(t){let n=t.burstStyle??"icons";if(n==="none")return[];let e=t.svgSources?.full??t.svgSource,i=[];for(let r=0;r<L;r+=1){let o;if(n==="dashes")o=document.createElement("span"),o.className="dash";else if(o=f(e),o===null)return[];o.style.setProperty("--delay",`${r*15}ms`),i.push(o)}return i}function kt(t,n){let e=(Zt[n??"right"]??0)+Math.PI,i=0;for(let r of t){let o=e+i*2*Math.PI/L,s=r.style,l=r.classList.contains("dash"),u=(l?X:b)*Y/2,c=(h,m)=>`calc(var(--appreciate-size, 1.5em) * (var(--_edge, 0.5) + ${j(h)}) * ${j(m(o))})`;s.setProperty("--sx",c(u+P,Math.cos)),s.setProperty("--sy",c(u+P,Math.sin)),s.setProperty("--dx",c(u+P+bt,Math.cos)),s.setProperty("--dy",c(u+P+bt,Math.sin)),l&&s.setProperty("--turn",`${j(o*180/Math.PI-90)}deg`),i+=1}}function St(t,n){if(n==="full")return t;try{let e=new URL(t);return e.origin+e.pathname}catch{return t}}function j(t){return Math.round(t*1e3)/1e3}function ne(t){try{let n=t.getBoundingClientRect(),e=t.getBBox(),i=t.viewBox?.baseVal,r=i!=null&&i.height>0;return tt({viewBox:r?{y:i.y,width:i.width,height:i.height}:{y:0,width:n.width,height:n.height},box:{width:n.width,height:n.height},bbox:{y:e.y,height:e.height},strokeWidth:Number.parseFloat(getComputedStyle(t).strokeWidth)||0})}catch{return null}}function W(t){return t instanceof d?t.code:"load_failed"}function F(t){return t instanceof Error?t.message:"Request failed"}var ie=["api","key","item","label","count","readonly","sound"];function I(t){if(t.length===0)return;let n;try{n=new URL(t,typeof document>"u"?void 0:document.baseURI)}catch{return}if(n.protocol!=="http:"&&n.protocol!=="https:")return;let e=n.pathname.replace(/\/[^/]*$/,"");return`${n.origin}${e}`}function re(t){document.readyState==="loading"?document.addEventListener("DOMContentLoaded",t,{once:!0}):t()}function N(t){if(!(t instanceof HTMLScriptElement))return;let n=t.dataset.key;if(n===void 0||n.length===0)return;let e=new p;for(let r of ie){let o=t.dataset[r];o!==void 0&&(e.dataset[r]=o)}let i=t.dataset.target;return i===void 0&&t.closest("head")===null?(t.insertAdjacentElement("afterend",e),e):(re(()=>{let r=i===void 0?document.body:document.querySelector(i);if(r===null){console.warn(`appreciate-button: no element matches data-target="${i}"`);return}r.append(e)}),e)}function At(t,n){if(t.svgSources!==void 0)return f(t.svgSources[n]);let e=f(t.svgSource);if(e===null)return null;let i=t.colors[n],r=e.style;if(r.setProperty("--appr-fill",i),r.setProperty("--appr-stroke",i),!t.keepIconColors)for(let o of e.querySelectorAll("*"))o.matches(M)||(o.style.setProperty("fill",i,"important"),o.style.setProperty("stroke",i,"important"));return(n==="default"||n==="hover")&&(r.setProperty("opacity",String(_[n])),t.keepIconColors&&r.setProperty("filter","grayscale(1)")),e}var Tt="appreciate-button";function Q(t=Tt){customElements.get(t)===void 0&&customElements.define(t,p)}function oe(t,n){Q();let e=new p;return n.api!==void 0&&(e.dataset.api=n.api),e.dataset.key=n.key,n.item!==void 0&&(e.dataset.item=n.item),n.readonly===!0&&(e.dataset.readonly=""),t.append(e),e}if(typeof customElements<"u"){Q();let t=typeof document>"u"?null:document.currentScript;if(t instanceof HTMLScriptElement){let n=I(t.src);n!==void 0&&R(n),N(t)}}return Rt(ae);})();
+
+            const MAX_CLICKS = 5;
+            const PUBLIC_KEY = 'appreciate_falcary_v1';
+            const OH_BASE = 'https://api.oh.dddddddddzzzz.org';
+            const host = window.location.hostname;
+            const isProdHost = host === 'www.falcary.com' || host === 'falcary.com' || host.endsWith('.github.io');
+            const ohDomain = isProdHost ? 'falcary.com' : 'preview.falcary.com';
+            const canonicalItem = `blog-${slug}`;
+            const HEART_EMOJI = '\u2764\uFE0F';
+
+            const BUTTON_CONFIG = {
+                maxClicks: MAX_CLICKS,
+                svgSource: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="fill: var(--appr-fill, none); stroke: var(--appr-stroke, currentColor);"><path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"/></svg>',
+                colors: {
+                    default: '#6b7280',
+                    hover: '#374151',
+                    clicked: '#f43f5e',
+                    full: '#e11d48',
+                },
+                keepIconColors: false,
+                iconRing: false,
+                clickSound: true,
+                burstStyle: 'icons',
+                thanksMessage: '',
+                urlNormalization: 'pathname',
+            };
+
+            const memLedger = new Map();
+            const ledgerKey = (item) => `falcary:appreciate:v1:${ohDomain}:${item}`;
+
+            const readLedger = (item) => {
+                const mem = memLedger.get(item);
+                let stored = null;
+                try {
+                    const raw = window.localStorage.getItem(ledgerKey(item));
+                    if (raw) stored = JSON.parse(raw);
+                } catch { /* storage blocked */ }
+                const vRaw = Math.max(Number(mem?.v || 0), Number(stored?.v || 0));
+                const v = Math.min(MAX_CLICKS, Math.max(0, Number.isFinite(vRaw) ? Math.floor(vRaw) : 0));
+                const tRaw = Math.max(Number(mem?.t || 0), Number(stored?.t || 0), v);
+                const t = Math.max(v, Number.isFinite(tRaw) ? Math.floor(tRaw) : v);
+                const ts = Math.max(Number(mem?.ts || 0), Number(stored?.ts || 0));
+                return { v, t, ts };
+            };
+
+            const writeLedger = (item, entry) => {
+                memLedger.set(item, entry);
+                try {
+                    window.localStorage.setItem(ledgerKey(item), JSON.stringify(entry));
+                } catch { /* storage blocked */ }
+            };
+
+            const toCounts = (totalCount, visitorCount) => {
+                const v = Math.min(MAX_CLICKS, Math.max(0, visitorCount));
+                const total = Math.max(v, totalCount);
+                const remaining = Math.max(0, MAX_CLICKS - v);
+                return {
+                    totalCount: total,
+                    maxClicks: MAX_CLICKS,
+                    visitorCount: v,
+                    visitorRemaining: remaining,
+                    maxed: remaining === 0,
+                };
+            };
+
+            const fetchWithTimeout = async (url, init, ms = 4500) => {
+                const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
+                const timer = ctrl ? window.setTimeout(() => ctrl.abort(), ms) : 0;
+                try {
+                    return await window.fetch(url, ctrl ? { ...init, signal: ctrl.signal } : init);
+                } finally {
+                    if (timer) window.clearTimeout(timer);
+                }
+            };
+
+            const ohEndpoint = (item) => `${OH_BASE}/${ohDomain}/${encodeURIComponent(item)}`;
+
+            AppreciateButton.ApiClient.prototype.getConfig = async function getConfig() {
+                return BUTTON_CONFIG;
+            };
+
+            AppreciateButton.ApiClient.prototype.getState = async function getState(item) {
+                const cur = readLedger(item);
+                let remoteTotal = 0;
+                try {
+                    const res = await fetchWithTimeout(ohEndpoint(item), { method: 'GET' });
+                    if (res.ok) {
+                        const data = await res.json();
+                        const val = Number(data?.[HEART_EMOJI] ?? data?.['\u2764'] ?? 0);
+                        if (Number.isFinite(val) && val >= 0) remoteTotal = Math.floor(val);
+                    }
+                } catch {
+                    // Offline or blocked: fall back to cached ledger smoothly.
+                }
+                const withinKvLag = Date.now() - cur.ts < 120000;
+                const effectiveTotal = withinKvLag
+                    ? Math.max(remoteTotal, cur.t, cur.v)
+                    : Math.max(remoteTotal, cur.v);
+                writeLedger(item, { v: cur.v, t: effectiveTotal, ts: cur.ts });
+                return toCounts(effectiveTotal, cur.v);
+            };
+
+            AppreciateButton.ApiClient.prototype.click = async function click(item) {
+                const cur = readLedger(item);
+                if (cur.v >= MAX_CLICKS) {
+                    return toCounts(cur.t, MAX_CLICKS);
+                }
+                const nextV = cur.v + 1;
+                const nextT = Math.max(cur.t, cur.v) + 1;
+                const nowTs = Date.now();
+                writeLedger(item, { v: nextV, t: nextT, ts: nowTs });
+
+                try {
+                    await fetchWithTimeout(ohEndpoint(item), {
+                        method: 'POST',
+                        body: HEART_EMOJI,
+                        keepalive: true,
+                    });
+                    await new Promise((resolve) => window.setTimeout(resolve, 140));
+                } catch {
+                    // Keep optimistic local appreciation even if network drops.
+                }
+
+                if (typeof window.gtag === 'function') {
+                    try {
+                        window.gtag('event', 'post_appreciate', {
+                            post_slug: slug,
+                            visitor_count: nextV,
+                            total_count: nextT,
+                        });
+                    } catch { /* analytics optional */ }
+                }
+                return toCounts(nextT, nextV);
+            };
+
+            const bar = document.createElement('aside');
+            bar.className = 'post-appreciate';
+            bar.setAttribute('aria-label', L.apprRegion);
+
+            const copyWrap = document.createElement('div');
+            copyWrap.className = 'post-appreciate-copy';
+
+            const titleEl = document.createElement('div');
+            titleEl.className = 'post-appreciate-title';
+            titleEl.textContent = L.apprTitle;
+
+            const hintEl = document.createElement('div');
+            hintEl.className = 'post-appreciate-hint';
+            hintEl.textContent = L.apprIdle;
+
+            copyWrap.append(titleEl, hintEl);
+
+            const slot = document.createElement('div');
+            slot.className = 'post-appreciate-slot';
+
+            bar.append(copyWrap, slot);
+
+            const citationHeading = content.querySelector('#citation');
+            if (citationHeading) {
+                citationHeading.insertAdjacentElement('beforebegin', bar);
+            } else {
+                content.appendChild(bar);
+            }
+
+            const appBtn = AppreciateButton.mount(slot, {
+                api: OH_BASE,
+                key: PUBLIC_KEY,
+                item: canonicalItem,
+            });
+            appBtn.dataset.label = L.apprLabel;
+
+            const syncHint = (counts) => {
+                if (!counts) return;
+                const maxed = Boolean(counts.maxed || counts.visitorCount >= counts.maxClicks);
+                bar.classList.toggle('is-maxed', maxed);
+                if (maxed) {
+                    hintEl.textContent = L.apprMaxed;
+                } else if (counts.visitorCount > 0) {
+                    hintEl.textContent = L.apprProgress(counts.visitorCount, counts.maxClicks);
+                } else {
+                    hintEl.textContent = L.apprIdle;
+                }
+            };
+
+            const initialLedger = readLedger(canonicalItem);
+            if (initialLedger.v > 0) {
+                syncHint(toCounts(initialLedger.t, initialLedger.v));
+            }
+
+            for (const evName of ['appreciate:ready', 'appreciate:burst', 'appreciate:change', 'appreciate:maxed']) {
+                appBtn.addEventListener(evName, (ev) => syncHint(ev.detail));
+            }
+
+            slot.addEventListener('click', (event) => {
+                if (event.target === slot) {
+                    appBtn.shadowRoot?.querySelector('button')?.click();
+                }
+            });
         }
     }
 })();

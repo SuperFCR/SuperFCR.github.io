@@ -2292,3 +2292,117 @@ a.cite-card-title:hover {
         padding-inline: 11px;
     }
 }
+
+/* ---------- post appreciate bar (Appreciate Button + OpenHeart counter) ---------- */
+.post-appreciate {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    margin: 2.5em 0 0.6em;
+    padding: 15px 20px;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    overflow: visible;
+    transition: border-color 0.18s ease, background-color 0.18s ease;
+}
+.post-appreciate-copy {
+    min-width: 0;
+    flex: 1;
+}
+.post-appreciate-title {
+    font-size: 0.94rem;
+    font-weight: 600;
+    line-height: 1.4;
+    color: var(--heading);
+}
+.post-appreciate-hint {
+    margin-top: 2px;
+    font-size: 0.81rem;
+    line-height: 1.45;
+    color: var(--secondary);
+    transition: color 0.18s ease;
+}
+.post-appreciate.is-maxed .post-appreciate-hint {
+    color: #e11d48;
+}
+:root[data-theme="dark"] .post-appreciate.is-maxed .post-appreciate-hint {
+    color: #fb7185;
+}
+.post-appreciate-slot {
+    flex-shrink: 0;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    padding: 9px 18px;
+    border-radius: 999px;
+    background: var(--glass-active);
+    border: 1px solid var(--border);
+    box-shadow: 0 1px 2px rgba(20, 25, 35, 0.04), inset 0 1px 0 var(--glass-highlight);
+    cursor: pointer;
+    overflow: visible;
+    user-select: none;
+    -webkit-user-select: none;
+    transition: border-color 0.18s ease, background-color 0.18s ease, box-shadow 0.18s ease, transform 0.12s ease;
+}
+.post-appreciate-slot:hover {
+    border-color: var(--border-strong);
+    box-shadow: 0 3px 10px rgba(20, 25, 35, 0.07), inset 0 1px 0 var(--glass-highlight);
+}
+:root[data-theme="dark"] .post-appreciate-slot:hover {
+    box-shadow: 0 4px 14px rgba(0, 0, 0, 0.32), inset 0 1px 0 var(--glass-highlight);
+}
+.post-appreciate-slot:has(appreciate-button[data-state="clicked"]),
+.post-appreciate-slot:has(appreciate-button[data-state="full"]) {
+    border-color: rgba(225, 29, 72, 0.28);
+    background: rgba(244, 63, 94, 0.055);
+}
+:root[data-theme="dark"] .post-appreciate-slot:has(appreciate-button[data-state="clicked"]),
+:root[data-theme="dark"] .post-appreciate-slot:has(appreciate-button[data-state="full"]) {
+    border-color: rgba(251, 113, 133, 0.34);
+    background: rgba(244, 63, 94, 0.11);
+}
+.post-appreciate appreciate-button {
+    --appreciate-size: 1.55rem;
+    --appreciate-default: #6b7280;
+    --appreciate-hover: #1f2937;
+    --appreciate-clicked: #f43f5e;
+    --appreciate-full: #e11d48;
+    --appreciate-count: var(--heading);
+}
+:root[data-theme="dark"] .post-appreciate appreciate-button {
+    --appreciate-default: #9ca3af;
+    --appreciate-hover: #f3f4f6;
+    --appreciate-clicked: #fb7185;
+    --appreciate-full: #f43f5e;
+    --appreciate-count: var(--heading);
+}
+.post-appreciate appreciate-button::part(count) {
+    font-variant-numeric: tabular-nums;
+    font-weight: 560;
+    letter-spacing: -0.01em;
+}
+@media (max-width: 480px) {
+    .post-appreciate {
+        padding: 13px 15px;
+        gap: 12px;
+    }
+    .post-appreciate-title {
+        font-size: 0.89rem;
+    }
+    .post-appreciate-hint {
+        font-size: 0.77rem;
+    }
+    .post-appreciate-slot {
+        padding: 8px 15px;
+    }
+    .post-appreciate appreciate-button {
+        --appreciate-size: 1.42rem;
+    }
+}
+@media print {
+    .post-appreciate {
+        display: none !important;
+    }
+}
