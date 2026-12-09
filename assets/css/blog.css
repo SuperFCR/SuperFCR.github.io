@@ -2329,6 +2329,9 @@ a.cite-card-title:hover {
     border-color: rgba(225, 29, 72, 0.28);
     background: rgba(244, 63, 94, 0.055);
 }
+.post-appreciate-slot:has(appreciate-button[data-state="full"]) {
+    cursor: default;
+}
 :root[data-theme="dark"] .post-appreciate-slot:has(appreciate-button[data-state="clicked"]),
 :root[data-theme="dark"] .post-appreciate-slot:has(appreciate-button[data-state="full"]) {
     border-color: rgba(251, 113, 133, 0.34);
