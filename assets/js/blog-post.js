@@ -19,10 +19,6 @@
             eqCard: '公式预览',
             apprRegion: '文章点赞',
             apprLabel: '为本文点赞',
-            apprTitle: '觉得这篇笔记有帮助？',
-            apprIdle: '无需登录，最多可连续点按 5 次',
-            apprProgress: (used, max) => `已点按 ${used} / ${max} 次 · 感谢支持`,
-            apprMaxed: '已点满 5 / 5 次 · 感谢你的认可与支持！',
         }
         : {
             copy: 'Copy',
@@ -39,10 +35,6 @@
             eqCard: 'Equation preview',
             apprRegion: 'Post appreciation',
             apprLabel: 'Appreciate this post',
-            apprTitle: 'Found this post helpful?',
-            apprIdle: 'No sign-in required · click up to 5 times',
-            apprProgress: (used, max) => `${used} / ${max} claps · thanks for reading`,
-            apprMaxed: '5 / 5 · thank you so much for reading!',
         };
 
     const copyText = async (text) => {
@@ -1196,27 +1188,14 @@ svg[data-layer="fill"] {
                 return toCounts(nextT, nextV);
             };
 
-            const bar = document.createElement('aside');
+            const bar = document.createElement('div');
             bar.className = 'post-appreciate';
+            bar.setAttribute('role', 'region');
             bar.setAttribute('aria-label', L.apprRegion);
-
-            const copyWrap = document.createElement('div');
-            copyWrap.className = 'post-appreciate-copy';
-
-            const titleEl = document.createElement('div');
-            titleEl.className = 'post-appreciate-title';
-            titleEl.textContent = L.apprTitle;
-
-            const hintEl = document.createElement('div');
-            hintEl.className = 'post-appreciate-hint';
-            hintEl.textContent = L.apprIdle;
-
-            copyWrap.append(titleEl, hintEl);
 
             const slot = document.createElement('div');
             slot.className = 'post-appreciate-slot';
-
-            bar.append(copyWrap, slot);
+            bar.appendChild(slot);
 
             const citationHeading = content.querySelector('#citation');
             if (citationHeading) {
@@ -1231,28 +1210,6 @@ svg[data-layer="fill"] {
                 item: canonicalItem,
             });
             appBtn.dataset.label = L.apprLabel;
-
-            const syncHint = (counts) => {
-                if (!counts) return;
-                const maxed = Boolean(counts.maxed || counts.visitorCount >= counts.maxClicks);
-                bar.classList.toggle('is-maxed', maxed);
-                if (maxed) {
-                    hintEl.textContent = L.apprMaxed;
-                } else if (counts.visitorCount > 0) {
-                    hintEl.textContent = L.apprProgress(counts.visitorCount, counts.maxClicks);
-                } else {
-                    hintEl.textContent = L.apprIdle;
-                }
-            };
-
-            const initialLedger = readLedger(canonicalItem);
-            if (initialLedger.v > 0) {
-                syncHint(toCounts(initialLedger.t, initialLedger.v));
-            }
-
-            for (const evName of ['appreciate:ready', 'appreciate:burst', 'appreciate:change', 'appreciate:maxed']) {
-                appBtn.addEventListener(evName, (ev) => syncHint(ev.detail));
-            }
 
             slot.addEventListener('click', (event) => {
                 if (event.target === slot) {
