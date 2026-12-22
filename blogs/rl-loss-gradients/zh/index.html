@@ -1,0 +1,1052 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description" content="从 REINFORCE、RFT、GAE、PPO-Clip 到 RLOO、GRPO、Dr. GRPO、DAPO、GSPO，再到异步离策略的 IS、TIS、MIS、CISPO、Top-K Score Centering 与 Flow-GRPO、DiffusionNFT：用逐 token 对数概率权重与常数奖励平移不变性两条主线，完整推导每一种代理损失背后真实的自动微分梯度。">
+    <title>LLM 强化学习的损失与梯度推导：从 REINFORCE、PPO 到 GRPO、GSPO 与 Score Centering | 冯超然</title>
+    <link rel="canonical" href="https://www.falcary.com/blogs/rl-loss-gradients/zh/">
+    <link rel="alternate" hreflang="en" href="https://www.falcary.com/blogs/rl-loss-gradients/">
+    <link rel="alternate" hreflang="zh-CN" href="https://www.falcary.com/blogs/rl-loss-gradients/zh/">
+    <link rel="alternate" hreflang="x-default" href="https://www.falcary.com/blogs/rl-loss-gradients/">
+    <link rel="icon" type="image/png" sizes="192x192" href="../../../assets/imgs/favicon.png?v=20261129.2">
+    <link rel="icon" type="image/svg+xml" href="../../../assets/imgs/logo.svg?v=20261129.2">
+    <link rel="apple-touch-icon" href="../../../assets/imgs/favicon.png?v=20261129.2">
+    <script src="../../../assets/js/analytics-init.js?v=20260906" data-measurement-id="G-E3G650ZKVZ"></script>
+    <meta property="og:type" content="article">
+    <meta property="og:site_name" content="冯超然">
+    <meta property="og:title" content="LLM 强化学习的损失与梯度推导：从 REINFORCE、PPO 到 GRPO、GSPO 与 Score Centering">
+    <meta property="og:description" content="用逐 token 对数概率偏导系数与常数奖励平移不变性两条主线，串起 REINFORCE、GAE、PPO-Clip、GRPO 家族、GSPO、离策略 TIS/CISPO 与 Top-K Score Centering 的代理损失和真实梯度。">
+    <meta property="og:url" content="https://www.falcary.com/blogs/rl-loss-gradients/zh/">
+    <meta property="og:image" content="https://www.falcary.com/blogs/rl-loss-gradients/cover.webp">
+    <meta name="twitter:card" content="summary_large_image">
+    <link rel="preload" href="../../../assets/fonts/inter-latin.woff2" as="font" type="font/woff2" crossorigin>
+    <link rel="stylesheet" href="../../../assets/vendor/katex/katex.min.css">
+    <link rel="stylesheet" href="../../../assets/css/blog.css?v=20261222.1">
+    <script src="../../../assets/js/blog-theme.js?v=20261222.1"></script>
+</head>
+<body>
+
+<header lang="en">
+    <nav class="nav">
+        <div class="logo">
+            <a href="../../"><img class="nav-mark" src="../../../assets/imgs/logo.svg?v=20261129.2" width="26" height="26" alt="">Chaoran Feng</a>
+        </div>
+        <div class="nav-right">
+            <ul class="menu">
+                <li><a href="../../"><span class="active">Posts</span></a></li>
+                <li><a href="../../../">Homepage</a></li>
+            </ul>
+            <button id="theme-toggle" class="theme-toggle" type="button" title="Toggle dark mode" aria-label="Toggle dark mode">
+                <svg class="moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
+                <svg class="sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="5"/><path d="M12 1v2M12 21v2M4.22 4.22l1.42 1.42M18.36 18.36l1.42 1.42M1 12h2M21 12h2M4.22 19.78l1.42-1.42M18.36 5.64l1.42-1.42"/></svg>
+            </button>
+        </div>
+    </nav>
+</header>
+
+<main class="main">
+<article class="paper">
+    <header class="post-header">
+        <div class="post-header-top">
+            <div class="breadcrumbs" lang="en"><a href="../../../">Home</a>&nbsp;»&nbsp;<a href="../../">Posts</a></div>
+            <div class="lang-switch" role="navigation" aria-label="Language" lang="en"><a href="../">EN</a><a href="./" class="active" aria-current="page">中文</a></div>
+        </div>
+        <span class="post-type type-deep-dive">深入探索</span>
+        <h1 class="post-title">LLM 强化学习的损失与梯度推导：从 REINFORCE、PPO 到 GRPO、GSPO 与 Score Centering</h1>
+        <div class="post-meta">
+            <span>2026 年 12 月 22 日</span>
+            <span>36 分钟阅读</span>
+            <span>冯超然</span>
+        </div>
+    </header>
+
+    <details class="toc">
+        <summary>目录</summary>
+        <div class="inner">
+        <ul>
+            <li><a href="#notation">记号与求导约定</a></li>
+            <li><a href="#surrogate-loss-and-baseline">从期望奖励到可反传代理损失</a>
+                <ul>
+                    <li><a href="#reinforce-and-rft">REINFORCE 与拒绝采样微调（RFT）</a></li>
+                    <li><a href="#score-zero-mean-baseline">Score 零均值恒等式与基线减法</a></li>
+                    <li><a href="#minimum-variance-baseline">最小方差基线为何一般不等于价值函数</a></li>
+                </ul>
+            </li>
+            <li><a href="#td-and-gae">TD 与 GAE 如何构造策略梯度权重</a>
+                <ul>
+                    <li><a href="#return-to-advantage">从轨迹回报到优势函数</a></li>
+                    <li><a href="#one-step-td-bias">单步 TD 误差的偏差去向</a></li>
+                    <li><a href="#gae-geometric-weighting">GAE：多步估计的几何加权</a></li>
+                    <li><a href="#gae-implementation">GAE 与 Critic 目标的参考实现</a></li>
+                </ul>
+            </li>
+            <li><a href="#ppo-clip-gradients">PPO 裁剪究竟改变了哪一项梯度</a>
+                <ul>
+                    <li><a href="#local-surrogate">旧策略上的局部代理目标</a></li>
+                    <li><a href="#differentiating-clipped-min">对裁剪 min 目标直接求导</a></li>
+                    <li><a href="#critic-kl-entropy">价值裁剪、参考 KL 散度与熵正则的梯度</a></li>
+                </ul>
+            </li>
+            <li><a href="#group-relative-methods">无 Critic 组方法：RLOO、GRPO、Dr. GRPO 与 DAPO</a>
+                <ul>
+                    <li><a href="#rloo-vs-group-mean">RLOO 的无偏性与组均值的有限样本缩放</a></li>
+                    <li><a href="#grpo-three-factors">GRPO 同时引入的三项缩放</a></li>
+                    <li><a href="#dr-grpo-constant-denom">Dr. GRPO：固定长度分母</a></li>
+                    <li><a href="#dapo-token-mean">DAPO：批次有效 Token 平均与非对称裁剪</a></li>
+                </ul>
+            </li>
+            <li><a href="#gspo-sequence-ratio">GSPO 如何改变序列中每个 Token 的梯度</a>
+                <ul>
+                    <li><a href="#gspo-token-stopgrad">GSPO-token 的 Stop-Gradient 构造</a></li>
+                    <li><a href="#autograd-check-grpo-gspo">用自动微分核对 GRPO 与 GSPO 系数</a></li>
+                </ul>
+            </li>
+            <li><a href="#off-policy-importance-sampling">采样器与训练器不一致时的离策略权重</a>
+                <ul>
+                    <li><a href="#staleness-and-engine-gap">策略陈旧度与推理引擎差异</a></li>
+                    <li><a href="#exact-is-surrogates">精确重要性采样的两种等梯度损失</a></li>
+                    <li><a href="#missing-stopgrad-sign-flip">前向数值相同、梯度方向相反的陷阱</a></li>
+                    <li><a href="#tis-mis-cispo-vs-ppo">TIS、MIS、CISPO 与 PPO-Clip 的梯度门控对比</a></li>
+                </ul>
+            </li>
+            <li><a href="#score-centering">Score Centering 的数学起源</a>
+                <ul>
+                    <li><a href="#reward-shift-exposes-drift">常数奖励平移如何暴露梯度漂移</a></li>
+                    <li><a href="#reward-vs-score-centering">Reward Centering 与 Score Centering 的对偶性</a></li>
+                    <li><a href="#drift-vs-residual-bias">两动作算例：分离漂移与分布残余偏差</a></li>
+                    <li><a href="#why-token-sc-with-group-mean">已有组均值中心化，为何仍需 Token 级 SC</a></li>
+                </ul>
+            </li>
+            <li><a href="#topk-score-centering">从截断残差到 Top-K 词表近似实现</a>
+                <ul>
+                    <li><a href="#truncation-breaks-zero-mean">为何权重截断需要全词表求和修正</a></li>
+                    <li><a href="#tail-conditional-reconstruction">尾部条件分布重建与存储预算</a></li>
+                    <li><a href="#exact-tail-cancellation">利用零均值恒等式精确消去尾项</a></li>
+                    <li><a href="#topk-tis-sc">Top-K 下的 TIS + SC 统一系数</a></li>
+                    <li><a href="#topk-sc-implementation">Top-K SC 与 TIS + SC 的参考实现</a></li>
+                </ul>
+            </li>
+            <li><a href="#diffusion-rl-gradients">扩散与流匹配模型中的对应梯度项</a>
+                <ul>
+                    <li><a href="#flow-grpo-transition-ratio">Flow-GRPO 的随机转移密度比</a></li>
+                    <li><a href="#diffusion-nft-dual-branch">DiffusionNFT 双分支速度回归展开</a></li>
+                </ul>
+            </li>
+            <li><a href="#unified-comparison">统一对照表与偏差—方差权衡</a></li>
+            <li><a href="#citation">引用本文</a></li>
+            <li><a href="#references">参考文献</a></li>
+        </ul>
+        </div>
+    </details>
+
+    <div class="post-content">
+        <p>最近在梳理 Agentic RL（智能体强化学习）与大语言模型（Large Language Model, LLM）强化后训练（RL Post-Training）的底层实现时，我把从经典策略梯度 REINFORCE、广义优势估计（Generalized Advantage Estimation, GAE）、近端策略优化（Proximal Policy Optimization, PPO），到无 Critic 组相对方法（RLOO、GRPO、Dr. GRPO、DAPO、GSPO），再到异步离策略采样校正（IS、TIS、MIS、CISPO）与得分函数中心化（Score Centering, SC），以及连续空间流匹配与扩散模型（Flow-GRPO、DiffusionNFT）的代理损失与真实反向传播梯度完整推导了一遍。</p>
+
+        <p>阅读不同 RL 代码库时最容易产生混淆的一点在于：<strong>送入自动微分框架的代理损失（Surrogate Loss）$\mathcal{L}$ 前向标量值本身通常没有直接物理意义，真正决定参数更新行为的只有它在当前参数点产生的梯度 $\nabla_\theta \mathcal{L}$。</strong>两个前向打印数值完全一致的损失函数，反向传播出的梯度甚至可能方向完全相反。</p>
+
+        <p>本文用两条可严格检验的数学主线将上述算法串联在同一个坐标系下：</p>
+
+        <ul>
+            <li><strong>已采样 Token 的负对数似然偏导系数 $c_{it} = -\partial \mathcal{L}/\partial \ell_{it}$</strong>：对于只依赖实际采样动作对数概率的策略损失，方法之间的全部差异都浓缩在标量权重 $c_{it}$ 上——GAE 改变它所采用的优势估计，PPO-Clip 决定它在何处被门控置零，GRPO、Dr. GRPO 与 DAPO 改变它的组归一化与长度分母，而 GSPO 让同一条回答的所有位置共享序列级比率；直到引入 Score Centering，损失显式计入未被采样到的词表候选，单个标量系数才不再足以刻画单步梯度方向。</li>
+            <li><strong>常数回报平移不变性（Reward-Shift Invariance）</strong>：给同一状态下所有候选动作的回报同时加上任意常数 $b$，梯度估计的期望是否保持不变？在同策略（On-Policy）采样下，对数概率梯度（Score Function）的零均值恒等式保证了严格的平移不变；而在异步离策略（Off-Policy）训练中，一旦对重要性权重施加截断（如 TIS），零均值性质随即破缺并留下一项系统性梯度漂移（Drift），这正是导出 Score Centering 及其 Top-K 词表近似实现的直接动因。</li>
+        </ul>
+
+        <h2 id="notation">记号与求导约定<a class="anchor" href="#notation" aria-hidden="true">#</a></h2>
+
+        <p>全文统一区分最大化目标与最小化损失：用 $J(\theta)$ 表示强化学习希望最大化的期望目标函数，用 $\mathcal{L}(\theta)$ 表示实际送入自动微分（Autograd）执行梯度下降的代理损失。正文中所有公式均同时写出<strong>代理损失 $\mathcal{L}$ 与其真实参数梯度 $\nabla_\theta \mathcal{L}$</strong>；而在对比表格与算例中，为了令正数直观对应“提升该动作概率（鼓励动作）”，统一列出沿负梯度方向的权重系数。</p>
+
+        <div class="table-wrap">
+        <table>
+            <thead>
+                <tr><th>记号</th><th>定义与说明</th></tr>
+            </thead>
+            <tbody>
+                <tr><th scope="row">$x,\, y_i,\, T_i$</th><td>输入提示（Prompt）、同一提示下独立采样的第 $i$ 条回答（Response）及其有效 token 长度。每组采样 $N$ 条回答；仅讨论单条回答时省略下标 $i$。</td></tr>
+                <tr><th scope="row">$s_t,\, a_t$</th><td>第 $t$ 步的上下文状态前缀与实际采样生成的动作 token。满足自回归关系 $s_t = (x, y_{&lt;t})$，$a_t = y_t$，时间步从 $t = 0$ 计起。</td></tr>
+                <tr><th scope="row">$\mu,\, \pi_{\mathrm{old}},\, \pi_\theta,\, \pi_{\mathrm{ref}}$</th><td>推理端实际采样分布（Rollout Policy）、本轮优化开始时冻结的旧策略、当前待更新的训练策略（Actor），以及用于 KL 散度（Kullback–Leibler Divergence）正则化的参考策略。无歧义时简写 $\pi = \pi_\theta$。</td></tr>
+                <tr><th scope="row">$\ell_t,\, g_t,\, S$</th><td>所选 token 的对数概率（Log-Probability, 简称 logprob）、该对数概率对模型参数 $\theta$ 的梯度（统计学中称为 Score Vector），以及整条回答的序列总 Score：$S = \sum_{t=0}^{T-1} g_t$。</td></tr>
+                <tr><th scope="row">$z,\, \mathcal{V},\, v$</th><td>给定前缀 $s_t$ 下的未归一化对数几率向量（Logits）、离散词表集合与任意候选 token $v \in \mathcal{V}$。$\pi_v, \mu_v, g_v$ 分别表示候选 $v$ 的当前训练概率、实际采样概率与对应 Score $\nabla_\theta \log \pi_\theta(v \mid s_t)$。</td></tr>
+                <tr><th scope="row">$r_t,\, R,\, G_t$</th><td>第 $t$ 步的即时奖励、整条回答的终局结果评分（Outcome Reward），以及从第 $t$ 步起算的未来折扣累积回报。本文用 $r_t$ 专指奖励，避免与概率比率混淆。</td></tr>
+                <tr><th scope="row">$V^\pi,\, Q^\pi,\, A^\pi$</th><td>策略 $\pi$ 下的真实状态价值函数、动作价值函数与优势函数。$V_\psi$ 表示参数为 $\psi$ 的价值网络（Critic），$V_t$ 为采样或切片时冻结的价值预测值，$\hat{A}_t$ 为优势估计量。</td></tr>
+                <tr><th scope="row">$\gamma,\, \lambda,\, \delta_t$</th><td>奖励折扣因子、广义优势估计（GAE）的指数衰减系数，以及单步时序差分（Temporal-Difference, TD）残差。LLM 终局结果打分场景通常取 $\gamma = 1$。</td></tr>
+                <tr><th scope="row">$\rho_t,\, \omega_t$</th><td>当前训练策略 $\pi_\theta$ 相对于旧策略 $\pi_{\mathrm{old}}$ 的近端似然比，以及相对于实际采样分布 $\mu$ 的离策略重要性比率。二者分母不同，仅当 $\mu = \pi_{\mathrm{old}}$ 时等价。</td></tr>
+                <tr><th scope="row">$\operatorname{sg}[\cdot]$</th><td>梯度截断算子（Stop-Gradient，对应 PyTorch 中的 <code>.detach()</code>）：前向传播保持数值不变，反向传播导数严格为零。除特别说明外，奖励、优势估计、旧策略概率与采样器概率在 Actor 更新时均视为常量。</td></tr>
+            </tbody>
+        </table>
+        </div>
+
+        <p>上述核心记号的基础代数定义如下（式 (1)）：</p>
+
+        <div id="eq-1" class="eq-block">$$\begin{aligned}
+        \ell_t &= \log \pi_\theta(a_t \mid s_t), & g_t &= \nabla_\theta \ell_t, \\
+        \rho_t &= \frac{\pi_\theta(a_t \mid s_t)}{\pi_{\mathrm{old}}(a_t \mid s_t)}, & \omega_t &= \frac{\pi_\theta(a_t \mid s_t)}{\mu(a_t \mid s_t)}.
+        \end{aligned} \tag{1}$$</div>
+
+        <p>对于仅通过已采样 token 对数概率 $\ell_{it}$ 产生梯度的策略损失，利用链式法则统一定义单步负偏导系数 $c_{it}$：</p>
+
+        <div id="eq-2" class="eq-block">$$c_{it} = -\frac{\partial \mathcal{L}}{\partial \ell_{it}}, \qquad \nabla_\theta \mathcal{L} = -\sum_{i,t} c_{it} g_{it}. \tag{2}$$</div>
+
+        <p>式 (2) 中的标量 $c_{it}$ 是拆解绝大多数策略梯度变体的统一抓手：MC、TD 与 GAE 改变其中的优势项；PPO-Clip 通过门控决定 $c_{it}$ 何时截断为零；GRPO、Dr. GRPO 与 DAPO 改变它的组尺度与长度归一化分母；GSPO 则令同一条回答内的所有 token 共享基于序列几何平均比率算出的系数。而进入第 7、8 节的 Score Centering 后，损失项显式引入了对词表候选对数概率 $\ell_v$ 的求和，参数更新不再局限于采样动作自身的 $g_{it}$ 方向。</p>
+
+        <h2 id="surrogate-loss-and-baseline">从期望奖励到可反传代理损失<a class="anchor" href="#surrogate-loss-and-baseline" aria-hidden="true">#</a></h2>
+
+        <h3 id="reinforce-and-rft">REINFORCE 与拒绝采样微调（RFT）<a class="anchor" href="#reinforce-and-rft" aria-hidden="true">#</a></h3>
+
+        <p>固定输入提示 $x$，设环境或验证器对完整回答 $y$ 给出的标量评分 $R(y)$ 不显式依赖模型参数 $\theta$。由自回归分解 $\pi_\theta(y \mid x) = \prod_{t=0}^{T-1} \pi_\theta(a_t \mid s_t)$，期望回报目标 $J(\theta)$ 的精确梯度可由对数导数恒等式 $\nabla_\theta p = p \nabla_\theta \log p$（即经典 REINFORCE 策略梯度定理<a class="cite" href="#ref-1">[1]</a>）导出：</p>
+
+        <div id="eq-3" class="eq-block">$$\begin{aligned}
+        J(\theta) &= \sum_y \pi_\theta(y \mid x) R(y), \\
+        \nabla_\theta J(\theta) &= \sum_y R(y) \pi_\theta(y \mid x) \nabla_\theta \log \pi_\theta(y \mid x) \\
+        &= \mathbb{E}_{y \sim \pi_\theta}\!\left[R(y) \sum_{t=0}^{T-1} g_t\right].
+        \end{aligned} \tag{3}$$</div>
+
+        <p>在完成一次前向采样得到具体回答样本后，$R(y)$ 只是一个不含计算图的外部标量，直接对 $-R(y)$ 求导只能得到零梯度。因此在自动微分框架中，需要构造一个在这批固定样本上恰好还原式 (3) 样本梯度的<strong>代理损失（Surrogate Loss）</strong> $\mathcal{L}_{\mathrm{RF}}$：</p>
+
+        <div id="eq-4" class="eq-block">$$\mathcal{L}_{\mathrm{RF}} = -\operatorname{sg}[R] \sum_{t=0}^{T-1} \ell_t, \qquad \nabla_\theta \mathcal{L}_{\mathrm{RF}} = -R \sum_{t=0}^{T-1} g_t = -R S. \tag{4}$$</div>
+
+        <p>式 (4) 满足无偏性 $\mathbb{E}_{y \sim \pi_\theta}[-\nabla_\theta \mathcal{L}_{\mathrm{RF}}] = \nabla_\theta J(\theta)$。需要注意，该等式仅约束一阶梯度相等，代理损失 $\mathcal{L}_{\mathrm{RF}}$ 本身的前向数值并不等于负期望奖励 $-J(\theta)$。</p>
+
+        <p>将式 (4) 与监督微调（Supervised Fine-Tuning, SFT）对比可以直观看出二者的联系。给定单条正样本做标准 SFT 时，交叉熵损失与梯度分别为 $-\sum_t \ell_t$ 和 $-S$。拒绝采样微调（Rejection Sampling Fine-Tuning, RFT）先从模型采样一批候选回答，过滤保留正确样本后再执行 SFT 更新<a class="cite" href="#ref-2">[2]</a>。在可验证二元奖励 $R_i \in \{0, 1\}$（即基于可验证奖励的强化学习 RLVR 常见设定）且暂不做长度归一化时，设单批次共采样 $M$ 条回答，其中 $K_+ &gt; 0$ 条回答正确，则 RFT 与同批次 REINFORCE 的梯度满足精确比例关系：</p>
+
+        <div id="eq-5" class="eq-block">$$\begin{aligned}
+        \mathcal{L}_{\mathrm{RFT}} &= -\frac{1}{K_+} \sum_{i : R_i = 1} \sum_{t=0}^{T_i-1} \ell_{it}, & \nabla_\theta \mathcal{L}_{\mathrm{RFT}} &= -\frac{1}{K_+} \sum_{i : R_i = 1} S_i, \\
+        \nabla_\theta \mathcal{L}_{\mathrm{RF}}^{\mathrm{batch}} &= -\frac{1}{M} \sum_{i=1}^{M} R_i S_i = \frac{K_+}{M} \nabla_\theta \mathcal{L}_{\mathrm{RFT}} & &(K_+ &gt; 0).
+        \end{aligned} \tag{5}$$</div>
+
+        <p>式 (5) 解释了为何仅在正样本上做微调在单批次方向上与无基线 REINFORCE 高度一致（仅相差批次通过率因子 $K_+/M$）。一旦改为按提示重采样、每题仅保留单条正确样本、按回答长度取平均，或引入下文减去基线后的负优势惩罚项，上述简单比例关系便随之打破。</p>
+
+        <h3 id="score-zero-mean-baseline">Score 零均值恒等式与基线减法<a class="anchor" href="#score-zero-mean-baseline" aria-hidden="true">#</a></h3>
+
+        <p>固定任意上下文前缀 $s$。由于条件概率分布在词表 $\mathcal{V}$ 上恒满足归一化约束 $\sum_{v \in \mathcal{V}} \pi_\theta(v \mid s) = 1$，对数似然梯度（Score Vector）在自身分布下的条件期望恒等于零向量：</p>
+
+        <div id="eq-6" class="eq-block">$$\mathbb{E}_{a \sim \pi_\theta}[g_a \mid s] = \sum_{v \in \mathcal{V}} \pi_v \nabla_\theta \log \pi_v = \sum_{v \in \mathcal{V}} \nabla_\theta \pi_v = \nabla_\theta \sum_{v \in \mathcal{V}} \pi_v = 0. \tag{6}$$</div>
+
+        <p>在离散词表的未归一化对数几率（Logits）空间 $z \in \mathbb{R}^{|\mathcal{V}|}$ 上观察，这一恒等式的几何结构尤为清晰。设 $\pi = \operatorname{softmax}(z)$，$e_a$ 为所选 token $a$ 对应的独热（One-Hot）基向量，则对数概率对 logits 的梯度及其期望为：</p>
+
+        <div id="eq-7" class="eq-block">$$\nabla_z \ell_a = e_a - \pi, \qquad \sum_{a \in \mathcal{V}} \pi_a (e_a - \pi) = \pi - \pi = 0. \tag{7}$$</div>
+
+        <p>在强化学习中减去状态基线（Baseline）$b(s)$，核心目的并不是消除偏差（同策略 REINFORCE 本身已是无偏估计），而是<strong>在不引入任何梯度偏差的前提下大幅削减蒙特卡洛采样方差</strong>。令 $Y$ 表示当前步观测到的回报随机变量，只要基线 $b(s)$ 在给定前缀 $s$ 下不依赖当前具体采样动作 $a$（下文在固定前缀讨论时省略条件记号 $\mid s$），由式 (6) 立即得到协方差恒等式：</p>
+
+        <div id="eq-8" class="eq-block">$$\begin{aligned}
+        \mathcal{L}_b &= -\operatorname{sg}[Y - b(s)]\,\ell_a, \qquad \nabla_\theta \mathcal{L}_b = -(Y - b(s))\,g_a, \\
+        \mathbb{E}_\pi[-\nabla_\theta \mathcal{L}_b] &= \mathbb{E}_\pi[Y g_a] - b(s)\underbrace{\mathbb{E}_\pi[g_a]}_{= 0} = \operatorname{Cov}_\pi(Y, g_a).
+        \end{aligned} \tag{8}$$</div>
+
+        <p>因此，在严格同策略采样下，将同一前缀下所有候选动作的回报同时加上 $+10$ 分，期望梯度 $\operatorname{Cov}_\pi(Y, g_a)$ 分毫不变；但单次采样的样本负梯度却平白多出了随机扰动项 $+10 g_a$——该项均值为零，却会注入巨大的梯度方差。</p>
+
+        <h3 id="minimum-variance-baseline">最小方差基线为何一般不等于价值函数<a class="anchor" href="#minimum-variance-baseline" aria-hidden="true">#</a></h3>
+
+        <p>实践中常取状态价值函数 $V^\pi(s) = \mathbb{E}_\pi[Y \mid s]$ 作为基线，但它并非理论上使单步梯度方差最小的标量基线。固定前缀 $s$，考虑单步无偏向量估计量 $(Y - b) g_a$。由于其期望向量与标量 $b$ 无关，最小化协方差矩阵的迹（即总均方波动）等价于最小化二阶矩 $F(b) = \mathbb{E}_\pi[(Y - b)^2 \|g_a\|^2]$。对 $b$ 求一阶导并令其为零：</p>
+
+        <div id="eq-9" class="eq-block">$$\begin{aligned}
+        F'(b) &= -2\,\mathbb{E}_\pi\!\left[(Y - b)\|g_a\|^2\right] = 0 \\
+        \Longrightarrow \quad b^\star &= \frac{\mathbb{E}_\pi\!\left[Y \|g_a\|^2\right]}{\mathbb{E}_\pi\!\left[\|g_a\|^2\right]} = \mathbb{E}_\pi[Y] + \frac{\operatorname{Cov}_\pi\!\left(Y, \|g_a\|^2\right)}{\mathbb{E}_\pi\!\left[\|g_a\|^2\right]}.
+        \end{aligned} \tag{9}$$</div>
+
+        <p>式 (9) 表明，最优常数基线 $b^\star$ 是以 Score 范数平方 $\|g_a\|^2$ 为权重对回报做的加权期望：稀有动作往往具有更大的 $\|e_a - \pi\|^2$，因此在最优基线中占据更高权重。</p>
+
+        <p>一个极简的两动作反例足以展示 $V^\pi$ 与 $b^\star$ 的显著差异。设词表仅含动作甲、乙，策略概率为 $\pi_{\text{甲}} = 0.8$、$\pi_{\text{乙}} = 0.2$，奖励分别为 $R_{\text{甲}} = 1$、$R_{\text{乙}} = 0$。仅考察对甲动作 logit $z_{\text{甲}}$ 的偏导：采到甲时 $g_{\text{甲}} = 1 - 0.8 = +0.2$，采到乙时 $g_{\text{乙}} = 0 - 0.8 = -0.8$。此时状态价值为 $V^\pi = 0.8$，而代入式 (9) 算得最优基线为 $b^\star = \frac{0.8 \times 1 \times 0.04}{0.8 \times 0.04 + 0.2 \times 0.64} = 0.2$。三种基线下的负梯度分布对比如下：</p>
+
+        <div class="table-wrap">
+        <table>
+            <thead>
+                <tr><th>所选基线 $b$</th><th>采到甲（概率 0.8）的负梯度</th><th>采到乙（概率 0.2）的负梯度</th><th>期望梯度 $\mathbb{E}[\hat{G}]$</th><th>梯度方差 $\operatorname{Var}(\hat{G})$</th></tr>
+            </thead>
+            <tbody>
+                <tr><th scope="row">无基线 $b = 0$</th><td>$+0.20$</td><td>$0$</td><td>$+0.16$</td><td>$0.0064$</td></tr>
+                <tr><th scope="row">状态价值 $b = V^\pi = 0.8$</th><td>$+0.04$</td><td>$+0.64$</td><td>$+0.16$</td><td>$0.0576$</td></tr>
+                <tr><th scope="row">最优常数基线 $b^\star = 0.2$</th><td>$+0.16$</td><td>$+0.16$</td><td>$+0.16$</td><td>$0$</td></tr>
+            </tbody>
+        </table>
+        </div>
+
+        <p>在这个反例中，使用状态价值 $V^\pi = 0.8$ 作为基线反而令方差比不减基线放大了 9 倍（因为乙动作概率低但 $|g_{\text{乙}}| = 0.8$ 很大，减去 $0.8$ 后放大了稀有分支的跳变），而最优基线 $b^\star = 0.2$ 甚至直接构造出了<strong>无偏且零方差</strong>的梯度估计量。</p>
+
+        <p>更一般地，在有偏或离策略近似下，梯度估计的偏差（Bias）与方差（Variance）对算力扩展的响应截然不同。设真实目标梯度为 $G^\star$，在固定参数下对 $M$ 个独立同分布样本梯度估计 $\hat{G}_m$ 取均值 $\bar{G}_M = \frac{1}{M}\sum_{m=1}^M \hat{G}_m$，其均方误差（Mean Squared Error, MSE）精确分解为：</p>
+
+        <div id="eq-10" class="eq-block">$$\mathbb{E}\!\left[\|\bar{G}_M - G^\star\|^2\right] = \left\|\mathbb{E}[\hat{G}] - G^\star\right\|^2 + \frac{\operatorname{tr}\operatorname{Cov}(\hat{G})}{M}. \tag{10}$$</div>
+
+        <p>增大批次样本数 $M$ 只能按 $1/M$ 压缩右侧第二项采样方差，却无法削减小批次与大批次共享的第一项系统性偏差。这也预示了后文的核心结论：当异步离策略训练引入非零梯度漂移时，单纯堆大 Batch Size 并不能恢复正确更新方向。</p>
+
+        <h2 id="td-and-gae">TD 与 GAE 如何构造策略梯度权重<a class="anchor" href="#td-and-gae" aria-hidden="true">#</a></h2>
+
+        <h3 id="return-to-advantage">从轨迹回报到优势函数<a class="anchor" href="#return-to-advantage" aria-hidden="true">#</a></h3>
+
+        <p>回到长度为 $T$ 的多步生成轨迹。对于折扣累积回报目标 $J(\theta) = \mathbb{E}_\pi[G_0]$，第 $t$ 步动作 $a_t$ 发生之前的历史奖励 $r_0, \dots, r_{t-1}$ 在给定前缀 $s_t$ 下已是确定常量，由因果性（Causality）与式 (6) 的零均值恒等式可逐项从第 $t$ 步的梯度乘子中消去，仅保留未来回报 $G_t$：</p>
+
+        <div id="eq-11" class="eq-block">$$\begin{aligned}
+        G_t &= \sum_{k=t}^{T-1} \gamma^{k-t} r_k, \qquad \nabla_\theta J(\theta) = \mathbb{E}_\pi\!\left[\sum_{t=0}^{T-1} \gamma^t \big(G_t - b(s_t)\big) g_t\right], \\
+        V^\pi(s) &= \mathbb{E}_\pi[G_t \mid s_t = s], \qquad Q^\pi(s, a) = \mathbb{E}_\pi[G_t \mid s_t = s, a_t = a], \\
+        A^\pi(s, a) &= Q^\pi(s, a) - V^\pi(s).
+        \end{aligned} \tag{11}$$</div>
+
+        <p>取 $b(s_t) = V^\pi(s_t)$ 并利用全期望公式对 $t$ 步之后的后续轨迹求条件期望，即得到以真实优势函数 $A^\pi(s_t, a_t)$ 为权重的策略梯度形式。下文比较的蒙特卡洛（Monte Carlo, MC）、时序差分（Temporal-Difference, TD）与广义优势估计（GAE），本质上都是在构造 $\hat{A}_t \approx A^\pi(s_t, a_t)$ 的不同估计量，三者共享完全相同的 Actor 代理损失形式：</p>
+
+        <div id="eq-12" class="eq-block">$$\mathcal{L}_{\mathrm{actor}} = -\sum_{t=0}^{T-1} \gamma^t \operatorname{sg}[\hat{A}_t]\,\ell_t, \qquad \nabla_\theta \mathcal{L}_{\mathrm{actor}} = -\sum_{t=0}^{T-1} \gamma^t \hat{A}_t g_t. \tag{12}$$</div>
+
+        <h3 id="one-step-td-bias">单步 TD 误差的偏差去向<a class="anchor" href="#one-step-td-bias" aria-hidden="true">#</a></h3>
+
+        <p>记 $d_t \in \{0, 1\}$ 为环境真实终止标记（True Termination），$V_t = V_\psi(s_t)$ 为采样时冻结的 Critic 价值预测。完整轨迹的 MC 优势估计直接使用实测累积回报，而单步 TD 优势估计则用下一状态预测值 $V_{t+1}$ 自举（Bootstrap）替代未来回报：</p>
+
+        <div id="eq-13" class="eq-block">$$\hat{A}_t^{\mathrm{MC}} = G_t - V_t, \qquad \hat{A}_t^{\mathrm{TD}} = \delta_t = r_t + \gamma (1 - d_t) V_{t+1} - V_t. \tag{13}$$</div>
+
+        <p>设 Critic 预测存在依赖于状态的近似误差 $e(s) = V_\psi(s) - V^\pi(s)$，即 $V_t = V^\pi(s_t) + e(s_t)$。将其代入贝尔曼期望方程（Bellman Expectation Equation）$\mathbb{E}[r_t + \gamma(1-d_t)V^\pi(s_{t+1}) \mid s, a] = Q^\pi(s, a)$，可得单步 TD 优势估计的条件偏差：</p>
+
+        <div id="eq-14" class="eq-block">$$\mathbb{E}[\delta_t \mid s_t = s, a_t = a] - A^\pi(s, a) = \gamma\,\mathbb{E}\!\left[(1 - d_t)\,e(s_{t+1}) \mid s_t = s, a_t = a\right] - e(s). \tag{14}$$</div>
+
+        <p>式 (14) 清晰地区分了<strong>优势估计本身的偏差</strong>与<strong>最终注入策略梯度的偏差</strong>：将式 (14) 乘上 $g_t$ 并对动作 $a_t \sim \pi_\theta(\cdot \mid s_t)$ 求期望后，末尾的当前状态误差 $-e(s)$ 因与动作 $a_t$ 无关，由式 (6) 严格抵消为零；但第一项下一状态误差 $\gamma\,\mathbb{E}[(1-d_t)e(s_{t+1}) \mid s, a]$ 依赖于所选动作 $a$ 导向哪个后继前缀 $s_{t+1}$，因此会真正改变 Actor 的期望梯度方向。</p>
+
+        <p>顺带写出 Critic 自身的单步半梯度（Semi-Gradient）回归损失。记当前待更新的价值网络输出为 $v = V_\psi(s_t)$，自举目标 $Y_t^{\mathrm{TD}}$ 必须置于 $\operatorname{sg}[\cdot]$ 内：</p>
+
+        <div id="eq-15" class="eq-block">$$Y_t^{\mathrm{TD}} = \operatorname{sg}\!\left[r_t + \gamma (1 - d_t) V_{t+1}\right], \qquad \mathcal{L}_V = \frac{1}{2}\big(v - Y_t^{\mathrm{TD}}\big)^2, \qquad \nabla_\psi \mathcal{L}_V = \big(v - Y_t^{\mathrm{TD}}\big)\nabla_\psi v. \tag{15}$$</div>
+
+        <p>在刚采样完的旧参数点 $v = V_t$ 处，式 (15) 的梯度恰为 $-\delta_t \nabla_\psi v$。还需注意一个常见误解：即便 Critic 已经收敛到完全精确（$V_\psi = V^\pi$），状态条件下的残差零均值 $\mathbb{E}[\delta_t \mid s_t] = 0$ 依然完全兼容非零的策略梯度 $\mathbb{E}[\delta_t g_t \mid s_t] = \mathbb{E}[A^\pi(s_t, a_t) g_t \mid s_t] \ne 0$——前者直接对标量残差求平均，后者则乘上了与动作共变的向量 $g_t$。</p>
+
+        <h3 id="gae-geometric-weighting">GAE：多步估计的几何加权<a class="anchor" href="#gae-geometric-weighting" aria-hidden="true">#</a></h3>
+
+        <p>广义优势估计（GAE）在单步 TD 的低方差与完整 MC 的无偏性之间架起了连续插值桥梁<a class="cite" href="#ref-3">[3]</a>。考虑未跨越回合边界的一段轨迹，记剩余步数为 $L = T - t$，并在真实终止步约定 $V_T = 0$。先向前累加 $n$ 步真实即时奖励、再用 $V_{t+n}$ 自举补齐余项，相邻时刻的价值预测项恰好发生裂项相消（Telescoping Cancellation），化为 $n$ 步 TD 残差之和：</p>
+
+        <div id="eq-16" class="eq-block">$$\hat{A}_t^{(n)} = \sum_{j=0}^{n-1} \gamma^j r_{t+j} + \gamma^n V_{t+n} - V_t = \sum_{j=0}^{n-1} \gamma^j \delta_{t+j}. \tag{16}$$</div>
+
+        <p>对所有步长 $n = 1, \dots, L$ 的多步估计做参数为 $\lambda \in [0, 1]$ 的指数几何加权（有限长轨迹下，令最长项 $\hat{A}_t^{(L)}$ 吸收全部剩余概率质量 $\lambda^{L-1}$ 以保证权重和恒为 $1$），交换双重求和次序后，未来第 $j$ 步 TD 残差的衰减系数 $(\gamma\lambda)^j$ 自然浮现：</p>
+
+        <div id="eq-17" class="eq-block">$$\begin{aligned}
+        \hat{A}_t^\lambda &= (1 - \lambda)\sum_{n=1}^{L-1} \lambda^{n-1} \hat{A}_t^{(n)} + \lambda^{L-1} \hat{A}_t^{(L)} \\
+        &= \sum_{j=0}^{L-1} \gamma^j \delta_{t+j} \underbrace{\left((1 - \lambda)\sum_{n=j+1}^{L-1} \lambda^{n-1} + \lambda^{L-1}\right)}_{= \lambda^j} \\
+        &= \sum_{j=0}^{L-1} (\gamma\lambda)^j \delta_{t+j} = \delta_t + \gamma\lambda \hat{A}_{t+1}^\lambda.
+        \end{aligned} \tag{17}$$</div>
+
+        <p>取 $\lambda = 0$ 退化为单步 TD（$\hat{A}_t^0 = \delta_t$）；取 $\lambda = 1$ 且轨迹真实终止时精确恢复无偏 MC 估计（$\hat{A}_t^1 = G_t - V_t$）。折中的 $\lambda \in (0, 1)$ 缩短了远期随机采样噪声向前回传的有效跨度，代价则是将中间步 Critic 的预测误差一并引入梯度。</p>
+
+        <p>下面用一个三步数学解题轨迹（<strong>算例 1</strong>）直观展示 $\lambda$ 如何改变中间错误步骤的信用分配（Credit Assignment）。设模型分三步作答：第 0 步“化简正确”，第 1 步“移项出错”，第 2 步“验算发现并纠错得出正确终局答案”。终局结果监督给出的即时奖励依次为 $(r_0, r_1, r_2) = (0, 0, 1)$，各步开始前 Critic 给出的价值预测依次为 $(V_0, V_1, V_2) = (0.5, 0.8, 0.4)$，终止处 $V_3 = 0$，取 $\gamma = 1$。由此算得三步 TD 残差依次为 $(\delta_0, \delta_1, \delta_2) = (+0.3, -0.4, +0.6)$，代入式 (17) 逆向递推：</p>
+
+        <div id="eq-18" class="eq-block">$$\hat{A}_2^\lambda = 0.6, \qquad \hat{A}_1^\lambda = -0.4 + 0.6\lambda, \qquad \hat{A}_0^\lambda = 0.3 + \lambda \hat{A}_1^\lambda. \tag{18}$$</div>
+
+        <div class="table-wrap">
+        <table>
+            <thead>
+                <tr><th>衰减系数 $\lambda$</th><th>第 0 步：化简正确 ($\hat{A}_0^\lambda$)</th><th>第 1 步：移项错误 ($\hat{A}_1^\lambda$)</th><th>第 2 步：验算纠错 ($\hat{A}_2^\lambda$)</th></tr>
+            </thead>
+            <tbody>
+                <tr><th scope="row">$0$（单步 TD）</th><td>$+0.3000$</td><td>$-0.40$</td><td>$+0.60$</td></tr>
+                <tr><th scope="row">$0.50$</th><td>$+0.2500$</td><td>$-0.10$</td><td>$+0.60$</td></tr>
+                <tr><th scope="row">$0.95$（PPO 常用值）</th><td>$+0.4615$</td><td>$+0.17$</td><td>$+0.60$</td></tr>
+                <tr><th scope="row">$1$（完整 MC）</th><td>$+0.5000$</td><td>$+0.20$</td><td>$+0.60$</td></tr>
+            </tbody>
+        </table>
+        </div>
+
+        <p>可以看到，第 1 步“移项错误”的优势符号在 $\lambda = 2/3$ 处发生翻转：取 $\lambda = 0.50$ 时模型仍能借 Critic 价值的下降识别出该步为负优势（$-0.10$），而取工程上常用的 $\lambda = 0.95$ 时，最后一步纠错成功的 $+0.60$ 大幅回传，反而给中间的移项错误分配了 $+0.17$ 的正更新权重——仅靠终局二元标签本身并不提供逐步正确性监督。</p>
+
+        <figure class="interactive-fig" id="fig-gae-lambda">
+            <div class="story-player" data-story="gae" data-lang="zh-CN" role="region" aria-label="GAE(λ) 两幕式交互演示：第 1 幕连续绘制算例 1 中三步解题轨迹在 λ ∈ [0, 1] 上的优势曲线与符号翻转分界线；第 2 幕展示未来 TD 残差按 (γλ)^j 指数衰减向前回传的权重核">
+                <noscript><p class="story-noscript">请启用 JavaScript 以交互体验 GAE(λ) 多步信用分配与优势符号翻转演示。</p></noscript>
+            </div>
+            <figcaption>图 1：广义优势估计（GAE）多步信用分配与优势符号翻转交互演示。拖动 λ 观察算例 1 中三步解题轨迹的优势演化：当 γ = 1 且 λ &gt; 2/3 时，第 3 步验算纠错的正残差（+0.60）向前回传压过第 2 步移项错误的负残差（−0.40），使错误步骤获得正优势更新。</figcaption>
+        </figure>
+
+        <p>工程实现中有两处边界细节极易出错<a class="cite" href="#ref-4">[4]</a>：</p>
+
+        <ul>
+            <li><strong>先构造 Critic 回归目标，再做优势标准化</strong>：GAE 递推完成后，Critic 拟合的自举目标应为未缩放的 $\hat{G}_t^\lambda = \operatorname{sg}[V_t + \hat{A}_t^\lambda]$；若先对 $\hat{A}_t^\lambda$ 做批次均值方差标准化（Advantage Normalization）再加回 $V_t$，会直接扭曲价值函数的真实奖励量纲。</li>
+            <li><strong>区分真实终止（Terminated）与最大长度截断（Truncated / Time-Limit Boundary）</strong>：达到上下文生成长度上限导致的外部截断并非环境真实终止，计算 $\delta_t$ 时<strong>必须保留</strong>末状态 $V_{t+1}$ 的自举值（<code>bootstrap = 1</code>），但同时<strong>必须切断</strong>跨回合边界的 <code>carry</code> 递推（<code>trace = 0</code>）。</li>
+        </ul>
+
+        <h3 id="gae-implementation">GAE 与 Critic 目标的参考实现<a class="anchor" href="#gae-implementation" aria-hidden="true">#</a></h3>
+
+        <p>下面给出单条轨迹或展平序列上的参考 PyTorch 实现。输入 <code>value</code> 长度为 $T + 1$，<code>terminated</code> 仅标记真实终止步，<code>boundary</code> 同时标记真实终止步与外部截断边界；返回的第二个张量即为在优势标准化前构造好的 Critic 回归目标 $\hat{G}_t^\lambda$：</p>
+
+        <pre><code class="language-python">import torch
+
+@torch.no_grad()
+def gae(reward, value, terminated, boundary, gamma=1.0, lam=0.95):
+    r, v = reward.float(), value.float()
+    adv = torch.empty_like(r)
+    carry = r.new_zeros(())
+    for t in reversed(range(len(r))):
+        bootstrap = 1.0 - terminated[t].float()
+        trace = 1.0 - boundary[t].float()
+        delta = r[t] + gamma * bootstrap * v[t + 1] - v[t]
+        carry = delta + gamma * lam * trace * carry
+        adv[t] = carry
+    return adv, adv + v[:-1]</code></pre>
+
+        <h2 id="ppo-clip-gradients">PPO 裁剪究竟改变了哪一项梯度<a class="anchor" href="#ppo-clip-gradients" aria-hidden="true">#</a></h2>
+
+        <h3 id="local-surrogate">旧策略上的局部代理目标<a class="anchor" href="#local-surrogate" aria-hidden="true">#</a></h3>
+
+        <p>在在线强化学习中，每采样一批轨迹往往要连续执行多步小批次（Mini-batch）梯度更新。固定一批由旧策略 $\pi_{\mathrm{old}}$ 生成的前缀、动作与优势估计 $A$（本节暂设采样器与旧策略一致，即 $\mu = \pi_{\mathrm{old}}$；异步不一致情形留待第 6 节单独展开）。省去位置下标，记单步似然比 $\rho = \pi_\theta(a \mid s)/\pi_{\mathrm{old}}(a \mid s) = \exp(\ell - \ell_{\mathrm{old}})$。由于 $\nabla_\theta \rho = \rho \nabla_\theta \ell = \rho g_a$，未裁剪的重要性加权策略损失及其梯度为：</p>
+
+        <div id="eq-19" class="eq-block">$$\nabla_\theta \rho = \rho g_a, \qquad \mathcal{L}_{\mathrm{PG}} = -\rho A, \qquad \nabla_\theta \mathcal{L}_{\mathrm{PG}} = -A \rho g_a. \tag{19}$$</div>
+
+        <p>在每轮刚采样完的初始点 $\theta = \theta_{\mathrm{old}}$ 处，$\rho = 1$，式 (19) 与同策略 REINFORCE 单步梯度完全重合。但当参数 $\theta$ 更新偏离 $\theta_{\mathrm{old}}$ 后，历史前缀 $s_t$ 的状态访问分布仍停留在 $\pi_{\mathrm{old}}$ 下，因此单步比率目标只是真实策略改进的<strong>局部代理目标</strong>，步长过大极易引发策略崩溃。</p>
+
+        <h3 id="differentiating-clipped-min">对裁剪 min 目标直接求导<a class="anchor" href="#differentiating-clipped-min" aria-hidden="true">#</a></h3>
+
+        <p>近端策略优化（Proximal Policy Optimization, PPO）通过悲观下界裁剪（Clipped Surrogate Objective）限制单步比率的偏离幅度<a class="cite" href="#ref-5">[5]</a>。将下界与上界统一记作 $l = 1 - \epsilon_-$、$u = 1 + \epsilon_+$（标准 PPO 取对称区间 $\epsilon_- = \epsilon_+ = \epsilon$；后文 DAPO 则放宽上界 $\epsilon_+ &gt; \epsilon_-$）。先把最大化目标写成 $F(\rho, A)$，按优势 $A$ 的正负号拆开，就能一眼看清负优势时不等号方向的反转：</p>
+
+        <div id="eq-20" class="eq-block">$$F(\rho, A) = \min\!\big\{\rho A,\; \operatorname{clip}(\rho, l, u)\,A\big\} = \begin{cases} A \min(\rho, u), & A \ge 0, \\ A \max(\rho, l), & A &lt; 0. \end{cases} \tag{20}$$</div>
+
+        <p>定义二值梯度门控指示函数 $m(\rho, A; l, u) \in \{0, 1\}$ 表示当前样本是否仍处于有梯度的活跃区内（拐点边界 $\rho = l, u$ 按具体框架 <code>torch.minimum</code> / <code>clamp</code> 次梯度约定取一侧，下式取区间内侧导数）：</p>
+
+        <div id="eq-21" class="eq-block">$$\begin{aligned}
+        m(\rho, A; l, u) &= \begin{cases}
+        0, & (A &gt; 0 \text{ 且 } \rho &gt; u) \;\text{或}\; (A &lt; 0 \text{ 且 } \rho &lt; l), \\
+        1, & \text{其他情形},
+        \end{cases} \\
+        \mathcal{L}_{\mathrm{PPO}}^{\mathrm{actor}} &= -F(\rho, A), \qquad \nabla_\theta \mathcal{L}_{\mathrm{PPO}}^{\mathrm{actor}} = -A \rho\,m(\rho, A; l, u)\,g_a.
+        \end{aligned} \tag{21}$$</div>
+
+        <p>式 (21) 揭示了 PPO-Clip 的精确几何含义：<strong>PPO 只截断已经顺着优势鼓励或抑制方向走得过远的更新，而对“走反了方向”的比率不做截断。</strong>举例而言，取对称区间 $[l, u] = [0.8, 1.2]$，当前似然比已升至 $\rho = 1.5$：</p>
+
+        <ul>
+            <li>若 $A = +1$（正优势样本，当前概率已比旧策略高出 $50\%$，超过上限 $1.2$），损失被锁定在常数 $-1.2$，门控 $m = 0$，<strong>梯度直接归零</strong>，阻止继续推高该动作概率；</li>
+            <li>若 $A = -1$（负优势样本，本应压低概率却反而升到了 $1.5$），$\min(-1.5, -1.2) = -1.5$ 选中未裁剪支路，损失为 $+1.5$，门控 $m = 1$，产生完整负向恢复梯度 $+1.5 g_a$ 将失控概率拉回信任区间。</li>
+        </ul>
+
+        <p>下面（<strong>算例 2</strong>）将 PPO-Clip 与截断重要性采样（Truncated Importance Sampling, TIS，权重上限设为 $C = 2$，详见第 6.4 节）在同一组比率下对 logprob 的负梯度系数 $c = -\partial \mathcal{L}/\partial \ell$ 并列对比：</p>
+
+        <div class="table-wrap">
+        <table>
+            <thead>
+                <tr><th>概率比率 $\rho$</th><th>PPO-Clip（$A = +1$）</th><th>PPO-Clip（$A = -1$）</th><th>TIS（$A = +1$）</th><th>TIS（$A = -1$）</th></tr>
+            </thead>
+            <tbody>
+                <tr><th scope="row">$0.5$</th><td>$+0.5$</td><td>$0$</td><td>$+0.5$</td><td>$-0.5$</td></tr>
+                <tr><th scope="row">$1.0$</th><td>$+1.0$</td><td>$-1.0$</td><td>$+1.0$</td><td>$-1.0$</td></tr>
+                <tr><th scope="row">$1.5$</th><td>$0$</td><td>$-1.5$</td><td>$+1.5$</td><td>$-1.5$</td></tr>
+                <tr><th scope="row">$3.0$</th><td>$0$</td><td>$-3.0$</td><td>$+2.0$</td><td>$-2.0$</td></tr>
+            </tbody>
+        </table>
+        </div>
+
+        <p>还需澄清一个常见困惑：即便 PPO 在 $\rho &gt; 1.2$（$A &gt; 0$）时将当前位置的直接策略梯度门控置零，训练日志中仍经常观察到部分 token 的比率继续飘到 $2.0$ 甚至更高。原因在于 $m = 0$ 仅切断了<strong>当前时间步对该 token 的直接梯度贡献</strong>，而同一批次中其他上下文位置通过共享 Transformer 权重产生的参数更新、以及 KL 散度或熵正则项，依然会间接改变该动作的输出概率。</p>
+
+        <h3 id="critic-kl-entropy">价值裁剪、参考 KL 散度与熵正则的梯度<a class="anchor" href="#critic-kl-entropy" aria-hidden="true">#</a></h3>
+
+        <p>在完整的 RLHF（Reinforcement Learning from Human Feedback，基于人类反馈的强化学习）训练目标中，Actor 策略项通常还伴随价值函数裁剪损失、相对于参考模型 $\pi_{\mathrm{ref}}$ 的 KL 正则项以及策略熵奖励项。</p>
+
+        <p>设旧价值预测为 $v_0 = V_t$，当前 Critic 输出为 $v = V_\psi(s_t)$，回归目标为 $Y = \hat{G}_t^\lambda$。定义围绕旧预测裁剪后的价值 $v_c = v_0 + \operatorname{clip}(v - v_0, -\epsilon_V, \epsilon_V)$，常见实现取未裁剪平方误差 $D = (v - Y)^2$ 与裁剪后平方误差 $D_c = (v_c - Y)^2$ 中的较大者：</p>
+
+        <div id="eq-22" class="eq-block">$$\mathcal{L}_V = \frac{1}{2}\max(D, D_c), \qquad \nabla_\psi \mathcal{L}_V = \begin{cases} (v - Y)\nabla_\psi v, & D &gt; D_c, \\ (v_c - Y)\mathbf{1}_{\{|v - v_0| &lt; \epsilon_V\}}\nabla_\psi v, & D &lt; D_c. \end{cases} \tag{22}$$</div>
+
+        <p>未越过 $\epsilon_V$ 边界时 $D = D_c$，退化为普通均方误差梯度。另一方面，在固定前缀 $s_t$ 下，若直接在全词表分布上解析计算前向 KL 散度 $K = D_{\mathrm{KL}}(\pi_\theta \,\|\, \pi_{\mathrm{ref}})$ 与香农熵（Shannon Entropy）$H(\pi_\theta)$，求导过程中由对数内部 $\nabla_\theta \pi_v$ 产生的常数项 $\sum_v \pi_v g_v$ 再次由式 (6) 精确消去：</p>
+
+        <div id="eq-23" class="eq-block">$$\begin{aligned}
+        K &= \sum_{v \in \mathcal{V}} \pi_v \log \frac{\pi_v}{\pi_{\mathrm{ref},v}}, & \nabla_\theta K &= \sum_{v \in \mathcal{V}} \pi_v \log \frac{\pi_v}{\pi_{\mathrm{ref},v}}\,g_v, \\
+        H &= -\sum_{v \in \mathcal{V}} \pi_v \log \pi_v, & \nabla_\theta H &= -\sum_{v \in \mathcal{V}} \pi_v \log \pi_v\,g_v.
+        \end{aligned} \tag{23}$$</div>
+
+        <p>以 $\langle \cdot \rangle$ 表示有效生成位置上的批次平均，当 Actor（参数 $\theta$）与 Critic（参数 $\psi$）使用独立网络（不共享主干参数）时，标准 RLHF 联合损失及其各自梯度为：</p>
+
+        <div id="eq-24" class="eq-block">$$\begin{aligned}
+        \mathcal{L}_{\mathrm{RLHF}} &= \big\langle -F(\rho, A) + c_V \mathcal{L}_V - c_H H + \beta K \big\rangle, \\
+        \nabla_\theta \mathcal{L}_{\mathrm{RLHF}} &= \big\langle -A \rho m\,g_a - c_H \nabla_\theta H + \beta \nabla_\theta K \big\rangle, \qquad \nabla_\psi \mathcal{L}_{\mathrm{RLHF}} = c_V \big\langle \nabla_\psi \mathcal{L}_V \big\rangle.
+        \end{aligned} \tag{24}$$</div>
+
+        <p>这里需严格区分两个容易混用的锚点策略：<strong>旧策略 $\pi_{\mathrm{old}}$</strong> 为近端裁剪比率 $\rho$ 提供分母，每轮（或每数步）随采样滚动更新；<strong>参考策略 $\pi_{\mathrm{ref}}$</strong>（通常为初始 SFT 模型）为 KL 正则提供长期防遗忘锚点，在整场训练中保持冻结或极低频同步。此外，式 (24) 将 KL 作为可微正则项直接对当前词表分布求导；另一种常见实现是将单步采样对数比 $\beta \log(\pi_{\mathrm{old},a}/\pi_{\mathrm{ref},a})$ 先从即时奖励 $r_t$ 中扣除再送入 GAE，此时 KL 惩罚改走优势标量 $A$ 影响已采样动作，梯度路径与全词表解析式 (23) 并不相同。为聚焦核心差异，下文横向对比均只保留 Actor 的策略主项。</p>
+
+        <h2 id="group-relative-methods">无 Critic 组方法：RLOO、GRPO、Dr. GRPO 与 DAPO<a class="anchor" href="#group-relative-methods" aria-hidden="true">#</a></h2>
+
+        <p>在大规模 LLM 推理强化学习中，维护一个与策略模型同规模的 Critic 网络不仅令显存与训练算力翻倍，在仅有终局结果打分（Outcome Supervision）的长思维链上也很难学准中间 token 价值。由此催生了以<strong>同一提示下的组采样均值</strong>替代 Critic 基线的一系列无 Critic（Critic-Free）算法。</p>
+
+        <h3 id="rloo-vs-group-mean">RLOO 的无偏性与组均值的有限样本缩放<a class="anchor" href="#rloo-vs-group-mean" aria-hidden="true">#</a></h3>
+
+        <p>对同一个提示 $x$ 独立同分布地采样 $N &gt; 1$ 条完整回答 $\{y_1, \dots, y_N\}$，获得终局评分 $\{R_1, \dots, R_N\}$。留一法 REINFORCE（REINFORCE Leave-One-Out, RLOO）在计算第 $i$ 条回答的基线 $b_{-i}$ 时显式排除第 $i$ 条回答自身<a class="cite" href="#ref-7">[7]</a>。记第 $i$ 条回答的序列总 Score 为 $S_i = \sum_{t=0}^{T_i-1} g_{it}$：</p>
+
+        <div id="eq-25" class="eq-block">$$\begin{aligned}
+        b_{-i} &= \frac{1}{N - 1}\sum_{j \ne i} R_j, \qquad A_i^{\mathrm{loo}} = R_i - b_{-i}, \\
+        \mathcal{L}_{\mathrm{RLOO}} &= -\frac{1}{N}\sum_{i=1}^{N} \operatorname{sg}\!\left[A_i^{\mathrm{loo}}\right] \sum_{t=0}^{T_i-1} \ell_{it}, \qquad \nabla_\theta \mathcal{L}_{\mathrm{RLOO}} = -\frac{1}{N}\sum_{i=1}^{N} A_i^{\mathrm{loo}} S_i.
+        \end{aligned} \tag{25}$$</div>
+
+        <p>在同策略采样、按整条序列对数概率直接求和且不施加裁剪的条件下，给定提示 $x$ 与其余 $N-1$ 条独立样本后，$b_{-i}$ 与第 $i$ 条轨迹完全条件独立；由 $\mathbb{E}[S_i \mid x] = 0$ 可知基线项期望严格为零，因此 RLOO 是真实策略梯度 $\nabla_\theta J(\theta)$ 的<strong>严格无偏估计</strong>。</p>
+
+        <p>若改用<strong>包含自身</strong>的整组样本均值 $\bar{R} = \frac{1}{N}\sum_{j=1}^{N} R_j$ 做中心化，令 $B_i = R_i - \bar{R}$，展开代数关系可以发现，它与留一法优势 $A_i^{\mathrm{loo}}$ 在每一个具体样本批次上都精确相差常数因子 $\frac{N-1}{N}$：</p>
+
+        <div id="eq-26" class="eq-block">$$\begin{aligned}
+        B_i &= R_i - \frac{R_i + (N - 1)b_{-i}}{N} = \frac{N - 1}{N}\,A_i^{\mathrm{loo}}, \\
+        \mathcal{L}_{\mathrm{group}} &= -\frac{1}{N}\sum_{i=1}^{N} \operatorname{sg}[B_i]\sum_{t=0}^{T_i-1} \ell_{it}, \qquad \nabla_\theta \mathcal{L}_{\mathrm{group}} = -\frac{1}{N}\sum_{i=1}^{N} B_i S_i = \frac{N - 1}{N}\,\nabla_\theta \mathcal{L}_{\mathrm{RLOO}}.
+        \end{aligned} \tag{26}$$</div>
+
+        <p>注意式 (26) 并非期望意义下的近似，而是<strong>逐批次恒成立的精确代数恒等式</strong>。当组大小 $N$ 固定时，包含自身的组均值中心化仅仅相当于把有效学习率缩小了 $\frac{N-1}{N}$ 倍（例如 $N=8$ 时为 $7/8$），方向仍完全无偏。然而一旦在此基础上继续除以<strong>依赖本组样本的组内标准差 $\sigma_R$</strong> 或<strong>依赖单条样本长度的 $T_i$</strong>，分子分母之间的统计独立性即被打破，不能再直接套用上述无偏性结论。</p>
+
+        <h3 id="grpo-three-factors">GRPO 同时引入的三项缩放<a class="anchor" href="#grpo-three-factors" aria-hidden="true">#</a></h3>
+
+        <p>DeepSeekMath 提出的组相对策略优化（Group Relative Policy Optimization, GRPO）在组均值中心化之上同时引入了三项设计：除以组内奖励标准差 $\sigma_R$（配防除零小常数 $\eta$）、将整条回答的标量优势 $A_i$ 广播到该回答的每一个 token 位置执行 PPO 逐位置裁剪、以及先按单条回答长度 $T_i$ 求平均再在组内求平均<a class="cite" href="#ref-6">[6]</a>。记 $A_i = \frac{R_i - \bar{R}}{\sigma_R + \eta}$，$F_{it}(A) = F(\rho_{it}, A)$，$m_{it}(A) = m(\rho_{it}, A; l, u)$，其策略损失与真实梯度为：</p>
+
+        <div id="eq-27" class="eq-block">$$\begin{aligned}
+        \mathcal{L}_{\mathrm{GRPO}} &= -\frac{1}{N}\sum_{i=1}^{N}\frac{1}{T_i}\sum_{t=0}^{T_i-1} F_{it}(A_i), \\
+        \nabla_\theta \mathcal{L}_{\mathrm{GRPO}} &= -\frac{1}{N}\sum_{i=1}^{N}\sum_{t=0}^{T_i-1} \underbrace{\frac{R_i - \bar{R}}{(\sigma_R + \eta)\,T_i}}_{\text{组难度与长度缩放}}\;\underbrace{\rho_{it}\,m_{it}(A_i)}_{\text{逐位置比率与门控}}\,g_{it}.
+        \end{aligned} \tag{27}$$</div>
+
+        <p>观察式 (27) 的括号分解可以清楚看到两类系统偏差来源：</p>
+
+        <ul>
+            <li><strong>难度重加权效应（$\sigma_R$ 分母）</strong>：极易题（大多数回答全对）或极难题（大多数回答全错）的组内标准差 $\sigma_R$ 极小，除以 $\sigma_R$ 会显著放大这些近乎同质提示组的梯度权重；</li>
+            <li><strong>回答长度偏好偏差（$1/T_i$ 分母）</strong>：即便在每轮第 1 次梯度更新、所有 $\rho_{it} = 1$ 且未触发任何裁剪时，系数中的 $1/T_i$ 也会改变同组长短回答的相对影响力——对于<strong>正优势（正确回答）</strong>，越短的回答单 token 获得的鼓励权重越大（偏好简短正确回答）；而对于<strong>负优势（错误回答）</strong>，越长的错误回答单 token 受到的惩罚反而被 $1/T_i$ 稀释得越弱，容易诱发错误回答的无效冗长膨胀<a class="cite" href="#ref-8">[8]</a>。</li>
+        </ul>
+
+        <h3 id="dr-grpo-constant-denom">Dr. GRPO：固定长度分母<a class="anchor" href="#dr-grpo-constant-denom" aria-hidden="true">#</a></h3>
+
+        <p>针对上述两项偏差，Dr. GRPO（<em>Understanding R1-Zero-Like Training: A Critical Perspective</em>，意为“修正版 GRPO / GRPO Done Right”）移除了组标准差缩放 $\sigma_R$，并将原本随样本变化的长度分母 $T_i$ 替换为与实际生成长度无关的全局固定常数 $L_0$（例如最大生成上下文预算），同时保留相同的逐位置 PPO 裁剪<a class="cite" href="#ref-8">[8]</a>：</p>
+
+        <div id="eq-28" class="eq-block">$$\mathcal{L}_{\mathrm{Dr.GRPO}} = -\frac{1}{N L_0}\sum_{i=1}^{N}\sum_{t=0}^{T_i-1} F_{it}(B_i), \qquad \nabla_\theta \mathcal{L}_{\mathrm{Dr.GRPO}} = -\frac{1}{N L_0}\sum_{i=1}^{N}\sum_{t=0}^{T_i-1} B_i\,\rho_{it}\,m_{it}(B_i)\,g_{it}. \tag{28}$$</div>
+
+        <p>在刚采样完的同策略初始点（$\rho_{it} = 1, m_{it} = 1$）处，式 (28) 的梯度退化为 $-\frac{1}{N L_0}\sum_i B_i S_i$，与式 (26) 及无偏 RLOO 仅相差固定常数比例因子，彻底消除了同策略起点处的长度偏差；进入多步离策略更新发生比率偏移或触发裁剪后，无偏等价关系则不再自动保持。</p>
+
+        <h3 id="dapo-token-mean">DAPO：批次有效 Token 平均与非对称裁剪<a class="anchor" href="#dapo-token-mean" aria-hidden="true">#</a></h3>
+
+        <p>DAPO（Decoupled Clip and Dynamic Sampling Policy Optimization）从大规模长思维链训练稳定性出发，组合了四项改进：解耦非对称裁剪（Clip-Higher，保持下界 $\epsilon_- = 0.2$ 不变而将上界放宽至 $\epsilon_+ = 0.28$，避免低概率探索 token 过早撞上 $1.2\times$ 天花板丧失梯度）、过滤组内全对或全错提示的动态采样（Dynamic Sampling）、软性超长奖励惩罚，以及<strong>在整批所有有效生成 token 总数 $D = \sum_{i=1}^{N} T_i$ 上统一取平均的 Token-Level Loss</strong><a class="cite" href="#ref-9">[9]</a>。记非对称上下界对应的裁剪函数与门控为 $F^+_{it}, m^+_{it}$，单看策略主项：</p>
+
+        <div id="eq-29" class="eq-block">$$\mathcal{L}_{\mathrm{DAPO}} = -\frac{1}{D}\sum_{i=1}^{N}\sum_{t=0}^{T_i-1} F^+_{it}(A_i), \qquad \nabla_\theta \mathcal{L}_{\mathrm{DAPO}} = -\frac{1}{D}\sum_{i=1}^{N}\sum_{t=0}^{T_i-1} A_i\,\rho_{it}\,m^+_{it}(A_i)\,g_{it}. \tag{29}$$</div>
+
+        <p>用一个最小双样本算例即可直观区分 GRPO、Dr. GRPO 与 DAPO 三种分母的行为差异。设同一提示采样 $N = 2$ 条回答：短回答长 $T_1 = 2$、正确（$R_1 = 1$）；长回答长 $T_2 = 8$、错误（$R_2 = 0$）。此时组均值 $\bar{R} = 0.5$，中心化奖励 $B_1 = +0.5, B_2 = -0.5$，组总体标准差 $\sigma_R = 0.5$（忽略 $\eta$ 后标准化优势 $A_1 = +1, A_2 = -1$）。取首次更新 $\rho_{it} = 1$，固定长度预算 $L_0 = 8$，总有效 token 数 $D = 2 + 8 = 10$。下表列出直接乘在<strong>每个 token Score $g_{it}$</strong> 前的负梯度系数 $c_{it}$：</p>
+
+        <div class="table-wrap">
+        <table>
+            <thead>
+                <tr><th>方法</th><th>短正确回答 $c_{1t}$（$T_1 = 2$）</th><th>长错误回答 $c_{2t}$（$T_2 = 8$）</th><th>两条回答系数和（$\sum_t c_{1t},\; \sum_t c_{2t}$）</th></tr>
+            </thead>
+            <tbody>
+                <tr><th scope="row">GRPO（式 (27)）</th><td>$+0.2500$</td><td>$-0.0625$</td><td>$+0.50,\; -0.50$</td></tr>
+                <tr><th scope="row">Dr. GRPO（式 (28)）</th><td>$+0.03125$</td><td>$-0.03125$</td><td>$+0.0625,\; -0.25$</td></tr>
+                <tr><th scope="row">DAPO（式 (29)）</th><td>$+0.1000$</td><td>$-0.1000$</td><td>$+0.20,\; -0.80$</td></tr>
+            </tbody>
+        </table>
+        </div>
+
+        <p>对比十分清晰：GRPO 强制两条回答的<strong>整句系数总和</strong>绝对值相等（均为 $0.50$），代价是长错误回答里每个错误 token 只分到四分之一的惩罚强度（$-0.0625$）；Dr. GRPO 与 DAPO 则赋予<strong>每一个有效 token</strong> 相等的单位奖惩强度，长错误回答因占用了更多 token 而承受成比例增大的总惩罚（二者区别在于 Dr. GRPO 的分母 $N L_0$ 跨批次恒定，而 DAPO 的分母 $D$ 随当批平均回答长度动态浮动）。需注意实际参数梯度为 $-\sum_{i,t} c_{it} g_{it}$，因各位置的向量 $g_{it}$ 方向与模长不同，标量系数之和不能直接等同于最终参数梯度范数。</p>
+
+        <h2 id="gspo-sequence-ratio">GSPO 如何改变序列中每个 Token 的梯度<a class="anchor" href="#gspo-sequence-ratio" aria-hidden="true">#</a></h2>
+
+        <p>无论 GRPO、Dr. GRPO 还是 DAPO，都是在<strong>句子级别</strong>给出奖励与优势 $A_i$，却在<strong>单个 token 级别</strong>分别计算重要性比率 $\rho_{it}$ 并独立裁剪。当长序列在多步更新中只有少数关键分叉 token 概率显著变化、或大规模稀疏混合专家模型（MoE）发生专家路由跳变导致个别位置 $\rho_{it}$ 剧烈抖动时，逐 token 裁剪会频繁产生局部噪声截断。为此，Qwen 团队提出的组序列策略优化（Group Sequence Policy Optimization, GSPO）将重要性比率与裁剪门控同步提升到了<strong>序列级别</strong><a class="cite" href="#ref-10">[10]</a>。</p>
+
+        <p>首先必须严格区分文献中常被统称为“序列比率（Sequence Ratio）”的两个截然不同的量：由自回归概率链式法则，整条回答的<strong>精确序列似然比</strong> $\rho_i^{\mathrm{full}}$ 是各位置比率的连乘积；而 GSPO 实际采用的是对连乘积开 $T_i$ 次方根的<strong>长度几何平均比率</strong> $q_i$（等价于对数似然比在时间维取算术平均后再取指数）：</p>
+
+        <div id="eq-30" class="eq-block">$$\begin{aligned}
+        \rho_i^{\mathrm{full}} &= \frac{\pi_\theta(y_i \mid x)}{\pi_{\mathrm{old}}(y_i \mid x)} = \prod_{t=0}^{T_i-1} \rho_{it}, \\
+        q_i = \rho_i^{\mathrm{seq}} &= \big(\rho_i^{\mathrm{full}}\big)^{1/T_i} = \exp\!\left(\frac{1}{T_i}\sum_{t=0}^{T_i-1}\big(\ell_{it} - \ell_{it}^{\mathrm{old}}\big)\right).
+        \end{aligned} \tag{30}$$</div>
+
+        <p>为什么要开 $1/T_i$ 次方？设一条长 $T_i = 1{,}000$ 的回答中每个位置的概率仅上浮 $1\%$（$\rho_{it} = 1.01$），精确连乘比率会指数爆炸至 $\rho_i^{\mathrm{full}} = 1.01^{1000} \approx 20{,}959$，任何固定裁剪区间都会瞬间失效；取几何平均后 $q_i = 1.01$ 则与序列长度彻底解耦（代价是 $q_i$ 不再满足第 6.2 节的精确轨迹换测度等式）。</p>
+
+        <p>对 $q_i$ 直接关于参数 $\theta$ 求导，就能看出为何 GSPO 虽然在句子级定义损失，梯度中却自然浮现出 $1/T_i$ 的长度平均因子：</p>
+
+        <div id="eq-31" class="eq-block">$$\begin{aligned}
+        \nabla_\theta q_i &= q_i \nabla_\theta \!\left(\frac{1}{T_i}\sum_{t=0}^{T_i-1} \ell_{it}\right) = \frac{q_i}{T_i}\sum_{t=0}^{T_i-1} g_{it}, \\
+        \mathcal{L}_{\mathrm{GSPO}} &= -\frac{1}{N}\sum_{i=1}^{N} F(q_i, A_i), \qquad \nabla_\theta \mathcal{L}_{\mathrm{GSPO}} = -\frac{1}{N}\sum_{i=1}^{N}\frac{A_i\,q_i\,m(q_i, A_i; l, u)}{T_i}\sum_{t=0}^{T_i-1} g_{it}.
+        \end{aligned} \tag{31}$$</div>
+
+        <p>将 GRPO（式 (27)）与 GSPO（式 (31)）在单个位置上的负对数概率偏导系数 $c_{it}$ 并排写出，两者的全部数学差异就浓缩在比率与门控的粒度上：</p>
+
+        <div id="eq-32" class="eq-block">$$c_{it}^{\mathrm{GRPO}} = \frac{A_i}{N T_i}\,\rho_{it}\,m(\rho_{it}, A_i; l, u), \qquad c_{it}^{\mathrm{GSPO}} = \frac{A_i}{N T_i}\,q_i\,m(q_i, A_i; l, u). \tag{32}$$</div>
+
+        <p>考察单条两步回答（$N = 1, T = 2$，<strong>算例 3</strong>），共用裁剪区间 $[0.8, 1.2]$，设两步的单 token 比率恰好一升一降：$\rho_1 = 2.0$、$\rho_2 = 0.5$。此时序列几何平均比率恰好互相抵消为 $q = \sqrt{2.0 \times 0.5} = 1.0 \in [0.8, 1.2]$：</p>
+
+        <div class="table-wrap">
+        <table>
+            <thead>
+                <tr><th>序列优势 $A$</th><th>GRPO 位置 1 ($c_1$)</th><th>GRPO 位置 2 ($c_2$)</th><th>GSPO 位置 1 ($c_1$)</th><th>GSPO 位置 2 ($c_2$)</th></tr>
+            </thead>
+            <tbody>
+                <tr><th scope="row">$+1$</th><td>$0$（因 $\rho_1 = 2 &gt; 1.2$ 被裁）</td><td>$+0.25$</td><td>$+0.50$</td><td>$+0.50$</td></tr>
+                <tr><th scope="row">$-1$</th><td>$-1.00$</td><td>$0$（因 $\rho_2 = 0.5 &lt; 0.8$ 被裁）</td><td>$-0.50$</td><td>$-0.50$</td></tr>
+            </tbody>
+        </table>
+        </div>
+
+        <p>在采样刚结束的首次更新点（所有 $\rho_{it} = 1 \implies q_i = 1$），GRPO 与 GSPO 的一阶梯度完全相等；一旦进入后续多步小批次更新，GRPO 会单独关停越界 token 并按各自的 $\rho_{it}$ 非均匀加权剩余位置，而 GSPO 则以整句平均漂移 $q_i$ 作为统一门控，对句内所有 token 施加等权更新（要么整句保留，要么整句同时截断）。</p>
+
+        <h3 id="gspo-token-stopgrad">GSPO-token 的 Stop-Gradient 构造<a class="anchor" href="#gspo-token-stopgrad" aria-hidden="true">#</a></h3>
+
+        <p>如果既有序列级的稳定比率 $q_i$，又需要在多轮工具调用或过程奖励（Process Reward）场景下为同一条轨迹的不同位置赋予<strong>逐位置变化的优势 $A_{it}$</strong>，直接把同一个可微的 $q_i$ 乘上各位置不同的 $A_{it}$ 求和会把整句所有位置的优势混杂进每一个 $g_{it}$ 的梯度里。为此，GSPO 论文同时给出了 <code>GSPO-token</code> 变体<a class="cite" href="#ref-10">[10]</a>，利用 <code>stop-gradient</code> 构造一个“前向取值恒等于序列比率 $q_i$、反向导数仅流经当前位置 $\ell_{it}$”的代理比率 $\tilde{q}_{it}$：</p>
+
+        <div id="eq-33" class="eq-block">$$\begin{aligned}
+        \tilde{q}_{it} &= \exp\!\big(\operatorname{sg}[\log q_i] + \ell_{it} - \operatorname{sg}[\ell_{it}]\big), \qquad \nabla_\theta \tilde{q}_{it} = q_i g_{it}, \\
+        \mathcal{L}_{\mathrm{GSPO\text{-}token}} &= -\frac{1}{N}\sum_{i=1}^{N}\frac{1}{T_i}\sum_{t=0}^{T_i-1} F(\tilde{q}_{it}, A_{it}), \\
+        \nabla_\theta \mathcal{L}_{\mathrm{GSPO\text{-}token}} &= -\frac{1}{N}\sum_{i=1}^{N}\frac{q_i}{T_i}\sum_{t=0}^{T_i-1} A_{it}\,m(q_i, A_{it}; l, u)\,g_{it}.
+        \end{aligned} \tag{33}$$</div>
+
+        <p>很容易验证：当整条回答共享标量优势 $A_{it} \equiv A_i$ 时，式 (33) 的梯度与式 (31) 的序列级 GSPO 逐项完全一致；而当 $A_{it}$ 随时间步变化时，每个 token 又能独立按自身优势符号决定更新方向。</p>
+
+        <h3 id="autograd-check-grpo-gspo">用自动微分核对 GRPO 与 GSPO 系数<a class="anchor" href="#autograd-check-grpo-gspo" aria-hidden="true">#</a></h3>
+
+        <p>下面用一段极简的 PyTorch 代码同时实现 GRPO 与 GSPO 的 Actor 损失，并直接在 <code>logp</code> 张量上调用 <code>torch.autograd.grad</code> 精确复现算例 3 的梯度系数（输入形状为 <code>[B, T]</code>，仅存储已采样动作的对数概率）：</p>
+
+        <pre><code class="language-python">import torch
+
+def actor_loss(logp, old_logp, adv, mask, mode, eps=0.2):
+    m = mask.bool()
+    n = m.sum(-1, keepdim=True).clamp_min(1)
+    d = (logp.float() - old_logp.detach().float()).masked_fill(~m, 0.0)
+    A = adv.detach().reshape(-1, 1)
+    if mode == "grpo":
+        ratio = d.exp()                                  # [B, T] 逐 token 似然比
+    elif mode == "gspo":
+        ratio = (d.sum(-1, keepdim=True) / n).exp()      # [B, 1] 序列几何平均比率
+    else:
+        raise ValueError(mode)
+    obj = torch.minimum(ratio * A, ratio.clamp(1.0 - eps, 1.0 + eps) * A)
+    if mode == "grpo":
+        obj = (obj * m).sum(-1, keepdim=True) / n
+    return -obj.mean()
+
+# 直接在 logprob 张量上验证算例 3（比率为 2.0 和 0.5，A = +1）
+old = torch.log(torch.tensor([[0.25, 0.50]]))
+lp = torch.log(torch.tensor([[0.50, 0.25]])).requires_grad_()
+mask = torch.ones_like(lp, dtype=torch.bool)
+for mode, expected in [("grpo", [0.0, 0.25]), ("gspo", [0.5, 0.5])]:
+    loss = actor_loss(lp, old, torch.ones(1), mask, mode, eps=0.2)
+    grad, = torch.autograd.grad(loss, lp)
+    torch.testing.assert_close(-grad[0], torch.tensor(expected))</code></pre>
+
+        <h2 id="off-policy-importance-sampling">采样器与训练器不一致时的离策略权重<a class="anchor" href="#off-policy-importance-sampling" aria-hidden="true">#</a></h2>
+
+        <p>前五节默认采样分布与旧策略完全重合（$\mu = \pi_{\mathrm{old}}$）。但在现代大规模 RL 后训练框架（如 verl、AReaL、OpenRLHF）中，采样推理端（Rollout Engine，通常运行 vLLM 或 SGLang）与训练反向端（Trainer Engine，运行 FSDP 或 Megatron-LM）在物理上彻底分离，导致<strong>训练器算出的概率几乎永远不严格等于采样器真正抽样时的概率</strong>。</p>
+
+        <h3 id="staleness-and-engine-gap">策略陈旧度与推理引擎差异<a class="anchor" href="#staleness-and-engine-gap" aria-hidden="true">#</a></h3>
+
+        <p>设某条样本在推理端由第 $k$ 版权重生成，记 $\mu_{\theta_k}$ 为推理引擎实际执行的采样分布，$\pi_{\theta_k}$ 为训练引擎加载同一份第 $k$ 版权重前向重算出的分布，$\pi_\theta$ 为训练引擎当前正在更新的最新策略。对于同一前缀与动作，真实离策略重要性比率 $\omega = \pi_\theta / \mu_{\theta_k}$ 可精确拆解为两个独立因子的乘积<a class="cite" href="#ref-11">[11]</a>：</p>
+
+        <div id="eq-34" class="eq-block">$$\omega = \frac{\pi_\theta}{\mu_{\theta_k}} = \underbrace{\frac{\pi_\theta}{\pi_{\theta_k}}}_{\text{策略陈旧度 (Policy Staleness / Lag)}} \cdot \underbrace{\frac{\pi_{\theta_k}}{\mu_{\theta_k}}}_{\text{训练—推理引擎数值与解码差异}}. \tag{34}$$</div>
+
+        <p>两项偏离 $1$ 的机理截然不同：</p>
+
+        <ul>
+            <li><strong>第一项（策略陈旧度）</strong>：源于异步流水线（Async Rollout）的权重延迟。例如推理端每完成 4 次优化器参数步才同步一次新权重，在忽略在途请求队列时，样本滞后版本差依次为 $0, 1, 2, 3$（注：仅做 4 步梯度累积 Gradient Accumulation 而未调用 <code>optimizer.step()</code> 改写权重时，不会产生策略版本滞后）。</li>
+            <li><strong>第二项（引擎与采样差异）</strong>：即便同步阻塞训练（版本差严格为 $0$），推理引擎采用的 FP8/INT8 权重量化、PagedAttention / FlashAttention 算子归约序差异、MoE 路由边界 tie-breaking，乃至解码端开启的温度缩放、Top-K / Top-P 截断过滤，都会令实际采样概率 $\mu_{\theta_k}$ 系统性偏离训练引擎重算的 $\pi_{\theta_k}$<a class="cite" href="#ref-11">[11]</a>。</li>
+        </ul>
+
+        <p>若进一步以本轮 PPO 冻结基准 $\pi_{\mathrm{old}}$ 为中间桥梁，还可写为 $\omega = \rho \cdot (\pi_{\mathrm{old}} / \mu)$。部分工程框架采用双层校正：先乘上静态修正系数 $\pi_{\mathrm{old}}/\mu$ 弥补推理引擎偏差，再用 PPO 裁剪比率 $\rho = \pi_\theta/\pi_{\mathrm{old}}$ 约束多步更新。切忌在两层同时乘入总比率 $\omega$，否则会把同一份偏移重复计入两次。</p>
+
+        <h3 id="exact-is-surrogates">精确重要性采样的两种等梯度损失<a class="anchor" href="#exact-is-surrogates" aria-hidden="true">#</a></h3>
+
+        <p>固定前缀 $s$，假设采样分布支撑集覆盖训练策略（即凡有 $\pi_v &gt; 0$ 必有 $\mu_v &gt; 0$）。对任意固定的动作评分函数 $f(a)$，重要性采样（Importance Sampling, IS）满足换测度恒等式 $\mathbb{E}_\pi[f(a)] = \sum_v \mu_v \frac{\pi_v}{\mu_v} f(v) = \mathbb{E}_\mu[\omega_a f(a)]$。</p>
+
+        <p>令 $A(a)$ 表示已固定的动作优势权重，局部最大化目标为 $J_s(\theta) = \sum_{v \in \mathcal{V}} \pi_v A(v)$。在自动微分实现中，下面两种代理损失的前向数值完全不同，但在任意参数点 $\theta$ 处给出<strong>严格相同的参数梯度</strong>：</p>
+
+        <div id="eq-35" class="eq-block">$$\begin{aligned}
+        \mathcal{L}_{\mathrm{IS}}^{(1)} &= -A \omega_a, \qquad \mathcal{L}_{\mathrm{IS}}^{(2)} = -A \operatorname{sg}[\omega_a]\,\ell_a, \\
+        \nabla_\theta \mathcal{L}_{\mathrm{IS}}^{(1)} &= \nabla_\theta \mathcal{L}_{\mathrm{IS}}^{(2)} = -A \omega_a g_a, \qquad \mathbb{E}_{a \sim \mu}\!\left[-\nabla_\theta \mathcal{L}_{\mathrm{IS}}^{(2)}\right] = \sum_{v \in \mathcal{V}} \pi_v A(v) g_v = \nabla_\theta J_s(\theta).
+        \end{aligned} \tag{35}$$</div>
+
+        <p>需要注意单步校正的作用边界：式 (35) 仅修正了<strong>当前时间步动作采样</strong>的分布偏移；倘若优势 $A$ 本身是由旧采样分布 $\mu$ 续写后续轨迹估计出来的，未来前缀的条件分布偏移并未被单步 $\omega_a$ 消除。若要对整条回答的终局奖励 $R(y)$ 做<strong>精确序列级换测度</strong>（在确定性状态转移且支撑集覆盖条件下），必须使用完整连乘重要性权重 $W(y) = \prod_{t=0}^{T-1} \omega_t$：</p>
+
+        <div id="eq-36" class="eq-block">$$W(y) = \prod_{t=0}^{T-1} \omega_t, \qquad \mathcal{L}_{\mathrm{traj}} = -R(y)\,\operatorname{sg}[W(y)]\sum_{t=0}^{T-1}\ell_t, \qquad \nabla_\theta \mathcal{L}_{\mathrm{traj}} = -R(y) W(y)\sum_{t=0}^{T-1} g_t. \tag{36}$$</div>
+
+        <p>由于长序列连乘 $W(y)$ 的方差随长度指数爆炸，实战中无法直接使用；而第 5 节 GSPO 采用的长度几何平均 $(\prod_t \rho_t)^{1/T}$ 虽然控制了数值尺度，却不满足式 (36) 的无偏换测度恒等式。</p>
+
+        <h3 id="missing-stopgrad-sign-flip">前向数值相同、梯度方向相反的陷阱<a class="anchor" href="#missing-stopgrad-sign-flip" aria-hidden="true">#</a></h3>
+
+        <p>工程编写式 (35) 的第二种损失 $\mathcal{L}_{\mathrm{IS}}^{(2)}$ 时，一个极隐蔽却致命的 Bug 是<strong>漏掉重要性权重 $\omega_a$ 上的 <code>stop-gradient</code>（<code>.detach()</code>）</strong>。一旦让梯度同时流经 $\omega_a$ 与 $\ell_a$，由乘积求导法则（$\nabla_\theta (\omega_a \ell_a) = (\nabla_\theta \omega_a)\ell_a + \omega_a \nabla_\theta \ell_a = \omega_a \ell_a g_a + \omega_a g_a$）会多出一项 $\ell_a$：</p>
+
+        <div id="eq-37" class="eq-block">$$\begin{aligned}
+        \mathcal{L}_{\mathrm{stop}} &= -A \operatorname{sg}[\omega_a]\,\ell_a, & \nabla_\theta \mathcal{L}_{\mathrm{stop}} &= -A \omega_a g_a, \\
+        \mathcal{L}_{\mathrm{live}} &= -A \omega_a \ell_a, & \nabla_\theta \mathcal{L}_{\mathrm{live}} &= -A \omega_a (1 + \ell_a)\,g_a.
+        \end{aligned} \tag{37}$$</div>
+
+        <p>代入一组常见数值即可看到后果有多严重：取正优势 $A = +1$，当前策略概率 $\pi_a = 0.10$，采样器概率 $\mu_a = 0.05$（即 $\omega_a = 2$）。此时两个损失函数在前向日志中打印出的 Loss 数值<strong>分毫不差</strong>，均为 $-1 \times 2 \times \ln(0.1) \approx +4.60517$。然而由于 $\ell_a = \ln(0.1) \approx -2.30259 &lt; -1$，导致 $1 + \ell_a \approx -1.30259 &lt; 0$，两者的真实参数梯度系数却分别为 <strong>$-2.00000\,g_a$（正确拉高正样本概率）与 $+2.60517\,g_a$（反向打压正样本概率）</strong>。只要概率满足 $\pi_a &lt; e^{-1} \approx 0.3679$，漏写 <code>detach()</code> 就会把梯度方向彻底翻反，而仅凭监控前向 Loss 曲线根本无法察觉。</p>
+
+        <h3 id="tis-mis-cispo-vs-ppo">TIS、MIS、CISPO 与 PPO-Clip 的梯度门控对比<a class="anchor" href="#tis-mis-cispo-vs-ppo" aria-hidden="true">#</a></h3>
+
+        <p>为了抑制离策略大比率 $\omega_a$ 引发的梯度爆炸，工业界常用三类将截断或掩码后的权重<strong>置于 <code>stop-gradient</code> 内</strong>乘上 $\ell_a$ 的估计量，并可与第 3 节直接对裁剪目标求导的 PPO-Clip 做统一对比<a class="cite" href="#ref-11">[11]</a><a class="cite" href="#ref-12">[12]</a><a class="cite" href="#ref-13">[13]</a>：</p>
+
+        <ul>
+            <li><strong>截断重要性采样（Truncated Importance Sampling, TIS）</strong>：将重要性比率封顶于常数上限 $C &gt; 1$，即 $w_T = \min(\omega_a, C)$；</li>
+            <li><strong>掩码重要性采样（Masked Importance Sampling, MIS）</strong>：直接丢弃比率落在信任区间 $[l_M, u_M]$ 之外的离群样本，即 $w_M = \omega_a \mathbf{1}_{\{l_M \le \omega_a \le u_M\}}$；</li>
+            <li><strong>裁剪重要性采样策略优化（Clipped Importance Sampling Policy Optimization, CISPO，MiniMax-M1 采用）</strong>：将相对于旧策略的双边裁剪比率 $w_C = \operatorname{clip}(\rho_a, l_C, u_C)$ 作为带 <code>stop-gradient</code> 的常数系数乘到 $\ell_a$ 上（MiniMax-M1 实验中将下界 $l_C$ 放宽至基本不触发截断，主要限制上界 $u_C$）<a class="cite" href="#ref-12">[12]</a>。</li>
+        </ul>
+
+        <p>四者的单步代理损失与真实梯度并列如下：</p>
+
+        <div id="eq-38" class="eq-block">$$\begin{aligned}
+        w_T &= \min(\omega_a, C), \qquad w_M = \omega_a \mathbf{1}_{\{l_M \le \omega_a \le u_M\}}, \qquad w_C = \operatorname{clip}(\rho_a, l_C, u_C), \\
+        \mathcal{L}_{\mathrm{TIS}} &= -A \operatorname{sg}[w_T]\,\ell_a, \qquad\quad \nabla_\theta \mathcal{L}_{\mathrm{TIS}} = -A w_T g_a, \\
+        \mathcal{L}_{\mathrm{MIS}} &= -A \operatorname{sg}[w_M]\,\ell_a, \qquad\quad \nabla_\theta \mathcal{L}_{\mathrm{MIS}} = -A w_M g_a, \\
+        \mathcal{L}_{\mathrm{CISPO}} &= -A \operatorname{sg}[w_C]\,\ell_a, \qquad\quad \nabla_\theta \mathcal{L}_{\mathrm{CISPO}} = -A w_C g_a, \\
+        \mathcal{L}_{\mathrm{PPO}} &= -F(\rho_a, A), \qquad\qquad\;\; \nabla_\theta \mathcal{L}_{\mathrm{PPO}} = -A \rho_a\,m(\rho_a, A; l, u)\,g_a.
+        \end{aligned} \tag{38}$$</div>
+
+        <p>为纯粹隔离梯度门控行为，设 $\mu = \pi_{\mathrm{old}}$，考察一个概率比率已大幅飘升至 $\rho_a = \omega_a = 20$ 的离群 token（例如稀有反思词概率从 $0.001$ 升至 $0.02$）。设 TIS 与 CISPO 上限均取 $2$，MIS 信任区间取 $[0.5, 5]$，标准 PPO-Clip 区间取 $[0.8, 1.2]$（忽略外层批次平均分母）：</p>
+
+        <div class="table-wrap">
+        <table>
+            <thead>
+                <tr><th>单步更新方法</th><th>正优势 $A = +1$ 时的负梯度系数 $c$</th><th>负优势 $A = -1$ 时的负梯度系数 $c$</th></tr>
+            </thead>
+            <tbody>
+                <tr><th scope="row">未校正更新（$\rho \equiv 1$）</th><td>$+1$</td><td>$-1$</td></tr>
+                <tr><th scope="row">精确重要性采样（Exact IS）</th><td>$+20$</td><td>$-20$</td></tr>
+                <tr><th scope="row">截断重要性采样（TIS，$C = 2$）</th><td>$+2$</td><td>$-2$</td></tr>
+                <tr><th scope="row">掩码重要性采样（MIS，$[0.5, 5]$）</th><td>$0$</td><td>$0$</td></tr>
+                <tr><th scope="row">裁剪重要性采样（CISPO，$u_C = 2$）</th><td>$+2$</td><td>$-2$</td></tr>
+                <tr><th scope="row">近端策略裁剪（PPO-Clip，$[0.8, 1.2]$）</th><td>$0$</td><td>$-20$</td></tr>
+            </tbody>
+        </table>
+        </div>
+
+        <p>这张表把为什么同样在代码里调用了 <code>clamp</code>，CISPO / TIS 与 PPO-Clip 的训练动力学却截然不同讲得一清二楚：<strong>直接对 <code>clamp</code> 后的比率求导（PPO-Clip），越过上界后进入常数平台区，正优势样本梯度彻底归零，而负优势样本则完全不截断地承受 $-20$ 倍回拉；反之，将 <code>clamp</code> 后的比率 <code>detach</code> 作常数权重乘在 $\ell_a$ 上（TIS / CISPO），正负优势越界后均不会丢失该 token 的学习信号，而是以封顶幅度 $\pm 2$ 温和持续更新</strong>（这也是 MiniMax-M1 指出 CISPO 能避免低概率关键推理分支 token 被 PPO 单步裁死的原因<a class="cite" href="#ref-12">[12]</a>）。</p>
+
+        <figure class="interactive-fig" id="fig-clip-and-ratios">
+            <div class="story-player" data-story="clip-ratios" data-lang="zh-CN" role="region" aria-label="策略梯度门控与序列聚合三幕式交互演示：第 1 幕对比 PPO-Clip、TIS / CISPO 与 MIS 的代理目标曲线及有效负梯度权重；第 2 幕复现算例 3 中 GRPO 逐位置裁剪与 GSPO 序列几何平均比率的单位置系数；第 3 幕对比 GRPO、Dr. GRPO 与 DAPO 在长短回答上的单 Token 权重与整句系数和">
+                <noscript><p class="story-noscript">请启用 JavaScript 以交互对比 PPO-Clip、TIS / CISPO、MIS 与 GRPO / GSPO 的梯度系数。</p></noscript>
+            </div>
+            <figcaption>图 2：策略梯度门控与序列聚合对比演示。（1）对比 PPO-Clip（越界梯度归零）与 TIS / CISPO（截断权重置于 stop-gradient 内，越界仍保持恒定梯度系数）及 MIS；（2）复现算例 3 中 GRPO 逐位置裁剪与 GSPO 序列几何平均比率的梯度差异；（3）对比 GRPO、Dr. GRPO 与 DAPO 在长短回答上的单 Token 权重分配。</figcaption>
+        </figure>
+
+        <h2 id="score-centering">Score Centering 的数学起源<a class="anchor" href="#score-centering" aria-hidden="true">#</a></h2>
+
+        <h3 id="reward-shift-exposes-drift">常数奖励平移如何暴露梯度漂移<a class="anchor" href="#reward-shift-exposes-drift" aria-hidden="true">#</a></h3>
+
+        <p>第 6 节的 TIS、MIS 和未校正更新虽然控制了大比率方差，却在无意间破坏了第 1.2 节最重要的同策略性质——Score 零均值恒等式。</p>
+
+        <p>固定前缀 $s$，用只依赖概率比、与奖励无关的通用权重函数 $w_v = f(\pi_v / \mu_v)$ 统一概括精确 IS（$f(u)=u$）、TIS（$f(u)=\min(u, C)$）、MIS（$f(u)=u\mathbf{1}_{\{l_M \le u \le u_M\}}$）以及未校正离策略更新（$f(u)=1$）。记加权 Score 向量为 $h_v = w_v g_v$，其在<strong>实际采样分布 $\mu$</strong> 下的条件期望记为 $\bar{h}_\mu = \mathbb{E}_{a \sim \mu}[h_a \mid s] = \sum_{v \in \mathcal{V}} \mu_v w_v g_v$。令 $A$ 表示传入策略损失的标量信号（可以是原始奖励，也可以是算好的优势估计），将期望负梯度 $U(A) = \mathbb{E}_{a \sim \mu}[A h_a \mid s]$ 按协方差展开，并考察给所有动作的 $A$ 同时加上常数 $b$ 的平移效应<a class="cite" href="#ref-13">[13]</a><a class="cite" href="#ref-17">[17]</a>：</p>
+
+        <div id="eq-39" class="eq-block">$$\begin{aligned}
+        U(A) &= \mathbb{E}_{a \sim \mu}[A h_a \mid s] = \operatorname{Cov}_\mu(A, h_a \mid s) + \underbrace{\mathbb{E}_{a \sim \mu}[A \mid s]\,\bar{h}_\mu}_{\text{系统性梯度漂移 (Off-Policy Drift)}}, \\
+        U(A + b) - U(A) &= b\,\bar{h}_\mu.
+        \end{aligned} \tag{39}$$</div>
+
+        <p>式 (39) 给出了一个极其干净的<strong>充要判据</strong>：</p>
+
+        <ul>
+            <li>梯度估计对任意常数回报平移 $A \leftarrow A + b$ 严格不变，<strong>当且仅当加权 Score 在采样分布下的条件期望为零（$\bar{h}_\mu = 0$）</strong>。</li>
+            <li>精确重要性采样满足 $\mu_v w_v = \mu_v (\pi_v / \mu_v) = \pi_v$，故 $\bar{h}_\mu = \sum_v \pi_v g_v = 0$，天然无漂移。</li>
+            <li>反之，对于<strong>未校正的离策略更新</strong>（$w_v \equiv 1$），在 logits 空间上有 $\bar{h}_\mu = \sum_v \mu_v (e_v - \pi) = \mu - \pi \ne 0$。这意味着只要当前前缀下的平均奖励信号 $\mathbb{E}_\mu[A \mid s] &gt; 0$，即便所有候选动作拿到的奖励一模一样（毫无区分度的纯常数正奖励），未校正梯度也会产生指向 $\mu - \pi$ 的非零漂移——<strong>把当前训练策略 $\pi$ 拉回过时的历史采样分布 $\mu$</strong>；若平均奖励为负，则反过来把 $\pi$ 盲目推离 $\mu$。TIS 与 MIS 只要触发了截断或丢弃，同样会导致 $\bar{h}_\mu \ne 0$（注：标准 PPO-Clip 的门控 $m$ 本身依赖 $A$ 的正负号，若常数平移跨越零点翻转了 $A$ 的符号，门控本身亦随之跳变，不能直接套用固定权重 $w_v$ 的线性平移式）。</li>
+        </ul>
+
+        <h3 id="reward-vs-score-centering">Reward Centering 与 Score Centering 的对偶性<a class="anchor" href="#reward-vs-score-centering" aria-hidden="true">#</a></h3>
+
+        <p>既然我们的理想无漂移目标是保留有效协方差信号 $\operatorname{Cov}_\mu(A, h_a \mid s)$ 并剔除漂移项 $\mathbb{E}_\mu[A \mid s]\bar{h}_\mu$，数学上的协方差双线性恒等式立即给出两条完全对偶的中心化路线<a class="cite" href="#ref-13">[13]</a><a class="cite" href="#ref-17">[17]</a>。记条件均值 $\bar{A}_\mu = \mathbb{E}_{a \sim \mu}[A \mid s]$：</p>
+
+        <div id="eq-40" class="eq-block">$$\mathbb{E}_\mu\!\left[(A - \bar{A}_\mu)\,h_a \;\middle|\; s\right] = \operatorname{Cov}_\mu(A, h_a \mid s) = \mathbb{E}_\mu\!\left[A\,(h_a - \bar{h}_\mu) \;\middle|\; s\right]. \tag{40}$$</div>
+
+        <p>两条路线在精确期望下等价，但在自回归 LLM 训练中的可实现性天差地别：</p>
+
+        <ul>
+            <li><strong>第一条路线（Reward Centering，左侧）</strong>：要求知道<strong>在每一个中间 token 前缀 $s_t$ 处</strong>继续按采样器 $\mu$ 生成所得的平均回报 $\bar{A}_\mu(s_t)$——这等价于在每个前缀位置都要重新训练一个极其精准的状态价值 Critic 或做昂贵的树状蒙特卡洛分支采样；</li>
+            <li><strong>第二条路线（Score Centering, 简称 SC，右侧）<a class="cite" href="#ref-13">[13]</a></strong>：完全不需要估计未来回报。它只需要当前单步前缀 $s_t$ 上的采样器下一 token 分布 $\mu(\cdot \mid s_t)$ 与当前训练器的单步梯度 $g_v$。由于 LLM 的单步词表 $\mathcal{V}$ 是有限离散集合，$\bar{h}_\mu$ 可以在当前步直接求解析和（或经第 8 节的 Top-K 高精度近似计算）。</li>
+        </ul>
+
+        <p>先在无重要性加权（$w_v \equiv 1$）的最简设定下写出完整词表 Score Centering 的代理损失 $\mathcal{L}_{\mathrm{SC}}$，并对参数 $\theta$ 与 logits $z$ 分别求导：</p>
+
+        <div id="eq-41" class="eq-block">$$\begin{aligned}
+        \mathcal{L}_{\mathrm{SC}} &= -\operatorname{sg}[A]\!\left(\ell_a - \sum_{v \in \mathcal{V}} \operatorname{sg}[\mu_v]\,\ell_v\right), \\
+        \nabla_\theta \mathcal{L}_{\mathrm{SC}} &= -A\!\left(g_a - \sum_{v \in \mathcal{V}} \mu_v g_v\right), \\
+        -\nabla_z \mathcal{L}_{\mathrm{SC}} &= A\big[(e_a - \pi) - (\mu - \pi)\big] = A(e_a - \mu).
+        \end{aligned} \tag{41}$$</div>
+
+        <p>式 (41) 最后一行揭示了 Score Centering 与所有标量重要性加权方法（IS / TIS / CISPO）最本质的几何区别：标量比率加权只能在原始向量 $e_a - \pi$ 前缩放一个标量倍数，方向永远锁死在 $e_a - \pi$ 上；而 <strong>Score Centering 显式对所有未采中候选 $\ell_v$ 施加反向修正，直接把 logits 梯度中被减去的基准分布从当前训练器 $\pi$ 替换成了实际采样器 $\mu$（变为 $A(e_a - \mu)$），从而在多维词表空间中连梯度的指向也一并校正了。</strong></p>
+
+        <h3 id="drift-vs-residual-bias">两动作算例：分离漂移与分布残余偏差<a class="anchor" href="#drift-vs-residual-bias" aria-hidden="true">#</a></h3>
+
+        <p>消除常数漂移是否就意味着完全恢复了目标同策略梯度？用一个简单的两动作算例（<strong>算例 4</strong>）就能把“零漂移（Zero Drift）”与“分布残余偏差（Residual Distribution Bias）”彻底分开。</p>
+
+        <p>设两动作词表上实际采样分布严重滞后于当前训练策略：$\mu = (0.2, 0.8)$，$\pi = (0.6, 0.4)$。仅考察对动作甲 logit $z_{\text{甲}}$ 的梯度：采到甲时 $g_{\text{甲}} = 1 - 0.6 = +0.4$，采到乙时 $g_{\text{乙}} = 0 - 0.6 = -0.6$；精确重要性比率分别为 $\omega_{\text{甲}} = 0.6/0.2 = 3.0$，$\omega_{\text{乙}} = 0.4/0.8 = 0.5$。设 TIS 截断上限取 $C = 2.0$（故甲的权重由 $3.0$ 被截为 $2.0$，截断残差 $\bar{h}_\mu = 0.2 \times 2 \times 0.4 + 0.8 \times 0.5 \times (-0.6) = -0.08$）。</p>
+
+        <p>我们分两组奖励信号检验期望负梯度 $\mathbb{E}_\mu[-\partial \mathcal{L}/\partial z_{\text{甲}}]$：第一行取<strong>无区分度常数奖励</strong> $(A_{\text{甲}}, A_{\text{乙}}) = (1, 1)$ 专门测试漂移（理想无偏梯度应为 $0$）；第二行取<strong>有区分度真实奖励</strong> $(A_{\text{甲}}, A_{\text{乙}}) = (1, 0)$ 测试有效信号保留度（目标策略 $\pi$ 下的真实同策略梯度应为 $\operatorname{Cov}_\pi(A, g_{\text{甲}}) = 0.6 \times 1 \times 0.4 = +0.24$）：</p>
+
+        <div class="table-wrap">
+        <table>
+            <thead>
+                <tr><th>动作（甲，乙）的信号权重</th><th>未校正（$w=1$）</th><th>精确 IS</th><th>TIS（$C = 2$）</th><th>普通 SC（$w=1$）</th><th>加权 TIS + SC</th></tr>
+            </thead>
+            <tbody>
+                <tr><th scope="row">$(1,\; 1)$（纯常数平移检验）</th><td>$-0.40$</td><td>$0$</td><td>$-0.08$</td><td>$0$</td><td>$0$</td></tr>
+                <tr><th scope="row">$(1,\; 0)$（真实信号保留检验）</th><td>$+0.08$</td><td>$+0.24$</td><td>$+0.16$</td><td>$+0.16$</td><td>$+0.176$</td></tr>
+            </tbody>
+        </table>
+        </div>
+
+        <p>两行数字对比非常深刻：</p>
+
+        <ul>
+            <li>在第一行常数奖励下，未校正更新产生高达 $-0.40$ 的反向漂移，TIS 截断后仍残留 $-0.08$ 的漂移，而 <strong>Exact IS、普通 SC 与 TIS + SC 三者均严格消除了漂移（恒为 $0$）</strong>；</li>
+            <li>在第二行有效奖励下，普通 SC（$w=1$）算出的期望梯度是采样分布 $\mu$ 下的协方差 $\operatorname{Cov}_\mu(A, e_{\text{甲}} - \mu_{\text{甲}}) = 0.2 \times (1 - 0.2) = +0.16$，距离目标分布 $\pi$ 的真实梯度 $+0.24$ 仍差了分布方差尺度比；而结合重要性权重截断与中心化的 <strong>TIS + SC</strong>（具体公式见第 8.1 节）既严格保持第一行零漂移，又在第二行将有效信号进一步推近至 $+0.176$。</li>
+        </ul>
+
+        <h3 id="why-token-sc-with-group-mean">已有组均值中心化，为何仍需 Token 级 SC<a class="anchor" href="#why-token-sc-with-group-mean" aria-hidden="true">#</a></h3>
+
+        <p>在 GRPO / Dr. GRPO 等组方法里，我们已经对同一提示 $x$ 下的 $N$ 条回答做过组均值中心化 $B_i = R_i - \bar{R}$，满足 $\sum_{i=1}^{N} B_i = 0$。一个非常自然的疑问是：<strong>既然整组的 $B_i$ 之和已经等于零，为什么逐 token 的 Score Centering 仍然有额外作用、而没有在组求和时直接抵消？</strong></p>
+
+        <p>写出代数式即可看清抵消成立的苛刻前提<a class="cite" href="#ref-17">[17]</a>。倘若我们只是从每条回答的序列总 Score $S_i$ 中减去同一个<strong>仅依赖提示 $x$ 的公共常数向量</strong> $d(x)$，那么由于 $\sum_i B_i = 0$，该修正项确实会在每个提示组内恒等抵消：</p>
+
+        <div id="eq-42" class="eq-block">$$\sum_{i=1}^{N} B_i \big(S_i - d(x)\big) = \sum_{i=1}^{N} B_i S_i - d(x)\underbrace{\sum_{i=1}^{N} B_i}_{= 0} = \sum_{i=1}^{N} B_i S_i. \tag{42}$$</div>
+
+        <p>然而，逐 token 的 Score Centering 在第 $i$ 条回答上减去的累计漂移向量是 $D_i = \sum_{t=0}^{T_i-1} \bar{h}_\mu(s_{it})$——<strong>同一提示采出的不同回答 $y_1, \dots, y_N$ 从分叉那一刻起就走过了完全不同的中间前缀序列 $s_{it}$、长度 $T_i$ 也各不相同，因此每条轨迹累积的漂移向量 $D_i$ 彼此并不相等。</strong>无法把依赖于样本下标 $i$ 的 $D_i$ 提到组求和号外面。特别地，取组大小 $N = 2$ 时（$B_1 = \frac{R_1 - R_2}{2}, B_2 = -\frac{R_1 - R_2}{2}$），Token 级 SC 引入的净组内修正项可精确化简为：</p>
+
+        <div id="eq-43" class="eq-block">$$\frac{1}{2}\sum_{i=1}^{2} B_i D_i = \frac{(R_1 - R_2)(D_1 - D_2)}{4}. \tag{43}$$</div>
+
+        <p>式 (43) 表明：即便 $B_1 + B_2 = 0$，只要高分回答与低分回答所经历的前缀离策略漂移总量不同（$D_1 \ne D_2$，例如推理引擎对长推理链或特定代码块的量化或滞后偏移更显著）且奖励有差异（$R_1 \ne R_2$），交叉乘积就严格非零；再加上 GRPO 的长度归一化 $1/T_i$ 与逐 token 裁剪门控进一步打破了样本对称性，<strong>提示级组均值中心化（消除跨轨迹初始状态价值基线）与逐前缀 Token 级 Score Centering（消除逐步离策略采样漂移）在机制上完全正交、互不可替。</strong></p>
+
+        <h2 id="topk-score-centering">从截断残差到 Top-K 词表近似实现<a class="anchor" href="#topk-score-centering" aria-hidden="true">#</a></h2>
+
+        <h3 id="truncation-breaks-zero-mean">为何权重截断需要全词表求和修正<a class="anchor" href="#truncation-breaks-zero-mean" aria-hidden="true">#</a></h3>
+
+        <p>把第 7 节的 Score Centering 正式推广到带截断重要性权重 $w_v = f(\pi_v / \mu_v)$ 的一般情形。对于精确 IS，$\mu_v w_v = \pi_v$，加权均值天然为零；改为截断重要性采样 TIS（$w_v = \min(\pi_v/\mu_v, C)$，等价于 $\mu_v w_v = \min(\pi_v, C\mu_v)$）后，记当前前缀下所有触发上界截断的词表候选集合为 $E = \{v \in \mathcal{V} : \pi_v &gt; C\mu_v\}$，利用 $\sum_{v \in \mathcal{V}} \pi_v g_v = 0$ 可将截断留下的全词表均值残差 $\bar{h}_\mu$ 写为：</p>
+
+        <div id="eq-44" class="eq-block">$$\bar{h}_\mu = \sum_{v \in \mathcal{V}} \min(\pi_v, C\mu_v)\,g_v = \underbrace{\sum_{v \in \mathcal{V}} \pi_v g_v}_{= 0} - \sum_{v \in E} (\pi_v - C\mu_v)\,g_v = -\sum_{v \in E} (\pi_v - C\mu_v)\,g_v. \tag{44}$$</div>
+
+        <p>式 (44) 点破了一个非常关键的事实：<strong>即便当前实际采样出来的那个动作 $a \notin E$ 根本没有触发截断，只要词表里存在任何其他候选 token 落入越界集合 $E$，整步的加权期望 $\bar{h}_\mu$ 就依然非零。</strong>单纯做 TIS 只需要记录已采动作一个标量概率 $\mu_a$；但要想把 TIS 留下的截断均值漂移彻底减干净，中心化修正项必须计入词表中其他候选的 $\mu_v w_v$。完整的加权 Score Centering（$w + \mathrm{SC}$）损失与梯度定义为<a class="cite" href="#ref-13">[13]</a>：</p>
+
+        <div id="eq-45" class="eq-block">$$\begin{aligned}
+        \mathcal{L}_{w+\mathrm{SC}} &= -\operatorname{sg}[A]\!\left(\operatorname{sg}[w_a]\,\ell_a - \sum_{v \in \mathcal{V}} \operatorname{sg}[\mu_v w_v]\,\ell_v\right), \\
+        \nabla_\theta \mathcal{L}_{w+\mathrm{SC}} &= -A\!\left(w_a g_a - \sum_{v \in \mathcal{V}} \mu_v w_v g_v\right).
+        \end{aligned} \tag{45}$$</div>
+
+        <p>注意式 (45) 求和号内的权重 $w_v$ 随候选 $v$ 逐个变化。如果图省事“先算无加权 SC 梯度 $(g_a - \mathbb{E}_\mu[g])$，再在最外层整体乘上已采动作的权重 $w_a$”，得到的是 $w_a g_a - w_a \mathbb{E}_\mu[g]$，其期望为 $\mathbb{E}_\mu[w_a g_a] - \mathbb{E}_\mu[w_a]\mathbb{E}_\mu[g] \ne 0$（因为 $\mathbb{E}_\mu[w g] \ne \mathbb{E}_\mu[w]\mathbb{E}_\mu[g]$），依然无法消除常数奖励平移下的漂移。</p>
+
+        <h3 id="tail-conditional-reconstruction">尾部条件分布重建与存储预算<a class="anchor" href="#tail-conditional-reconstruction" aria-hidden="true">#</a></h3>
+
+        <p>直接实现式 (45) 立刻会撞上一堵存储与通信高墙：所谓保存完整采样分布 $\mu(\cdot \mid s_t)$，意味着推理端要在<strong>每一个生成位置上存下整个词表的概率向量</strong>。算一笔具体的显存与网络传输账：以现代多语种 LLM 常见词表大小 $|\mathcal{V}| = 152{,}000$、32 位单精度浮点数（FP32，每元素 4 字节）计，仅一个批次 $1{,}024$ 条长度为 $32{,}768$ 的长思维链回答，单是历史采样分布张量就需要 $1{,}024 \times 32{,}768 \times 152{,}000 \times 4\text{ Bytes} \approx \mathbf{20.4\text{ TB}}$ 存储空间。训练端虽然随时能重算当前策略 $\pi_\theta$ 的完整词表分布，却因异步权重更新与推理算子非确定性，无法在反向传播时无损还原当初推理引擎的 $\mu$。</p>
+
+        <p>Marek 等人提出的 <strong>Top-K Score Centering</strong> 给出了一个极为精巧的工程解法<a class="cite" href="#ref-13">[13]</a>：推理端在每个生成步仅保存采样分布 $\mu$ 中概率最高的 $K$ 个头部候选 token（通常 $K = 16$ 或 $32$ 即可捕获绝大多数概率质量）的索引集合 $H \subset \mathcal{V}$ 及其<strong>原始未重归一化概率</strong> $\{\mu_v\}_{v \in H}$（若实际采到的动作 $a \notin H$，再额外单存一个标量 $\mu_a$）。这里务必区分术语：<strong>此处的 Top-K 仅用于历史分布的稀疏有损压缩存储，并非在解码生成时截断尾部的 Top-K Sampling</strong>。</p>
+
+        <p>记词表其余尾部补集为 $U = \mathcal{V} \setminus H$，采样分布与当前训练分布在尾部 $U$ 上剩余的总概率质量分别为 $m_\mu$ 和 $m_\pi$，定义尾部质量缩放比 $\kappa$：</p>
+
+        <div id="eq-46" class="eq-block">$$m_\mu = 1 - \sum_{v \in H} \mu_v, \qquad m_\pi = 1 - \sum_{v \in H} \pi_v, \qquad \kappa = \frac{m_\mu}{m_\pi}. \tag{46}$$</div>
+
+        <p>在整个推导中，<strong>唯一引入近似的一步</strong>是在 $m_\pi &gt; 0$ 时借用当前训练策略在尾部的条件分布 $\pi(v \mid U) = \pi_v / m_\pi$ 来填补未知的采样器尾部相对比例，构造出全词表重建采样分布 $\hat{\mu}$：</p>
+
+        <div id="eq-47" class="eq-block">$$\hat{\mu}_v = \begin{cases} \mu_v, & v \in H, \\ m_\mu\,\pi(v \mid U) = \kappa \pi_v, & v \in U. \end{cases} \tag{47}$$</div>
+
+        <p>容易验证 $\hat{\mu}$ 在头部 $H$ 保持精确原值，在尾部 $U$ 的概率总和 $\sum_{v \in U} \kappa \pi_v = \kappa m_\pi = m_\mu$ 亦严格守恒（因此 $\sum_{v \in \mathcal{V}} \hat{\mu}_v \equiv 1$）。</p>
+
+        <p>用四候选词表 $\{A, B, C, D\}$（<strong>算例 5</strong>）核对重建细节：设真实采样分布为 $\mu = (0.50, 0.30, 0.12, 0.08)$，当前训练策略已偏移至 $\pi = (0.40, 0.20, 0.30, 0.10)$。注意实现中一个极易写错的索引陷阱：当取 $K = 2$ 时，采样器 $\mu$ 的前两名头部是 $H = \{A, B\}$，而当前训练器 $\pi$ 自己的概率前两名却是 $\{A, C\}$。计算 $m_\pi$ 时<strong>必须严格按照采样器保存的头部索引 $H = \{A, B\}$ 去 gather 训练概率</strong>（得 $m_\pi = 1 - (0.40 + 0.20) = 0.40$，$m_\mu = 1 - (0.50 + 0.30) = 0.20$，$\kappa = 0.20/0.40 = 0.5$），从而将尾部 C、D 重建为 $0.5 \times (0.30, 0.10) = (0.15, 0.05)$。不同 $K$ 下的重建分布与总变差距离（Total Variation Distance, $\mathrm{TV}(\mu, \hat{\mu}) = \frac{1}{2}\sum_v |\mu_v - \hat{\mu}_v|$）如下：</p>
+
+        <div class="table-wrap">
+        <table>
+            <thead>
+                <tr><th>头部大小 $K$</th><th>重建 $\hat{\mu}_A$</th><th>重建 $\hat{\mu}_B$</th><th>重建 $\hat{\mu}_C$</th><th>重建 $\hat{\mu}_D$</th><th>总变差距离 $\mathrm{TV}(\mu, \hat{\mu})$</th></tr>
+            </thead>
+            <tbody>
+                <tr><th scope="row">$1$</th><td>$0.500$</td><td>$0.167$</td><td>$0.250$</td><td>$0.083$</td><td>$0.133$</td></tr>
+                <tr><th scope="row">$2$</th><td>$0.500$</td><td>$0.300$</td><td>$0.150$</td><td>$0.050$</td><td>$0.030$</td></tr>
+                <tr><th scope="row">$3$</th><td>$0.500$</td><td>$0.300$</td><td>$0.120$</td><td>$0.080$</td><td>$0$</td></tr>
+                <tr><th scope="row">$4$</th><td>$0.500$</td><td>$0.300$</td><td>$0.120$</td><td>$0.080$</td><td>$0$</td></tr>
+            </tbody>
+        </table>
+        </div>
+
+        <p>（注：当 $K = 3$ 时尾部仅剩单个元素 D，由于尾部总质量 $m_\mu = 0.08$ 精确已知，单元素尾部无需比例近似即直接还原精确分布，$\mathrm{TV} = 0$。）</p>
+
+        <h3 id="exact-tail-cancellation">利用零均值恒等式精确消去尾项<a class="anchor" href="#exact-tail-cancellation" aria-hidden="true">#</a></h3>
+
+        <p>表面上看，式 (47) 虽然重建出了全词表 $\hat{\mu}_v$，但计算 $\sum_{v \in \mathcal{V}} \hat{\mu}_v g_v$ 似乎仍要对高达 15 万个尾部候选 $v \in U$ 做反向图求和。奇妙之处在于，因为尾部重建项 $\hat{\mu}_v = \kappa \pi_v$ 恰好正比于当前训练分布 $\pi_v$，我们可以再次调用式 (6) 的全词表零均值恒等式 $\sum_{v \in U} \pi_v g_v = -\sum_{v \in H} \pi_v g_v$，将尾部十余万个 token 的求和<strong>零误差地折叠回仅含 $K$ 个元素的头部集合 $H$</strong>：</p>
+
+        <div id="eq-48" class="eq-block">$$\begin{aligned}
+        \sum_{v \in \mathcal{V}} \hat{\mu}_v g_v &= \sum_{v \in H} \mu_v g_v + \kappa \sum_{v \in U} \pi_v g_v \\
+        &= \sum_{v \in H} \mu_v g_v - \kappa \sum_{v \in H} \pi_v g_v \\
+        &= \sum_{v \in H} (\mu_v - \kappa \pi_v)\,g_v.
+        \end{aligned} \tag{48}$$</div>
+
+        <p>注意式 (48) 的三步变形<strong>全部是严格代数恒等号</strong>，折叠过程不引入任何额外数值近似。整个 Top-K SC 相对于精确全词表 SC 的唯一近似误差完全来自式 (47) 的尾部分布假设，可解析写为：</p>
+
+        <div id="eq-49" class="eq-block">$$\sum_{v \in \mathcal{V}} (\mu_v - \hat{\mu}_v)\,g_v = m_\mu \Big(\mathbb{E}_{v \sim \mu(\cdot \mid U)}[g_v] - \mathbb{E}_{v \sim \pi(\cdot \mid U)}[g_v]\Big). \tag{49}$$</div>
+
+        <p>式 (49) 表明，近似误差由<strong>采样尾部剩余总质量 $m_\mu$</strong> 与<strong>新旧策略在尾部条件分布上的平均 Score 差异</strong>共同决定——单纯看 Top-K 概率覆盖率高只保证了第一个因子 $m_\mu$ 小，两个因子的乘积才是真实梯度误差上界。</p>
+
+        <h3 id="topk-tis-sc">Top-K 下的 TIS + SC 统一系数<a class="anchor" href="#topk-tis-sc" aria-hidden="true">#</a></h3>
+
+        <p>最后把截断权重 $w_v = f(\pi_v / \mu_v)$ 合入 Top-K 框架<a class="cite" href="#ref-13">[13]</a>。在重建分布 $\hat{\mu}$ 下，所有尾部候选 $v \in U$ 共享统一的重建概率比 $\pi_v / \hat{\mu}_v = 1/\kappa$，因而共享相同的尾部重要性权重 $\hat{w}_v = f(1/\kappa)$。令常数 $\alpha = \kappa f(1/\kappa)$，完全同理地用零均值恒等式消去尾部求和 $\sum_{v \in U} \pi_v g_v = -\sum_{v \in H} \pi_v g_v$：</p>
+
+        <div id="eq-50" class="eq-block">$$\begin{aligned}
+        \sum_{v \in \mathcal{V}} \hat{\mu}_v \hat{w}_v g_v &= \sum_{v \in H} \mu_v w_v g_v + \underbrace{\kappa f(1/\kappa)}_{\alpha}\sum_{v \in U} \pi_v g_v = \sum_{v \in H} \underbrace{(\mu_v w_v - \alpha \pi_v)}_{d_v}\,g_v, \\
+        \mathcal{L}_{\mathrm{TopK}} &= -\operatorname{sg}[A]\!\left(\operatorname{sg}[w_a]\,\ell_a - \sum_{v \in H} \operatorname{sg}[d_v]\,\ell_v\right), \\
+        \nabla_\theta \mathcal{L}_{\mathrm{TopK}} &= -A\!\left(w_a g_a - \sum_{v \in H} d_v g_v\right).
+        \end{aligned} \tag{50}$$</div>
+
+        <p>式 (50) 仅需对 $K$ 个头部对数概率 $\ell_v$ 求加权和，计算与显存开销相对全词表前向几乎可以忽略。三种典型权重函数下的尾部系数 $\alpha$ 与头部修正系数 $d_v$ 汇总如下：</p>
+
+        <div class="table-wrap">
+        <table>
+            <thead>
+                <tr><th>离策略更新方法</th><th>权重函数 $f(u)$</th><th>尾部缩放系数 $\alpha = \kappa f(1/\kappa)$</th><th>头部第 $v \in H$ 项系数 $d_v$</th></tr>
+            </thead>
+            <tbody>
+                <tr><th scope="row">普通 SC（无比率加权）</th><td>$1$</td><td>$\kappa$</td><td>$\mu_v - \kappa \pi_v$</td></tr>
+                <tr><th scope="row">截断重要性采样 + SC（TIS + SC）</th><td>$\min(u, C)$</td><td>$\min(1, \kappa C)$</td><td>$\min(\pi_v, C\mu_v) - \alpha \pi_v$</td></tr>
+                <tr><th scope="row">精确重要性采样 + SC（单元测试基准）</th><td>$u$</td><td>$1$</td><td>$0$</td></tr>
+            </tbody>
+        </table>
+        </div>
+
+        <p>上表最后一行提供了一个<strong>极其实用的代码单元测试不变量</strong>：在支撑集覆盖（$m_\pi &gt; 0$）条件下，只要把权重函数切换为无截断的精确 IS（$f(u) = u$），无论 $K$ 取何值，都有 $\alpha = \kappa (1/\kappa) = 1$ 且 $\mu_v w_v = \pi_v$，所有头部修正系数 $d_v \equiv 0$ 必须恒等归零。如果测试中发现精确 IS 分支算出的 <code>correction</code> 非零，应立即排查头部索引是否误用了训练器自身的 Top-K、概率比分子分母是否写反，或对数域转概率域是否漏了指数变换。</p>
+
+        <figure class="interactive-fig" id="fig-score-centering">
+            <div class="story-player" data-story="score-centering" data-lang="zh-CN" role="region" aria-label="离策略梯度漂移与 Top-K Score Centering 两幕式交互演示：第 1 幕拖动常数奖励平移量 b 与截断上限 C，对比未校正更新、精确 IS、TIS、SC 与 TIS + SC 五种估计量的期望 logit 更新；第 2 幕在四候选词表上调节头部大小 K，查看尾部重建分布、尾部比与总变差距离">
+                <noscript><p class="story-noscript">请启用 JavaScript 以交互测试常数奖励平移下的离策略漂移与 Top-K Score Centering 尾部分布重建。</p></noscript>
+            </div>
+            <figcaption>图 3：离策略梯度漂移检验与 Top-K Score Centering 重建演示。（1）拖动常数奖励平移量 b 可见：未校正离策略更新与截断重要性采样（TIS）均随 b 产生线性漂移 b·h̄_μ，而加入 Score Centering（SC / TIS + SC）后恢复严格的奖励平移不变性；（2）复现算例 5 中仅存储采样分布头部 K 个候选并借训练分布比例重建尾部的精确度演化。</figcaption>
+        </figure>
+
+        <h3 id="topk-sc-implementation">Top-K SC 与 TIS + SC 的参考实现<a class="anchor" href="#topk-sc-implementation" aria-hidden="true">#</a></h3>
+
+        <p>下面给出式 (50) 的完整 PyTorch 参考实现。其中 <code>logp</code> 为训练引擎在完整词表上算出的 <code>log_softmax</code> 张量（形状 <code>[B, T, V]</code>），<code>ids</code> 与 <code>mu_logp</code> 为采样器保存的头部 Top-K 索引与对数概率（形状 <code>[B, T, K]</code>），<code>mu_action_logp</code> 为实际采样动作 <code>action</code> 的真实采样对数概率（即使 <code>action</code> 落在尾部 $U$ 中也能精确计算 $w_a$）：</p>
+
+        <pre><code class="language-python">import math
+import torch
+
+def sc_loss(logp, action, ids, mu_logp, mu_action_logp, adv, cap=None):
+    lp = logp.float()                                    # [B, T, V]
+    head = lp.gather(-1, ids)                            # [B, T, K] 严格按采样器头部索引读取
+    chosen = lp.gather(-1, action[..., None]).squeeze(-1)
+    with torch.no_grad():
+        p, q = head.exp(), mu_logp.float().exp()
+        p_tail = (1.0 - p.sum(-1, keepdim=True)).clamp_min(1e-7)
+        q_tail = (1.0 - q.sum(-1, keepdim=True)).clamp_min(0.0)
+        kappa = q_tail / p_tail
+        if cap is None:                                  # 普通 SC (w = 1)
+            coef, weight = q - kappa * p, 1.0
+        else:                                            # TIS + SC (w = min(pi/mu, C))
+            alpha = (cap * kappa).clamp_max(1.0)
+            coef = torch.minimum(p, cap * q) - alpha * p
+            log_w = chosen - mu_action_logp.float()
+            weight = log_w.clamp_max(math.log(cap)).exp()
+    correction = (coef * head).sum(-1)                   # 必须在 no_grad 之外与 head 相乘
+    return -adv.detach() * (weight * chosen - correction)</code></pre>
+
+        <p>实现时务必留意两处工程细节：第一，只有常数系数 <code>coef</code> 与 <code>weight</code> 的构造放在 <code>torch.no_grad()</code> 内，最后一行 <code>(coef * head).sum(-1)</code> <strong>必须在 <code>no_grad()</code> 之外执行</strong>——若误将乘法包进 <code>no_grad()</code>，前向返回的损失张量虽然有梯度（来自 <code>chosen</code>），但整个 SC 中心化修正项导数会静默归零；第二，当温度极低导致头部几乎吃满全部概率（$m_\pi \to 0$）时，除了用 <code>clamp_min(1e-7)</code> 保护除法外，必要时可在对数域用 <code>log1p</code> 计算尾部质量以防单精度下溢。</p>
+
+        <h2 id="diffusion-rl-gradients">扩散与流匹配模型中的对应梯度项<a class="anchor" href="#diffusion-rl-gradients" aria-hidden="true">#</a></h2>
+
+        <p>上述离散词表上的策略梯度与协方差分解，在连续潜空间的视觉扩散与流匹配（Flow Matching）强化后训练中同样拥有精确的对应物。这里选取两条代表性路线——随机反向转移采样路线 <strong>Flow-GRPO</strong> 与无似然前向重加噪回归路线 <strong>DiffusionNFT</strong>——直接展开它们的真实参数梯度。</p>
+
+        <h3 id="flow-grpo-transition-ratio">Flow-GRPO 的随机转移密度比<a class="anchor" href="#flow-grpo-transition-ratio" aria-hidden="true">#</a></h3>
+
+        <p>确定性流匹配常微分方程（ODE）采样轨迹没有可计算的逐步条件转移概率密度。Flow-GRPO 将确定性 ODE 转化为保持边缘分布一致的反向随机微分方程（SDE），经欧拉—丸山（Euler–Maruyama）离散化后，每一步去噪转移成为高斯条件分布：给定当前带噪状态 $s = (x_t, t, c)$，下一步采出的带噪潜变量动作 $a = x_{t-\Delta t}$ 服从均值为 $m_\theta(s)$、协方差为 $\sigma_t^2 I$（噪声尺度 $\sigma_t$ 与参数 $\theta$ 无关）的各向同性高斯分布<a class="cite" href="#ref-14">[14]</a>。记均值向量对模型参数的雅可比矩阵（Jacobian）为 $J_m = \partial m_\theta(s) / \partial \theta$，其单步对数密度、重要性比率与裁剪损失梯度为：</p>
+
+        <div id="eq-51" class="eq-block">$$\begin{aligned}
+        \ell_\theta(a \mid s) &= -\frac{\|a - m_\theta(s)\|^2}{2\sigma_t^2} + \mathrm{const}, \\
+        \rho &= \exp\!\left(\frac{\|a - m_{\mathrm{old}}(s)\|^2 - \|a - m_\theta(s)\|^2}{2\sigma_t^2}\right), \\
+        \mathcal{L}_{\mathrm{Flow}} &= -F(\rho, A), \qquad \nabla_\theta \mathcal{L}_{\mathrm{Flow}} = -A\,\rho\,m(\rho, A; l, u)\,J_m^\top \frac{a - m_\theta(s)}{\sigma_t^2}.
+        \end{aligned} \tag{51}$$</div>
+
+        <p>将式 (51) 与离散自回归策略的式 (7)、式 (21) 对照：离散 softmax 策略的基础 Score 是独热残差 $e_a - \pi$，而连续高斯策略的基础 Score 则是按方差缩放的采样噪声残差 $(a - m_\theta(s))/\sigma_t^2$。两者共享同一个根本统计性质——在当前自身条件分布 $a \sim \mathcal{N}(m_\theta(s), \sigma_t^2 I)$ 下，Score 的条件期望严格为零（$\mathbb{E}[a - m_\theta(s) \mid s] = 0$）。同时式 (51) 也从分母 $\sigma_t^2$ 直观解释了为什么确定性 ODE 不能直接令 $\sigma_t \to 0$ 硬套策略梯度：方差趋零时高斯密度退化为奇异狄拉克测度，比率与梯度同时发散。</p>
+
+        <h3 id="diffusion-nft-dual-branch">DiffusionNFT 双分支速度回归展开<a class="anchor" href="#diffusion-nft-dual-branch" aria-hidden="true">#</a></h3>
+
+        <p>另一条路线彻底绕开了反向采样链的转移密度比。DiffusionNFT（Diffusion Negative-aware Fine-Tuning）先保存生成终点干净样本 $x_0$ 及其奖励评分，再沿前向加噪过程重新采样随机时刻 $\tau \in (0, 1)$ 与独立高斯噪声 $\xi \sim \mathcal{N}(0, I)$，直接在流匹配速度空间（Velocity Space）构造正负双分支回归目标<a class="cite" href="#ref-15">[15]</a><a class="cite" href="#ref-16">[16]</a>。</p>
+
+        <p>下面统一采用“从噪声指向干净数据”的直线流插值约定：$x_\tau = (1 - \tau)x_0 + \tau \xi$，目标条件速度为 $u = x_0 - \xi$，带噪状态记为 $s = (x_\tau, \tau, c)$。记冻结旧模型的预测速度为 $v_0 = v_{\mathrm{old}}(s)$，当前训练模型速度与旧速度之差为 $d = v_\theta(s) - v_0$，$b &gt; 0$ 为正负分支推拉系数，$Z_c &gt; 0$ 为同提示组内的奖励归一化尺度。定义裁剪后的有符号奖励 $B \in [-1, 1]$ 与混合权重 $h \in [0, 1]$，将正分支 $v_+ = v_0 + b d$ 与负分支 $v_- = v_0 - b d$ 的加权均方误差完全展开：</p>
+
+        <div id="eq-52" class="eq-block">$$\begin{aligned}
+        B &= \operatorname{clip}\!\left(\frac{R - \bar{R}_c}{Z_c},\; -1,\; 1\right), \qquad h = \frac{1 + B}{2}, \qquad v_\pm = v_0 \pm b d, \\
+        \mathcal{L}_{\mathrm{NFT}} &= h\,\|v_+ - u\|^2 + (1 - h)\,\|v_- - u\|^2 \\
+        &= \|v_0 - u\|^2 - 2 b B \langle u - v_0,\; d \rangle + b^2 \|d\|^2.
+        \end{aligned} \tag{52}$$</div>
+
+        <p>展开后的二次三项式结构异常清晰：首项 $\|v_0 - u\|^2$ 与 $\theta$ 无关；一次交叉项乘上了有符号奖励 $B$（正奖励推动 $v_\theta$ 移向当前样本真值速度 $u$，负奖励将 $v_\theta$ 从劣质样本速度推开）；而二次正则项 $b^2 \|d\|^2 = b^2 \|v_\theta - v_0\|^2$ 的系数 $h + (1 - h) = 1$ <strong>完全独立于奖励 $B$</strong>，自动充当了约束新旧速度偏离的信任域回拉项。记速度网络对参数的雅可比矩阵为 $J_v = \partial v_\theta(s)/\partial \theta$，直接求导得：</p>
+
+        <div id="eq-53" class="eq-block">$$\nabla_{v_\theta} \mathcal{L}_{\mathrm{NFT}} = -2 b B (u - v_0) + 2 b^2 d, \qquad \nabla_\theta \mathcal{L}_{\mathrm{NFT}} = -2 b\,J_v^\top \big[B(u - v_0) - b d\big]. \tag{53}$$</div>
+
+        <p>在每轮刚同步旧权重的起点（$v_\theta = v_0 \implies d = 0$），二阶回拉项暂时为零。此时记给定带噪状态 $s = (x_\tau, \tau, c)$ 下前向加噪后验的真实条件期望速度为 $v_f(s) = \mathbb{E}[u \mid s]$，对式 (53) 中驱动更新的残差项做与第 7.1 节完全同构的条件协方差分解<a class="cite" href="#ref-16">[16]</a>：</p>
+
+        <div id="eq-54" class="eq-block">$$\mathbb{E}\!\left[B(u - v_0) \;\middle|\; s\right] = \operatorname{Cov}(B, u \mid s) + \underbrace{\mathbb{E}[B \mid s]}_{2 q(s) - 1}\,\underbrace{\big(v_f(s) - v_0(s)\big)}_{\text{前反向速度一致性残差 (Forward-Reverse Gap)}}, \qquad q(s) = \mathbb{E}[h \mid s]. \tag{54}$$</div>
+
+        <p>对比式 (54) 与 LLM 的式 (39) 可以看出深刻的异同：</p>
+
+        <ul>
+            <li>即使组内中心化保证了同一提示 $c$ 下全局先验期望 $\mathbb{E}[B \mid c] = 0$，<strong>一旦条件固定到某个具体的中间带噪状态 $s = (x_\tau, \tau, c)$ 上</strong>，后验条件均值 $\mathbb{E}[B \mid s] = 2q(s) - 1$ 通常不再等于零；与此同时，由于旧模型 $v_0(s)$ 拟合生成的边缘分布与反向重加噪诱导的前向边际后验速度 $v_f(s)$ 之间存在固有残差（Forward-Reverse Consistency Gap），即便在新旧权重完全相等（同策略起点 $v_\theta = v_0$）时，式 (54) 右侧第二项漂移也依然存在（例如两个样本的 $B$ 分别为 $+1$ 和 $-1$，但各自所处带噪点的前反向速度差分别为 $0.30$ 与 $0.10$，平均后仍残留 $+0.10$ 的非协方差项）。</li>
+            <li>在离散自回归 LLM 中，由于单步转移空间是有限词表，我们可以像第 7、8 节那样直接枚举（或 Top-K 折叠）下一 token 算出 $\mathbb{E}_\mu[g_a \mid s]$ 从而精确减掉漂移；而在连续空间的 DiffusionNFT 中，要减去 $v_f(s) - v_0(s)$ 则必须额外估计给定带噪状态 $x_\tau$ 的干净终点后验均值——不能简单把速度残差 $u - v_0$ 当成零均值对数似然 Score 套用。关于流匹配与扩散模型强化学习的系统算法谱系，可进一步参阅<a href="../../flow-matching-rl/zh/">本站 Flow Matching 强化学习综述</a>及文献<a class="cite" href="#ref-16">[16]</a>。</li>
+        </ul>
+
+        <h2 id="unified-comparison">统一对照表与偏差—方差权衡<a class="anchor" href="#unified-comparison" aria-hidden="true">#</a></h2>
+
+        <p>最后，将本文推导过的全部离散自回归 RL 损失放回同一张总表对照。对所有仅依赖已采样 token 对数概率 $\ell$ 的方法，用 $c = -\partial \mathcal{L}/\partial \ell$ 表示传给该 token Score $g$ 的有效负梯度标量权重（组方法保留各自的归一化分母，单步方法写单项形式；$F$ 与 $m$ 为式 (20)–(21) 的裁剪目标与二值门控，GSPO 中 $m_i = m(q_i, A_i; l, u)$ 为序列级门控）；Score Centering 家族因显式对词表未采中候选求导，单列完整的负梯度向量表达式：</p>
+
+        <div class="table-wrap">
+        <table>
+            <thead>
+                <tr><th>算法 / 损失类型</th><th>送入自动微分的代理损失项 $\mathcal{L}$</th><th>单步标量系数 $c = -\partial\mathcal{L}/\partial\ell$ 或完整负梯度 $-\nabla_\theta\mathcal{L}$</th></tr>
+            </thead>
+            <tbody>
+                <tr><th scope="row">正样本 SFT / RFT</th><td>$-\ell$</td><td>$1$</td></tr>
+                <tr><th scope="row">REINFORCE</th><td>$-\operatorname{sg}[R]\,\ell$</td><td>$R$</td></tr>
+                <tr><th scope="row">MC / TD / GAE（$\gamma = 1$）</th><td>$-\operatorname{sg}[\hat{A}_t]\,\ell_t$</td><td>$\hat{A}_t$</td></tr>
+                <tr><th scope="row">RLOO（组大小 $N$）</th><td>$-\operatorname{sg}[A_i^{\mathrm{loo}}]\,\ell_{it} / N$</td><td>$A_i^{\mathrm{loo}} / N$</td></tr>
+                <tr><th scope="row">PPO-Clip</th><td>$-F(\rho, A)$</td><td>$A\,\rho\,m(\rho, A; l, u)$</td></tr>
+                <tr><th scope="row">GRPO</th><td>$-F(\rho_{it}, A_i) / (N T_i)$</td><td>$A_i\,\rho_{it}\,m_{it} / (N T_i)$</td></tr>
+                <tr><th scope="row">Dr. GRPO（常数分母 $L_0$）</th><td>$-F(\rho_{it}, B_i) / (N L_0)$</td><td>$B_i\,\rho_{it}\,m_{it} / (N L_0)$</td></tr>
+                <tr><th scope="row">DAPO（批次有效长 $D$）</th><td>$-F^+(\rho_{it}, A_i) / D$</td><td>$A_i\,\rho_{it}\,m^+_{it} / D$</td></tr>
+                <tr><th scope="row">GSPO（序列几何均值 $q_i$）</th><td>每条回答 $-F(q_i, A_i) / N$</td><td>每个位置 $A_i\,q_i\,m_i / (N T_i)$</td></tr>
+                <tr><th scope="row">IS / TIS / MIS / CISPO</th><td>$-\operatorname{sg}[A w_a]\,\ell_a$</td><td>$A w_a$（具体权重 $w_a$ 见式 (38)）</td></tr>
+                <tr><th scope="row">普通 Score Centering（SC）</th><td>$-\operatorname{sg}[A]\big(\ell_a - \sum_v \operatorname{sg}[\mu_v]\ell_v\big)$</td><td>$A\big(g_a - \sum_v \mu_v g_v\big)$</td></tr>
+                <tr><th scope="row">Top-K 加权 TIS + SC</th><td>$-\operatorname{sg}[A]\big(\operatorname{sg}[w_a]\ell_a - \sum_{v \in H}\operatorname{sg}[d_v]\ell_v\big)$</td><td>$A\big(w_a g_a - \sum_{v \in H} d_v g_v\big)$（系数 $d_v$ 见式 (50)）</td></tr>
+            </tbody>
+        </table>
+        </div>
+
+        <p>回看整条演进脉络，从经典的基线减法、RLOO / GRPO 组相对中心化，到离策略下的 Score Centering，所有中心化机制在数学上都扎根于同一个协方差原理<a class="cite" href="#ref-18">[18]</a>：</p>
+
+        <div id="eq-55" class="eq-block">$$\nabla_\theta J(\theta) = \operatorname{Cov}_{\pi_\theta}\!\big(R,\; \nabla_\theta \log \pi_\theta\big). \tag{55}$$</div>
+
+        <p>真实的策略改进信号只存在于<strong>奖励回报与对数似然梯度的协方差</strong>之中；任何与当前动作无关的常数偏移本身不携带策略改进信息，只会在同策略下放大采样方差，或在离策略失配下转化为系统性梯度漂移。</p>
+
+        <p>而在大规模 LLM 与 Agentic RL 的系统设计中，之所以要花如此多精力剖析每一项截断、归一化分母与中心化残差，根本原因在于式 (10) 所揭示的<strong>均方误差随算力扩展的不对称律</strong>：在单批次独立采样 $M$ 条轨迹求平均时，$\mathrm{MSE}(\bar{G}_M) = \|\mathrm{Bias}\|^2 + \mathrm{Var}/M$。在小规模在线 RL 时代，单步样本数 $M$ 极小、蒙特卡洛方差占主导，算法设计的核心矛盾是用少量可控偏差（如 GAE 取 $\lambda &lt; 1$、PPO / TIS 施加强裁剪）换取方差的数量级下降；而当现代大模型后训练将并发采样规模推向成千上万条长轨迹、并全面转向异步推训分离架构后，随机方差项 $\mathrm{Var}/M$ 已被庞大算力有效压低，<strong>不随样本量 $M$ 衰减的固定偏差项 $\|\mathrm{Bias}\|^2$</strong>（如长度分母偏差、漏写 <code>stop-gradient</code>、推理—训练分布失配及 TIS 截断残留漂移 $\bar{h}_\mu$）便浮出水面成为决定长程训练能否持续收敛的真正瓶颈。看清每一行损失背后的真实梯度，正是排查与消除这些系统偏差的前提。</p>
+
+        <h2 id="citation">引用本文<a class="anchor" href="#citation" aria-hidden="true">#</a></h2>
+        <div class="citation" lang="en">
+            <p lang="zh-CN">如果这篇推导梳理或交互演示对你的研究有帮助，欢迎按以下格式引用：</p>
+            <blockquote cite="https://www.falcary.com/blogs/rl-loss-gradients/">
+                <p>Chaoran Feng (2026). "Loss Functions and Policy Gradients in LLM Reinforcement Learning: From REINFORCE and PPO to GRPO, GSPO, and Score Centering". <em>Chaoran Feng's Blog</em>. https://www.falcary.com/blogs/rl-loss-gradients/</p>
+            </blockquote>
+            <pre><code>@article{feng2026rllossgradients,
+  title   = {Loss Functions and Policy Gradients in LLM Reinforcement Learning: From REINFORCE and PPO to GRPO, GSPO, and Score Centering},
+  author  = {Feng, Chaoran},
+  year    = {2026},
+  month   = {December},
+  url     = {https://www.falcary.com/blogs/rl-loss-gradients/}
+}</code></pre>
+        </div>
+
+        <h2 id="references">参考文献<a class="anchor" href="#references" aria-hidden="true">#</a></h2>
+        <ol class="references">
+            <li id="ref-1" lang="en" data-brief="系统推导轨迹对数似然策略梯度定理（REINFORCE）、因果性未来回报化简（Reward-to-Go）与状态基线无偏性恒等式。"><a href="https://spinningup.openai.com/en/latest/spinningup/rl_intro3.html" target="_blank" rel="noopener">Spinning Up in Deep RL: Intro to Policy Optimization</a>. Joshua Achiam, OpenAI, 2018.</li>
+            <li id="ref-2" lang="en" data-brief="在数学推理任务上对比拒绝采样微调（RFT）与在线策略梯度方法，量化分析仅正样本更新与引入负优势样本对探索和收敛的影响。"><a href="https://arxiv.org/abs/2505.18116" target="_blank" rel="noopener">Bridging Supervised Learning and Reinforcement Learning in Math Reasoning</a>. May 2025 (arXiv:2505.18116).</li>
+            <li id="ref-3" lang="en" data-brief="提出广义优势估计（GAE），通过对多步 TD 优势估计做指数几何加权导出残差递推式，在策略梯度偏差与蒙特卡洛方差之间实现平滑折中。"><a href="https://arxiv.org/abs/1506.02438" target="_blank" rel="noopener">High-Dimensional Continuous Control Using Generalized Advantage Estimation</a>. John Schulman, Philipp Moritz, Sergey Levine, Michael Jordan, and Pieter Abbeel, ICLR 2016 (arXiv:1506.02438).</li>
+            <li id="ref-4" lang="en" data-brief="阐明强化学习实现中环境真实终止（Terminated）与时间/长度上限外部截断（Truncated）的严格区分及末状态价值 Bootstrap 处理准则。"><a href="https://gymnasium.farama.org/tutorials/gymnasium_basics/handling_time_limits/" target="_blank" rel="noopener">Gymnasium Documentation: Handling Time Limits</a>. Farama Foundation.</li>
+            <li id="ref-5" lang="en" data-brief="提出近端策略优化（PPO）的悲观裁剪代理目标（Clipped Surrogate Objective），通过单边梯度门控限制多步小批次更新中的策略偏移幅度。"><a href="https://arxiv.org/abs/1707.06347" target="_blank" rel="noopener">Proximal Policy Optimization Algorithms</a>. John Schulman, Filip Wolski, Prafulla Dhariwal, Alec Radford, and Oleg Klimov, OpenAI, 2017 (arXiv:1707.06347).</li>
+            <li id="ref-6" lang="en" data-brief="提出组相对策略优化（GRPO），以同提示多采样组均值与标准差替代独立 Critic 网络，确立大模型数学与推理 RLVR 的主流无 Critic 基线。"><a href="https://arxiv.org/abs/2402.03300" target="_blank" rel="noopener">DeepSeekMath: Pushing the Limits of Mathematical Reasoning in Open Language Models</a>. Zhihong Shao et al., DeepSeek-AI, 2024 (arXiv:2402.03300).</li>
+            <li id="ref-7" lang="en" data-brief="在 LLM RLHF 中系统评估留一法基线策略梯度（RLOO），证明无需价值网络与裁剪复杂性即可获得低方差、严格无偏的序列级策略更新。"><a href="https://arxiv.org/abs/2402.14740" target="_blank" rel="noopener">Back to Basics: Revisiting REINFORCE Style Optimization for Learning from Human Feedback in LLMs</a>. Arash Ahmadian et al., Cohere, ACL 2024 (arXiv:2402.14740).</li>
+            <li id="ref-8" lang="en" data-brief="剖析原版 GRPO 中按回答长度 1/T_i 平均与按组标准差缩放引入的响应长度膨胀与题目难度重加权偏差，提出固定分母的无偏修正方案 Dr. GRPO。"><a href="https://arxiv.org/abs/2503.20783" target="_blank" rel="noopener">Understanding R1-Zero-Like Training: A Critical Perspective</a>. Zichen Liu et al., Sea AI Lab, March 2025 (arXiv:2503.20783).</li>
+            <li id="ref-9" lang="en" data-brief="提出大规模开源推理 RL 系统 DAPO，结合非对称上下界裁剪（Clip-Higher）、动态过滤采样、批次有效 Token 级损失聚合与软性超长奖励塑形。"><a href="https://arxiv.org/abs/2503.14476" target="_blank" rel="noopener">DAPO: An Open-Source LLM Reinforcement Learning System at Scale</a>. Qiying Yu et al., ByteDance Seed &amp; Tsinghua AIR, March 2025 (arXiv:2503.14476).</li>
+            <li id="ref-10" lang="en" data-brief="提出基于长度几何平均序列似然比的组序列策略优化（GSPO）及支持逐位置优势的 stop-gradient 变体 GSPO-token，显著改善长序列与稀疏 MoE 模型 RL 稳定性。"><a href="https://arxiv.org/abs/2507.18071" target="_blank" rel="noopener">Group Sequence Policy Optimization</a>. Chujie Zheng et al., Qwen Team, July 2025 (arXiv:2507.18071; <a href="https://github.com/verl-project/verl/blob/main/verl/trainer/ppo/core_algos.py" target="_blank" rel="noopener">verl reference implementation</a>).</li>
+            <li id="ref-11" lang="en" data-brief="构建大规模异步推训分离推理强化学习系统 AReaL，系统分析异步采样下的策略版本陈旧度（Staleness）与推理—训练引擎分布差异校正。"><a href="https://arxiv.org/abs/2505.24298" target="_blank" rel="noopener">AReaL: A Large-Scale Asynchronous Reinforcement Learning System for Language Reasoning</a>. Wei Fu et al., May 2025 (arXiv:2505.24298; see also <a href="https://verl.readthedocs.io/en/latest/algo/rollout_corr_math.html" target="_blank" rel="noopener">verl Rollout Correction Math</a>).</li>
+            <li id="ref-12" lang="en" data-brief="在百万上下文混合注意力推理模型 MiniMax-M1 训练中提出 CISPO，将裁剪后的重要性比率置于 stop-gradient 内乘上对数概率，避免低概率关键反思 token 被 PPO 裁死。"><a href="https://arxiv.org/abs/2506.13585" target="_blank" rel="noopener">MiniMax-M1: Scaling Test-Time Compute Efficiently with Lightning Attention</a>. MiniMax, June 2025 (arXiv:2506.13585).</li>
+            <li id="ref-13" lang="en" data-brief="揭示离策略与截断重要性采样（TIS）破坏加权 Score 零均值性质引发的系统性梯度漂移，提出减去采样分布条件期望得分的 Score Centering 及低存储开销的 Top-K 尾部折叠近似算法。"><a href="https://arxiv.org/abs/2609.20807" target="_blank" rel="noopener">Score Centering Stabilizes Off-Policy Reinforcement Learning</a>. Martin Marek et al., September 2026 (arXiv:2609.20807; <a href="https://github.com/martin-marek/score-centering" target="_blank" rel="noopener">official code</a>).</li>
+            <li id="ref-14" lang="en" data-brief="将确定性 Flow Matching ODE 采样转化为边缘分布等价的反向随机 SDE 高斯转移，使在线组相对策略梯度（GRPO）与比率裁剪可直接应用于流匹配生成模型。"><a href="https://arxiv.org/abs/2505.05470" target="_blank" rel="noopener">Flow-GRPO: Training Flow Matching Models via Online RL</a>. Jie Liu et al., May 2025 (arXiv:2505.05470).</li>
+            <li id="ref-15" lang="en" data-brief="提出无需反向采样似然链的 DiffusionNFT，通过对生成终点沿前向过程重新加噪并构造奖励加权的正负双分支速度回归实现高效扩散模型在线强化微调。"><a href="https://arxiv.org/abs/2509.16117" target="_blank" rel="noopener">DiffusionNFT: Online Diffusion Reinforcement with Forward Process</a>. Kaiwen Zheng et al., September 2025 (arXiv:2509.16117).</li>
+            <li id="ref-16" lang="en" data-brief="从条件协方差分解剖析前向重加噪扩散强化学习中的前反向速度一致性残差（Forward-Reverse Consistency Gap），阐明其与离散词表 Score Centering 的结构对应与后验估计差异。"><a href="https://arxiv.org/abs/2610.12572" target="_blank" rel="noopener">DiffusionART: Analyzing Forward-Reverse Consistency Forces in Diffusion RL</a>. October 2026 (arXiv:2610.12572; see also <a href="https://vanzll.github.io/blog/diffusion-rl/" target="_blank" rel="noopener">Diffusion RL Recipes</a>).</li>
+            <li id="ref-17" lang="en" data-brief="统一分析策略梯度估计中奖励基线（Reward Centering）、提示组均值中心化与逐前缀 Token 级 Score Centering 的条件协方差对偶性及共存非冗余条件。"><a href="https://arxiv.org/abs/2610.22263" target="_blank" rel="noopener">Baselines and Score Centering in Policy Gradient Estimation</a>. Han and Hu, October 2026 (arXiv:2610.22263).</li>
+            <li id="ref-18" lang="en" data-brief="围绕对数似然梯度的零均值恒等式与协方差分解，清晰串联大模型强化后训练中的几类中心化方法与离策略修正视角。"><a href="https://kinnari-notes.vercel.app/%E6%9D%82/score-centering" target="_blank" rel="noopener">Score Centering in LLM RL Post-Training</a>. Kinnariya, 2026.</li>
+        </ol>
+    </div>
+
+    <footer class="post-footer" lang="en">
+        <ul class="post-tags">
+            <li><a href="../../?tag=RL">RL</a></li>
+            <li><a href="../../?tag=GRPO">GRPO</a></li>
+            <li><a href="../../?tag=Agentic%20RL">Agentic RL</a></li>
+            <li><a href="../../?tag=Flow%20Matching">Flow Matching</a></li>
+            <li><a href="../../?tag=LLM%20Systems">LLM Systems</a></li>
+        </ul>
+        <nav class="paginav">
+            <a class="prev" href="../../"><span class="title">« All posts</span>Back to the list</a>
+            <a class="next" href="../../optimizer-geometry/zh/"><span class="title">Next post »</span>From SGD to MuonH and NorMuon: The Geometric Evolution of LLM Optimizers</a>
+        </nav>
+    </footer>
+</article>
+</main>
+
+<footer class="footer" lang="en">
+    &copy; 2026 Chaoran Feng&nbsp;&nbsp;·&nbsp;&nbsp;<a href="../../../">Homepage</a>
+</footer>
+
+<script src="../../../assets/vendor/katex/katex.min.js"></script>
+<script src="../../../assets/vendor/katex/contrib/auto-render.min.js"></script>
+<script src="../../../assets/js/blog-post.js?v=20261222.1"></script>
+<script src="../rl-viz.js?v=20261222.1"></script>
+</body>
+</html>
