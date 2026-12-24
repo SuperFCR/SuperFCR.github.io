@@ -1,6 +1,7 @@
 // Article reading enhancements: desktop sticky TOC + ScrollSpy, code copy buttons,
 // reading progress bar, image lightbox, anchor copy, back-to-top, hash-preserving lang switch,
-// self-hosted KaTeX math rendering, inline citation hover cards, and Appreciate Button likes.
+// self-hosted KaTeX math rendering, equation / statement previews, inline citation hover cards,
+// and Appreciate Button likes.
 (() => {
     const isZh = document.documentElement.lang === 'zh-CN';
     const L = isZh
@@ -8,6 +9,7 @@
             copy: '复制',
             copied: '已复制',
             top: '返回顶部',
+            contents: '目录',
             linkCopied: '已复制链接',
             openSource: '访问原文 ↗',
             jumpRef: '定位引用 ↓',
@@ -15,8 +17,9 @@
             refLabel: '参考资料',
             citeCard: '参考文献预览',
             eqPrefix: (n) => `式 (${n})`,
-            jumpEq: '定位公式 ↕',
-            eqCard: '公式预览',
+            jumpEq: '定位原文 ↕',
+            eqCard: '内容预览',
+            viewer: '查看大图',
             apprRegion: '文章点赞',
             apprLabel: '为本文点赞',
         }
@@ -24,6 +27,7 @@
             copy: 'Copy',
             copied: 'Copied',
             top: 'Back to top',
+            contents: 'Contents',
             linkCopied: 'Copied',
             openSource: 'Open source ↗',
             jumpRef: 'References ↓',
@@ -31,11 +35,30 @@
             refLabel: 'Reference',
             citeCard: 'Reference preview',
             eqPrefix: (n) => `Eq. (${n})`,
-            jumpEq: 'Jump to equation ↕',
-            eqCard: 'Equation preview',
+            jumpEq: 'Jump to source ↕',
+            eqCard: 'Preview',
+            viewer: 'Image viewer',
             apprRegion: 'Post appreciation',
             apprLabel: 'Appreciate this post',
         };
+
+    // Smooth scrolling helps across a few screens. Past that, go straight to the target.
+    const calm = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const isFar = (distance) => Math.abs(distance) > window.innerHeight * 3;
+    const scrollMode = (distance) => (calm || isFar(distance) ? 'instant' : 'smooth');
+    document.addEventListener('click', (event) => {
+        const link = event.target.closest?.('a[href^="#"]');
+        const target = link && document.getElementById(decodeURIComponent(link.hash.slice(1)));
+        if (!target || !isFar(target.getBoundingClientRect().top)) return;
+        // Plain links follow the stylesheet's smooth scrolling, so suspend it for this one jump.
+        document.documentElement.style.scrollBehavior = 'auto';
+        window.setTimeout(() => { document.documentElement.style.scrollBehavior = ''; }, 200);
+    }, true);
+
+    // Targets inside a closed fold have no position until every fold around them opens.
+    const openFolds = (el) => {
+        for (let fold = el?.closest('details.fold'); fold; fold = fold.parentElement.closest('details.fold')) fold.open = true;
+    };
 
     const copyText = async (text) => {
         if (navigator.clipboard?.writeText) {
@@ -81,8 +104,30 @@
         .filter((s) => s.el);
 
     let currentId = '';
+    let activeLink = null;
+    let lastY = window.scrollY;
+    // While the pointer is over the TOC, open branches but close none, so entries stay under it.
+    const syncBranch = () => {
+        const branch = activeLink?.closest('.inner > ul > li');
+        const hold = toc.matches(':hover');
+        for (const li of topBranches) {
+            li.classList.toggle('is-branch-open', li === branch || (hold && li.classList.contains('is-branch-open')));
+        }
+    };
+    // A long side TOC scrolls on its own; keep the active entry in view.
+    const followActive = () => {
+        if (!activeLink || !desktopMq.matches || toc.matches(':hover') || toc.scrollHeight <= toc.clientHeight) return;
+        const box = toc.getBoundingClientRect();
+        const row = activeLink.getBoundingClientRect();
+        if (row.top < box.top + 24 || row.bottom > box.bottom - 24) {
+            toc.scrollTop += row.top - box.top - box.height / 2;
+        }
+    };
+    toc?.addEventListener('mouseleave', syncBranch);
+    toc?.addEventListener('transitionend', followActive);
     const updateScrollState = () => {
         const headerH = header ? Math.ceil(header.getBoundingClientRect().height) : 0;
+        const atEnd = window.innerHeight + window.scrollY >= document.documentElement.scrollHeight - 24;
         if (progressEl && content) {
             const rect = content.getBoundingClientRect();
             const total = Math.max(1, content.offsetHeight - window.innerHeight * 0.65);
@@ -96,15 +141,24 @@
                 if (s.el.getBoundingClientRect().top <= offset) active = s;
                 else break;
             }
-            if (window.innerHeight + window.scrollY >= document.documentElement.scrollHeight - 24) {
-                active = sections[sections.length - 1];
+            if (atEnd) active = sections[sections.length - 1];
+            if (active.el.id !== currentId) {
+                currentId = active.el.id;
+                activeLink = active.a;
+                for (const s of sections) s.a.classList.toggle('is-active', s === active);
+                syncBranch();
+                followActive();
             }
-            currentId = active.el.id;
-            for (const s of sections) s.a.classList.toggle('is-active', s === active);
-            const activeBranch = active.a.closest('.inner > ul > li');
-            for (const li of topBranches) li.classList.toggle('is-branch-open', li === activeBranch);
+        }
+        // On narrow screens the floating buttons cover text. They leave while reading down and
+        // return when scrolling up, after a jump, or at the end.
+        const moved = window.scrollY - lastY;
+        if (Math.abs(moved) > 6) {
+            document.documentElement.classList.toggle('is-reading', moved > 0 && moved < window.innerHeight && !atEnd);
+            lastY = window.scrollY;
         }
         if (backTop) backTop.classList.toggle('is-visible', window.scrollY > 420);
+        if (tocOpen) tocOpen.classList.toggle('is-visible', toc.getBoundingClientRect().bottom < headerH);
     };
 
     // 3. Back-to-top button
@@ -114,8 +168,62 @@
     backTop.setAttribute('aria-label', L.top);
     backTop.title = L.top;
     backTop.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 19V5M5 12l7-7 7 7"/></svg>';
-    backTop.addEventListener('click', () => window.scrollTo({ top: 0, behavior: 'smooth' }));
+    backTop.addEventListener('click', () => window.scrollTo({ top: 0, behavior: scrollMode(window.scrollY) }));
     document.body.appendChild(backTop);
+
+    // 3b. Contents sheet for phones and tablets, once the inline TOC has scrolled away
+    let tocOpen = null;
+    if (toc && tocLinks.length && typeof HTMLDialogElement === 'function') {
+        const sheet = document.createElement('dialog');
+        sheet.className = 'toc-sheet';
+        sheet.setAttribute('aria-label', L.contents);
+        const start = toc.closest('[data-sec-start]')?.dataset.secStart;
+        if (start) sheet.dataset.secStart = start;
+
+        const head = document.createElement('div');
+        head.className = 'toc-sheet-head';
+        head.textContent = L.contents;
+        const close = document.createElement('button');
+        close.type = 'button';
+        close.setAttribute('aria-label', L.close);
+        close.textContent = '×';
+        close.addEventListener('click', () => sheet.close());
+        head.appendChild(close);
+
+        const list = toc.querySelector('.inner > ul').cloneNode(true);
+        list.className = 'toc-list';
+        for (const el of list.querySelectorAll('[class]')) el.removeAttribute('class');
+        sheet.append(head, list);
+        document.body.appendChild(sheet);
+
+        tocOpen = document.createElement('button');
+        tocOpen.type = 'button';
+        tocOpen.className = 'back-top toc-open';
+        tocOpen.setAttribute('aria-label', L.contents);
+        tocOpen.setAttribute('aria-haspopup', 'dialog');
+        tocOpen.title = L.contents;
+        tocOpen.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M9 6h11M9 12h11M9 18h11M4 6h.01M4 12h.01M4 18h.01"/></svg>';
+        tocOpen.addEventListener('click', () => {
+            let current = null;
+            for (const a of list.querySelectorAll('a')) {
+                const on = a.getAttribute('href') === `#${currentId}`;
+                a.toggleAttribute('aria-current', on);
+                if (on) { a.setAttribute('aria-current', 'location'); current = a; }
+            }
+            sheet.showModal();
+            if (current) {
+                current.focus({ preventScroll: true });
+                list.scrollTop = current.offsetTop - list.offsetTop - list.clientHeight / 2;
+            }
+        });
+        document.body.appendChild(tocOpen);
+
+        // The dialog itself is the click target only when the backdrop is hit.
+        sheet.addEventListener('click', (event) => {
+            if (event.target === sheet || event.target.closest?.('.toc-list a')) sheet.close();
+        });
+        desktopMq.addEventListener('change', () => sheet.close());
+    }
 
     let ticking = false;
     const onScroll = () => {
@@ -174,37 +282,83 @@
         });
     }
 
-    // 6. Figure image lightbox
-    let lightbox = null;
-    const closeLightbox = () => {
-        if (!lightbox) return;
-        lightbox.remove();
-        lightbox = null;
+    // 6. Figure image viewer. An image that would stay about as small as on the page (phones) or
+    //    too small to read (tall figures) can open at reading size and be panned.
+    const openViewer = (img, event) => {
+        const viewer = document.createElement('dialog');
+        viewer.className = 'lightbox';
+        viewer.setAttribute('aria-label', L.viewer);
+
+        const close = document.createElement('button');
+        close.type = 'button';
+        close.className = 'lightbox-close';
+        close.setAttribute('aria-label', L.close);
+        close.textContent = '×';
+
+        const stage = document.createElement('div');
+        stage.className = 'lightbox-stage';
+        const big = document.createElement('img');
+        big.src = img.currentSrc || img.src;
+        big.alt = img.alt;
+        stage.append(big);
+        viewer.append(stage, close);
+
+        const figcap = img.closest('figure')?.querySelector('figcaption');
+        if (figcap) {
+            // Copy the rendered nodes: textContent would spell each formula three times.
+            const cap = document.createElement('div');
+            cap.className = 'lightbox-caption';
+            cap.append(...figcap.cloneNode(true).childNodes);
+            for (const a of cap.querySelectorAll('a')) {
+                if (/^(Open full size|查看原图)$/.test(a.textContent.trim())) a.remove();
+            }
+            viewer.append(cap);
+        }
+        document.body.append(viewer);
+        viewer.showModal();
+
+        const inline = img.getBoundingClientRect();
+        let full = 0;
+        let canZoom = false;
+        // Centre the point the reader picked, given as fractions of the image.
+        const setZoom = (on, x = 0.5, y = 0.5) => {
+            viewer.classList.toggle('is-zoomed', on);
+            big.style.width = on ? `${full}px` : '';
+            if (!on) return;
+            stage.scrollLeft = big.offsetWidth * x - stage.clientWidth / 2;
+            stage.scrollTop = big.offsetHeight * y - stage.clientHeight / 2;
+        };
+        const pointIn = (rect, e) => [(e.clientX - rect.left) / rect.width, (e.clientY - rect.top) / rect.height];
+        const start = () => {
+            const fitted = big.getBoundingClientRect().width;
+            // Reading size: 1000px on small screens, at most the screen width on large ones.
+            full = Math.min(big.naturalWidth, Math.max(1000, window.innerWidth - 40));
+            canZoom = full > fitted * 1.6;
+            viewer.classList.toggle('can-zoom', canZoom);
+            if (canZoom && fitted < inline.width * 1.3) setZoom(true, ...(event.detail ? pointIn(inline, event) : []));
+        };
+        if (big.complete && big.naturalWidth) start();
+        else big.addEventListener('load', start, { once: true });
+
+        viewer.addEventListener('click', (e) => {
+            if (e.target === big && canZoom) {
+                setZoom(!viewer.classList.contains('is-zoomed'), ...pointIn(big.getBoundingClientRect(), e));
+            } else if (!e.target.closest('a') || e.target.closest('a[href^="#"]')) {
+                viewer.close();
+            }
+        });
+        viewer.addEventListener('close', () => viewer.remove());
     };
-    document.addEventListener('keydown', (event) => {
-        if (event.key === 'Escape') closeLightbox();
-    });
     for (const img of document.querySelectorAll('.post-content figure img')) {
         img.classList.add('is-zoomable');
-        img.addEventListener('click', () => {
-            closeLightbox();
-            lightbox = document.createElement('div');
-            lightbox.className = 'lightbox';
-            lightbox.setAttribute('role', 'dialog');
-            lightbox.setAttribute('aria-modal', 'true');
-            const big = document.createElement('img');
-            big.src = img.currentSrc || img.src;
-            big.alt = img.alt || '';
-            lightbox.appendChild(big);
-            const figcap = img.closest('figure')?.querySelector('figcaption');
-            if (figcap) {
-                const cap = document.createElement('div');
-                cap.className = 'lightbox-caption';
-                cap.textContent = figcap.textContent.replace(/\s*(Open full size|查看原图)\s*$/, '').trim();
-                lightbox.appendChild(cap);
-            }
-            lightbox.addEventListener('click', closeLightbox);
-            document.body.appendChild(lightbox);
+        img.tabIndex = 0;
+        img.setAttribute('role', 'button');
+        img.setAttribute('aria-haspopup', 'dialog');
+        img.addEventListener('click', (event) => openViewer(img, event));
+        img.addEventListener('keydown', (event) => {
+            if (event.key !== 'Enter' && event.key !== ' ') return;
+            event.preventDefault();
+            img.click();
         });
     }
 
@@ -217,6 +371,13 @@
                 link.setAttribute('href', `${base}${hash}`);
             }
         });
+    }
+
+    // Keep a fold title in one flex item, so inline math does not pick up the gap after the label.
+    for (const summary of document.querySelectorAll('.fold > summary')) {
+        const title = document.createElement('span');
+        title.append(...summary.childNodes);
+        summary.append(title);
     }
 
     // 8. Self-hosted KaTeX math rendering
@@ -238,6 +399,8 @@
         const eqMap = new Map();
         for (const kd of content.querySelectorAll('.katex-display')) {
             const tagEl = kd.querySelector('.katex-tag, .tag');
+            const line = tagEl?.parentElement;
+            if (line && !line.querySelector('.katex-newline')) line.classList.add('is-numbered');
             const host = kd.closest('.eq-block') || kd;
             let num = '';
             if (tagEl) {
@@ -250,7 +413,7 @@
             if (!num) continue;
             const eqId = `eq-${num}`;
             if (!host.id) host.id = eqId;
-            eqMap.set(host.id, { id: host.id, num, host, kd });
+            eqMap.set(host.id, { id: host.id, label: L.eqPrefix(num), host, preview: () => [kd.cloneNode(true)] });
 
             if (tagEl) {
                 tagEl.dataset.eqId = host.id;
@@ -262,6 +425,21 @@
                 });
             }
         }
+
+        // Numbered statements (definition, theorem, …) use the same jump and preview.
+        for (const host of content.querySelectorAll('.thm[id]')) {
+            const label = host.querySelector('.thm-label');
+            if (!label) continue;
+            const preview = () => {
+                const copy = host.cloneNode(true);
+                copy.querySelector('.thm-label').remove();
+                for (const el of copy.querySelectorAll('.fold, .proof')) el.remove();
+                for (const el of copy.querySelectorAll('[id]')) el.removeAttribute('id');
+                return Array.from(copy.children);
+            };
+            eqMap.set(host.id, { id: host.id, label: label.textContent.trim(), host, preview });
+        }
+        for (const a of content.querySelectorAll('a[href^="#thm-"]')) a.classList.add('eq-ref');
 
         // Progressively auto-link plain-text 式 (N) / 公式 (N) / Eq. (N) across posts when #eq-N exists
         if (eqMap.size) {
@@ -307,7 +485,7 @@
             }
         }
 
-        const eqLinks = Array.from(content.querySelectorAll('a.eq-ref[href^="#eq-"]'));
+        const eqLinks = Array.from(content.querySelectorAll('a.eq-ref[href^="#"]'));
         if (eqLinks.length && eqMap.size) {
             const eqCard = document.createElement('aside');
             eqCard.className = 'eq-card';
@@ -353,12 +531,14 @@
                 const entry = eqMap.get(eqId);
                 if (!entry) return;
                 closeEqCard();
-                entry.host.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                openFolds(entry.host);
+                const behavior = scrollMode(entry.host.getBoundingClientRect().top);
+                entry.host.scrollIntoView({ behavior, block: 'center' });
                 window.history.pushState(null, '', `#${eqId}`);
                 highlightEquation(entry.host);
                 window.setTimeout(() => {
                     if (!isEqVisible(entry.host)) {
-                        entry.host.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                        entry.host.scrollIntoView({ behavior, block: 'center' });
                     }
                     highlightEquation(entry.host);
                 }, 550);
@@ -414,7 +594,7 @@
                 head.className = 'eq-card-head';
                 const badge = document.createElement('span');
                 badge.className = 'eq-card-badge';
-                badge.textContent = L.eqPrefix(entry.num);
+                badge.textContent = entry.label;
                 head.appendChild(badge);
 
                 const jump = document.createElement('a');
@@ -430,7 +610,7 @@
 
                 const body = document.createElement('div');
                 body.className = 'eq-card-body';
-                body.appendChild(entry.kd.cloneNode(true));
+                body.append(...entry.preview());
                 eqCard.appendChild(body);
 
                 eqCard.classList.add('is-open');
@@ -465,51 +645,209 @@
             }, { passive: true });
         }
 
-        if (window.location.hash.startsWith('#eq-')) {
-            const initEq = eqMap.get(window.location.hash.slice(1));
-            if (initEq) {
-                window.requestAnimationFrame(() => {
-                    initEq.host.classList.add('is-eq-highlighted');
-                    window.setTimeout(() => initEq.host.classList.remove('is-eq-highlighted'), 2400);
-                });
+        const initEq = eqMap.get(window.location.hash.slice(1));
+        if (initEq) {
+            window.requestAnimationFrame(() => {
+                initEq.host.classList.add('is-eq-highlighted');
+                window.setTimeout(() => initEq.host.classList.remove('is-eq-highlighted'), 2400);
+            });
+        }
+    }
+
+    // 8c. Keep short inline groups together without measuring the rendered page.
+    if (content) {
+        const skip = 'pre, script, style, textarea, svg, .katex-display, .pflow, .ngpt-viz, .opt-viz, .nowrap-tail, .inline-tail';
+        const punctuation = /^[。，；：！？）、】》」』”’.,;:!?)\]]+/;
+        for (const el of content.querySelectorAll('.katex, code, a.eq-ref, a.cite')) {
+            if (el.closest(skip) || el.parentElement.closest('code, .katex, .cite')) continue;
+            // Leave long snippets and equations free to break at their own opportunities.
+            const label = el.querySelector('.katex-html') || el;
+            if (label.textContent.length > 24) continue;
+            let start = el;
+            while (!start.previousSibling && !start.nextSibling && start.parentElement !== content &&
+                   start.parentElement.matches('span:not([class]), a, strong, em')) {
+                start = start.parentElement;
+            }
+            const previous = start.previousSibling;
+            const bindTitle = el.matches('a.cite') && previous?.matches?.('strong, em, a') &&
+                previous.textContent.length <= 20;
+            let end = start;
+            if (bindTitle) start = previous;
+            while (end.nextSibling?.matches?.('a.cite')) end = end.nextSibling;
+            const next = end.nextSibling;
+            const marks = next?.nodeValue?.match(punctuation);
+            const prefix = start.previousSibling;
+            const opening = prefix?.nodeType === Node.TEXT_NODE && /[（【《「『“(]$/.test(prefix.data);
+            // A citation also holds on to the word before it, so it never starts a line.
+            const word = el.matches('a.cite') && !bindTitle && prefix?.nodeType === Node.TEXT_NODE && prefix.data.match(
+                /(?:[\u3400-\u9fff]{1,2}|[^\s\u3000-\u9fff\uff00-\uffef]+)[”’）】》」』]*[ \u00a0]?$/);
+            const held = opening ? 1 : word && word[0].length <= 26 ? word[0].length : 0;
+            if (!marks && !held && start === end) continue;
+            if (held) start = prefix.length === held ? prefix : prefix.splitText(prefix.length - held);
+
+            // Move the existing nodes so links and event listeners stay intact.
+            const group = document.createElement('span');
+            group.className = 'inline-tail';
+            start.before(group);
+            if (marks) {
+                if (marks[0].length < next.length) next.splitText(marks[0].length);
+                end = next;
+            }
+            while (group.nextSibling !== end) group.append(group.nextSibling);
+            group.append(end);
+        }
+
+        // Chinese has no italics; browsers would slant the glyphs.
+        for (const em of content.querySelectorAll('em')) {
+            if (/[\u3400-\u9fff]/.test(em.textContent)) em.classList.add('em-cjk');
+        }
+
+        // Break Chinese section titles, and their entries in the contents, between words.
+        if (isZh && typeof Intl.Segmenter === 'function') {
+            const words = new Intl.Segmenter('zh', { granularity: 'word' });
+            const titles = '.post-content h2[id], .post-content h3[id], .toc a, .toc-list a';
+            for (const title of document.querySelectorAll(titles)) {
+                for (const node of Array.from(title.childNodes)) {
+                    if (node.nodeType !== Node.TEXT_NODE) continue;
+                    node.replaceWith(...Array.from(words.segment(node.data), ({ segment }) => {
+                        if (!/^[\u3400-\u9fff]{2,}$/.test(segment)) return segment;
+                        const span = document.createElement('span');
+                        span.className = 'nowrap-tail';
+                        span.textContent = segment;
+                        return span;
+                    }));
+                }
+            }
+        }
+
+        // Count visible characters only. KaTeX also carries a duplicate MathML tree.
+        for (const cell of content.querySelectorAll('tbody > tr > td:first-child')) {
+            if (cell.closest(skip) || cell.querySelector('br, p, ul, ol, pre, table, .katex-display')) continue;
+            let label = cell.textContent;
+            for (const math of cell.querySelectorAll('.katex-mathml')) label = label.replace(math.textContent, '');
+            const length = label.trim().replace(/\s+/g, ' ').replace(/[\u3000-\u9fff\uff01-\uff60]/g, 'xx').length;
+            if (length && length <= 24) cell.classList.add('row-label');
+        }
+
+        // Walk nested emphasis and table cells once, pruning math, code and widgets.
+        const walker = document.createTreeWalker(content, NodeFilter.SHOW_ELEMENT | NodeFilter.SHOW_TEXT, {
+            acceptNode(node) {
+                if (node.nodeType === Node.ELEMENT_NODE) {
+                    return node.matches(skip + ', code, .katex, .cite, .eq-ref')
+                        ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_SKIP;
+                }
+                return node.parentElement.closest('p, li, figcaption, td, th')
+                    ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_SKIP;
+            },
+        });
+        const texts = [];
+        for (let node = walker.nextNode(); node; node = walker.nextNode()) texts.push(node);
+
+        // Only replace existing spaces. Keep unspaced Chinese quantities and short
+        // endings together with spans so copying/searching adds no hidden characters.
+        const unitSpace = /(\b\d+(?:,\d{3})*(?:\.\d+)?[km]?) +(?=(?:tok(?:ens?)?|fps|px|ms|s|[kmg]?hz|[kmgt]?b|frames?|steps?|rounds?)\b|[轮步秒帧张次倍个层])/gi;
+        const interval = /\b\d+(?:\.\d+)?%?[–~]\d+(?:\.\d+)?%?(?:\u00a0(?:[a-zA-Z]+|[轮步秒帧张次倍个层]))?/;
+        const quantity = /\b\d{1,7}(?:\.\d+)?[轮步秒帧张次倍个层]/;
+        const note = /（(?:[\u3400-\u9fff]{1,6}|[+~≈]?\d+(?:\.\d+)?[kKmM]?[ \u00a0]?[\u3400-\u9fff]{1,3})）/;
+        const tail = /[\u3400-\u9fff]{2}(?:[）】》」』”’)]+|(?=[。！？]|[，；：、]*\s*$))/;
+        const prose = new RegExp([interval.source, quantity.source, tail.source].join('|'), 'g');
+        const table = new RegExp([note.source, prose.source].join('|'), 'g');
+        for (const node of texts) {
+            const text = node.data.replace(unitSpace, '$1\u00a0');
+            if (text !== node.data) node.data = text;
+            if (!/[\u3400-\u9fff–~]/.test(text)) continue;
+            const pattern = node.parentElement.closest('td, th') ? table : prose;
+            const matches = Array.from(text.matchAll(pattern));
+            // Split from the right so offsets in the original text remain valid.
+            for (const match of matches.reverse()) {
+                // A text node may end in the middle of a sentence (e.g. before emphasis).
+                const end = match.index + match[0].length;
+                if (end === text.length && node.nextSibling && !node.nextSibling.matches?.('br, .cell-note') &&
+                    /^[\u3400-\u9fff]{2}$/.test(match[0])) continue;
+                if (end < node.length) node.splitText(end);
+                const part = match.index ? node.splitText(match.index) : node;
+                const span = document.createElement('span');
+                span.className = 'nowrap-tail';
+                part.before(span);
+                span.append(part);
             }
         }
     }
 
-    // Glue trailing punctuation onto short inline math/code/eq-ref (+ adjacent citations) to avoid orphaned line-start marks
+    // 8d. Folds: open for in-page links and printing
     if (content) {
-        const trailPunctRe = /^([。，；：！？）、.,;:!?)\]]+)/;
-        for (const el of content.querySelectorAll('.katex, code, a.eq-ref')) {
-            if (el.closest('.katex-display, pre, .nowrap-tail')) continue;
-            let anchor = el;
-            while (
-                anchor.parentNode &&
-                anchor.parentNode.nodeType === 1 &&
-                anchor.parentNode !== content &&
-                !anchor.nextSibling &&
-                !anchor.previousSibling &&
-                anchor.parentNode.matches('span:not([class]), a, strong, em')
-            ) {
-                anchor = anchor.parentNode;
+        const openHashTarget = () => {
+            const el = document.getElementById(decodeURIComponent(window.location.hash.slice(1)));
+            if (!el?.closest('details.fold:not([open])')) return;
+            openFolds(el);
+            el.scrollIntoView({ block: 'center' });
+        };
+        window.addEventListener('hashchange', openHashTarget);
+        openHashTarget();
+
+        let printed = [];
+        window.addEventListener('beforeprint', () => {
+            printed = Array.from(content.querySelectorAll('details.fold:not([open])'));
+            for (const fold of printed) fold.open = true;
+        });
+        window.addEventListener('afterprint', () => {
+            for (const fold of printed) fold.open = false;
+        });
+    }
+
+    // 8e. Fit wide equations: use the figure outset, then shrink by up to 10%. Fade the cut edge of
+    //     whatever still scrolls sideways.
+    if (content && typeof ResizeObserver === 'function') {
+        const wide = Array.from(content.querySelectorAll('.table-wrap, .katex-display'));
+        const markCut = (els) => {
+            const state = els.map((el) => [el, el.scrollLeft, el.scrollWidth - el.clientWidth]);
+            for (const [el, left, max] of state) {
+                el.classList.toggle('is-cut-left', max > 4 && left > 4);
+                el.classList.toggle('is-cut-right', max > 4 && left < max - 4);
             }
-            let tailEnd = anchor;
-            while (tailEnd.nextSibling && tailEnd.nextSibling.nodeType === 1 && tailEnd.nextSibling.matches('a.cite')) {
-                tailEnd = tailEnd.nextSibling;
-            }
-            const next = tailEnd.nextSibling;
-            if (next && next.nodeType === 3) {
-                const m = next.nodeValue.match(trailPunctRe);
-                if (m && el.getBoundingClientRect().width < 320) {
-                    const rest = next.splitText(m[1].length);
-                    const wrap = document.createElement('span');
-                    wrap.className = 'nowrap-tail';
-                    anchor.parentNode.insertBefore(wrap, anchor);
-                    while (wrap.nextSibling && wrap.nextSibling !== rest) {
-                        wrap.appendChild(wrap.nextSibling);
-                    }
-                }
-            }
+        };
+        const watcher = new ResizeObserver((entries) => markCut(entries.map((entry) => entry.target)));
+        for (const el of wide) {
+            watcher.observe(el);
+            el.addEventListener('scroll', () => markCut([el]), { passive: true });
         }
+        const equations = wide.filter((el) => el.matches('.katex-display'));
+        const inColumn = new Set(equations.filter((el) =>
+            !el.closest('li, td, figure, blockquote, .callout, .fold, .thm')));
+        let fitted = [];
+        const fitEquations = () => {
+            for (const el of fitted) {
+                el.classList.remove('is-wide');
+                el.style.removeProperty('--fit');
+            }
+            // Read every natural width in one layout, then decide by arithmetic.
+            const ruler = document.createElement('i');
+            ruler.style.cssText = 'position:absolute;width:var(--outset)';
+            content.append(ruler);
+            const outset = ruler.offsetWidth;
+            const sizes = equations.map((el) => [el, el.scrollWidth, el.clientWidth]);
+            ruler.remove();
+            fitted = [];
+            for (const [el, need, have] of sizes) {
+                if (need - have <= 1) continue;
+                const room = have + (inColumn.has(el) ? outset * 2 : 0);
+                const fit = room / need - 0.004;
+                el.classList.toggle('is-wide', room > have);
+                if (fit < 1 && fit >= 0.9) el.style.setProperty('--fit', fit.toFixed(3));
+                fitted.push(el);
+            }
+            window.requestAnimationFrame(() => markCut(wide));
+        };
+        // Formula widths are final only once the KaTeX fonts are in, so wait for a pending load.
+        let columnWidth = 0;
+        new ResizeObserver(() => {
+            if (content.clientWidth === columnWidth) return;
+            columnWidth = content.clientWidth;
+            if (document.fonts.status !== 'loading') fitEquations();
+        }).observe(content);
+        document.fonts.addEventListener('loadingdone', fitEquations);
+        // Equations in a closed fold have no size until it opens.
+        content.addEventListener('toggle', (event) => { if (event.target.matches('.fold')) fitEquations(); }, true);
     }
 
     // 9. Inline citation hover cards & direct source access
@@ -606,7 +944,7 @@
             closeCard();
             const target = document.getElementById(refId);
             if (!target) return;
-            target.scrollIntoView({ behavior: 'smooth', block: 'center' });
+            target.scrollIntoView({ behavior: scrollMode(target.getBoundingClientRect().top), block: 'center' });
             for (const item of content.querySelectorAll('ol.references > li.is-highlighted')) {
                 item.classList.remove('is-highlighted');
             }

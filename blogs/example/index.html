@@ -10,20 +10,21 @@
     <link rel="alternate" hreflang="en" href="https://www.falcary.com/blogs/example/">
     <link rel="alternate" hreflang="zh-CN" href="https://www.falcary.com/blogs/example/zh/">
     <link rel="alternate" hreflang="x-default" href="https://www.falcary.com/blogs/example/">
-    <link rel="icon" type="image/png" sizes="192x192" href="../../assets/imgs/favicon.png?v=20261129.2">
-    <link rel="icon" type="image/svg+xml" href="../../assets/imgs/logo.svg?v=20261129.2">
-    <link rel="apple-touch-icon" href="../../assets/imgs/favicon.png?v=20261129.2">
-    <script src="../../assets/js/analytics-init.js?v=20260906" data-measurement-id="G-E3G650ZKVZ"></script>
+    <link rel="icon" type="image/png" sizes="192x192" href="../../assets/imgs/favicon.png?v=20261224.3">
+    <link rel="icon" type="image/svg+xml" href="../../assets/imgs/logo.svg?v=20261224.3">
+    <link rel="apple-touch-icon" href="../../assets/imgs/favicon.png?v=20261224.3">
+    <script src="../../assets/js/analytics-init.js?v=20261224.3" data-measurement-id="G-E3G650ZKVZ"></script>
     <link rel="preload" href="../../assets/fonts/inter-latin.woff2" as="font" type="font/woff2" crossorigin>
-    <link rel="stylesheet" href="../../assets/css/blog.css?v=20261222.1">
-    <script src="../../assets/js/blog-theme.js?v=20261222.1"></script>
+    <link rel="stylesheet" href="../../assets/vendor/katex/katex.min.css">
+    <link rel="stylesheet" href="../../assets/css/blog.css?v=20261224.3">
+    <script src="../../assets/js/blog-theme.js?v=20261224.3"></script>
 </head>
 <body>
 
 <header>
     <nav class="nav">
         <div class="logo">
-            <a href="../"><img class="nav-mark" src="../../assets/imgs/logo.svg?v=20261129.2" width="26" height="26" alt="">Chaoran Feng</a>
+            <a href="../"><img class="nav-mark" src="../../assets/imgs/logo.svg?v=20261224.3" width="26" height="26" alt="">Chaoran Feng</a>
         </div>
         <div class="nav-right">
             <ul class="menu">
@@ -63,6 +64,7 @@
                 <li><a href="#quotes">Quotes</a></li>
                 <li><a href="#code">Code</a></li>
                 <li><a href="#tables">Tables</a></li>
+                <li><a href="#statements">Statements and Proofs</a></li>
                 <li><a href="#figures">Figures</a></li>
                 <li><a href="#citation">Citation</a></li>
                 <li><a href="#references">References</a></li>
@@ -110,6 +112,35 @@
         </div>
         <p>The numbers only illustrate the layout and do not come from any real experiment<a class="cite" href="#ref-2">[2]</a>.</p>
 
+        <h2 id="statements">Statements and Proofs<a class="anchor" href="#statements" aria-hidden="true">#</a></h2>
+        <p>Statements a reader should be able to find again get a block of their own. Definitions and theorems are numbered by hand, and a reference such as <a href="#thm-baseline">Theorem 1</a> previews the statement on hover.</p>
+        <div class="thm thm-def" id="thm-score">
+            <p class="thm-head"><span class="thm-label">Definition 1</span>Score function</p>
+            <p>The score of an action $a$ under policy $\pi_\theta$ is $g(a) = \nabla_\theta \log \pi_\theta(a)$.</p>
+        </div>
+        <div class="thm" id="thm-baseline">
+            <p class="thm-head"><span class="thm-label">Theorem 1</span>A constant baseline adds no bias</p>
+            <p>For any constant $b$ that does not depend on the sampled action,</p>
+            $$\mathbb{E}_{a \sim \pi_\theta}\big[(R(a) - b)\, g(a)\big] = \mathbb{E}_{a \sim \pi_\theta}\big[R(a)\, g(a)\big].$$
+        </div>
+        <div class="proof">
+            <p>Probabilities sum to one, so the score in <a href="#thm-score">Definition 1</a> has zero mean:</p>
+            $$\mathbb{E}_{a \sim \pi_\theta}[g(a)] = \sum_a \nabla_\theta \pi_\theta(a) = \nabla_\theta 1 = 0.$$
+            <p>Multiplying by $b$ keeps it zero.</p>
+        </div>
+        <details class="fold fold-derive">
+            <summary>Which baseline gives the smallest variance?</summary>
+            <p>Setting the derivative of the variance with respect to $b$ to zero gives $b^\star = \mathbb{E}[R\,\|g\|^2] / \mathbb{E}[\|g\|^2]$.</p>
+        </details>
+        <details class="fold fold-check">
+            <summary>Does the theorem still hold if $b$ depends on the sampled action?</summary>
+            <p>No. Then $b(a)$ weights each action differently and the terms no longer cancel.</p>
+        </details>
+        <div class="thm thm-claim">
+            <p class="thm-head"><span class="thm-label">Conclusion</span></p>
+            <p>Subtracting a constant baseline changes only the variance of the estimate. A conclusion block states what the text has argued for, together with its scope.</p>
+        </div>
+
         <h2 id="figures">Figures<a class="anchor" href="#figures" aria-hidden="true">#</a></h2>
         <figure>
             <img src="./fig-pipeline.webp" width="1800" height="641" alt="StyleGRPO pipeline" loading="lazy">
@@ -155,6 +186,8 @@
     &copy; 2026 Chaoran Feng&nbsp;&nbsp;·&nbsp;&nbsp;<a href="../../">Homepage</a>
 </footer>
 
-<script src="../../assets/js/blog-post.js?v=20261222.1"></script>
+<script src="../../assets/vendor/katex/katex.min.js"></script>
+<script src="../../assets/vendor/katex/contrib/auto-render.min.js"></script>
+<script src="../../assets/js/blog-post.js?v=20261224.3"></script>
 </body>
 </html>

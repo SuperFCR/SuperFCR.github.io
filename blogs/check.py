@@ -28,10 +28,12 @@ TYPES = {  # key: (English badge, Chinese badge)
 LANG = {
     'en': dict(html='en', suffix=' | Chaoran Feng', author='Chaoran Feng',
                date=r'(January|February|March|April|May|June|July|August|September|October|November|December) \d{1,2}, \d{4}',
-               read=r'(\d+) min read', fig=r'Fig\. (\d+)\. ', full='Open full size', rate=230),
+               read=r'(\d+) min read', fig=r'Fig\. (\d+)\. ', full='Open full size', rate=230,
+               thm=('Theorem', 'Lemma', 'Proposition', 'Corollary'), defs=('Definition', 'Assumption'), claim='Conclusion'),
     'zh': dict(html='zh-CN', suffix=' | 冯超然', author='冯超然',
                date=r'\d{4} 年 \d{1,2} 月 \d{1,2} 日',
-               read=r'(\d+) 分钟阅读', fig=r'图 (\d+)：', full='查看原图', rate=400),
+               read=r'(\d+) 分钟阅读', fig=r'图 (\d+)：', full='查看原图', rate=400,
+               thm=('定理', '引理', '命题', '推论'), defs=('定义', '假设'), claim='结论'),
 }
 MONTHS = 'January February March April May June July August September October November December'.split()
 VERSIONED = ('blog.css', 'blog-theme.js', 'blog-list.js', 'blog-post.js')
@@ -303,6 +305,63 @@ def check_article(page, slug, lang, has_zh):
     if toc_ids != ids:
         err(page, 'table of contents must list every h2/h3 id in order')
     info['ids'] = ids
+
+    # section numbers are CSS counters; linked "Section 6.2" / 第 6.2 节 must match them
+    paper = dom.find('article', cls='paper')
+    start = paper.attrs.get('data-sec-start', '1') if paper else '1'
+    if start not in ('0', '1'):
+        err(page, f'data-sec-start must be 0 or 1, got "{start}"')
+    numbers, sec, subsec = {}, int(start == '1') - 1, 0
+    for h in heads:
+        hid = h.attrs.get('id')
+        if hid in ('citation', 'references'):
+            continue
+        if h.tag == 'h2':
+            sec, subsec = sec + 1, 0
+            numbers[hid] = str(sec)
+        else:
+            subsec += 1
+            numbers[hid] = f'{sec}.{subsec}'
+    for a in content.find_all('a'):
+        href = a.attrs.get('href', '')
+        m = re.fullmatch(r'(?:Section|Sec\.)\s*(\d+(?:\.\d+)?)|第\s*(\d+(?:\.\d+)?)\s*[章节]', clean(a.text()))
+        if m and href[1:] in numbers and (m.group(1) or m.group(2)) != numbers[href[1:]]:
+            err(page, f'"{clean(a.text())}" links to {href}, which is numbered {numbers[href[1:]]}')
+
+    # folds
+    for d in content.find_all('details'):
+        kinds = {'fold-derive', 'fold-proof', 'fold-check'} & set(d.classes)
+        if 'fold' not in d.classes or len(kinds) != 1:
+            err(page, '<details> in the text needs class "fold" plus one of fold-derive, fold-proof, fold-check')
+        if not d.find('summary') or not clean(d.find('summary').text()):
+            err(page, 'a fold needs a <summary>')
+        if d.find('h2') or d.find('h3'):
+            err(page, 'headings cannot go inside a fold: the table of contents would point at hidden text')
+
+    # formal statements: labels are written by hand and counted per kind, like figure numbers
+    counts, labels, info['thms'] = {}, {}, []
+    for t in content.find_all('div', cls='thm'):
+        span = t.find('span', cls='thm-label')
+        label, tid = clean(span.text()) if span else '', t.attrs.get('id', '')
+        info['thms'].append(tid or 'claim')
+        if t.find('h2') or t.find('h3'):
+            err(page, f'"{label}": headings cannot go inside a statement')
+        if 'thm-claim' in t.classes:
+            if label != L['claim']:
+                err(page, f'a thm-claim block is labelled "{L["claim"]}" without a number, got "{label}"')
+            continue
+        names = L['defs'] if 'thm-def' in t.classes else L['thm']
+        name, _, number = label.rpartition(' ')
+        counts[name] = counts.get(name, 0) + 1
+        if name not in names or number != str(counts[name]):
+            err(page, f'statement label "{label}" must be one of {" / ".join(names)}, each numbered from 1 in order')
+        if not re.fullmatch(r'thm-[a-z0-9]+(-[a-z0-9]+)*', tid):
+            err(page, f'"{label}" needs an id such as "thm-short-name"')
+        labels[tid] = label
+    for a in content.find_all('a'):
+        target = a.attrs.get('href', '')[1:]
+        if target.startswith('thm-') and clean(a.text()) != labels.get(target):
+            err(page, f'link "{clean(a.text())}" points at #{target}, which is labelled "{labels.get(target)}"')
     citation = content.find(cls='citation')
     if not citation or f'{SITE}/blogs/{slug}/' not in citation.text():
         err(page, f'citation block must cite the English URL {SITE}/blogs/{slug}/')
@@ -565,6 +624,8 @@ def main():
             a, b = posts[d.name]['en'], posts[d.name]['zh']
             if a.get('ids') != b.get('ids'):
                 err(zh, 'section ids must match the English version')
+            if a.get('thms') != b.get('thms'):
+                err(zh, 'definitions, theorems and conclusions must match the English version')
             if a.get('date') != b.get('date') or a.get('type') != b.get('type'):
                 err(zh, 'date and type must match the English version')
             if a.get('tags') != b.get('tags'):

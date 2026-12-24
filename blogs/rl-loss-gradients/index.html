@@ -3,34 +3,34 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <meta name="description" content="A self-contained derivation of surrogate losses and exact autograd policy gradients across LLM reinforcement learning: REINFORCE, RFT, GAE, PPO-Clip, RLOO, GRPO, Dr. GRPO, DAPO, GSPO, off-policy IS/TIS/MIS/CISPO, Score Centering with Top-K tail reconstruction, and Flow-GRPO / DiffusionNFT.">
-    <title>Loss Functions and Policy Gradients in LLM Reinforcement Learning: From REINFORCE and PPO to GRPO, GSPO, and Score Centering | Chaoran Feng</title>
+    <meta name="description" content="How eight graded rollouts become a per-token gradient step: deriving surrogate losses and true backward gradients from REINFORCE, baselines, TD/GAE, PPO, and DPO to GRPO, Dr. GRPO, DAPO, GSPO, train–inference mismatch IS, and Top-K Score Centering.">
+    <title>Loss and Policy Gradient Derivations in LLM Reinforcement Learning | Chaoran Feng</title>
     <link rel="canonical" href="https://www.falcary.com/blogs/rl-loss-gradients/">
     <link rel="alternate" hreflang="en" href="https://www.falcary.com/blogs/rl-loss-gradients/">
     <link rel="alternate" hreflang="zh-CN" href="https://www.falcary.com/blogs/rl-loss-gradients/zh/">
     <link rel="alternate" hreflang="x-default" href="https://www.falcary.com/blogs/rl-loss-gradients/">
-    <link rel="icon" type="image/png" sizes="192x192" href="../../assets/imgs/favicon.png?v=20261129.2">
-    <link rel="icon" type="image/svg+xml" href="../../assets/imgs/logo.svg?v=20261129.2">
-    <link rel="apple-touch-icon" href="../../assets/imgs/favicon.png?v=20261129.2">
-    <script src="../../assets/js/analytics-init.js?v=20260906" data-measurement-id="G-E3G650ZKVZ"></script>
+    <link rel="icon" type="image/png" sizes="192x192" href="../../assets/imgs/favicon.png?v=20261224.3">
+    <link rel="icon" type="image/svg+xml" href="../../assets/imgs/logo.svg?v=20261224.3">
+    <link rel="apple-touch-icon" href="../../assets/imgs/favicon.png?v=20261224.3">
+    <script src="../../assets/js/analytics-init.js?v=20261224.3" data-measurement-id="G-E3G650ZKVZ"></script>
     <meta property="og:type" content="article">
     <meta property="og:site_name" content="Chaoran Feng">
-    <meta property="og:title" content="Loss Functions and Policy Gradients in LLM Reinforcement Learning: From REINFORCE and PPO to GRPO, GSPO, and Score Centering">
-    <meta property="og:description" content="Deriving surrogate losses and true autograd policy gradients across REINFORCE, RFT, GAE, PPO-Clip, RLOO, GRPO/Dr. GRPO/DAPO, GSPO, async off-policy IS/TIS/MIS/CISPO, Top-K Score Centering, and Flow-GRPO/DiffusionNFT, unified through per-token logprob weights and reward-shift covariance invariance.">
+    <meta property="og:title" content="Loss and Policy Gradient Derivations in LLM Reinforcement Learning">
+    <meta property="og:description" content="From REINFORCE, GAE, PPO, and DPO to GRPO, GSPO, train–inference mismatch correction, and Top-K Score Centering: surrogate losses and exact backward gradients.">
     <meta property="og:url" content="https://www.falcary.com/blogs/rl-loss-gradients/">
     <meta property="og:image" content="https://www.falcary.com/blogs/rl-loss-gradients/cover.webp">
     <meta name="twitter:card" content="summary_large_image">
     <link rel="preload" href="../../assets/fonts/inter-latin.woff2" as="font" type="font/woff2" crossorigin>
     <link rel="stylesheet" href="../../assets/vendor/katex/katex.min.css">
-    <link rel="stylesheet" href="../../assets/css/blog.css?v=20261222.1">
-    <script src="../../assets/js/blog-theme.js?v=20261222.1"></script>
+    <link rel="stylesheet" href="../../assets/css/blog.css?v=20261224.3">
+    <script src="../../assets/js/blog-theme.js?v=20261224.3"></script>
 </head>
 <body>
 
 <header>
     <nav class="nav">
         <div class="logo">
-            <a href="../"><img class="nav-mark" src="../../assets/imgs/logo.svg?v=20261129.2" width="26" height="26" alt="">Chaoran Feng</a>
+            <a href="../"><img class="nav-mark" src="../../assets/imgs/logo.svg?v=20261224.3" width="26" height="26" alt="">Chaoran Feng</a>
         </div>
         <div class="nav-right">
             <ul class="menu">
@@ -46,17 +46,17 @@
 </header>
 
 <main class="main">
-<article class="paper">
+<article class="paper" data-sec-start="0">
     <header class="post-header">
         <div class="post-header-top">
             <div class="breadcrumbs"><a href="../../">Home</a>&nbsp;»&nbsp;<a href="../">Posts</a></div>
             <div class="lang-switch" role="navigation" aria-label="Language"><a href="./" class="active" aria-current="page">EN</a><a href="./zh/">中文</a></div>
         </div>
         <span class="post-type type-deep-dive">Deep Dive</span>
-        <h1 class="post-title">Loss Functions and Policy Gradients in LLM Reinforcement Learning: From REINFORCE and PPO to GRPO, GSPO, and Score Centering</h1>
+        <h1 class="post-title">Loss and Policy Gradient Derivations in LLM Reinforcement Learning</h1>
         <div class="post-meta">
             <span>December 22, 2026</span>
-            <span>43 min read</span>
+            <span>39 min read</span>
             <span>Chaoran Feng</span>
         </div>
     </header>
@@ -65,75 +65,52 @@
         <summary>Table of Contents</summary>
         <div class="inner">
         <ul>
-            <li><a href="#notation">Notation and Differentiation Conventions</a></li>
-            <li><a href="#surrogate-loss-and-baseline">From Expected Reward to Differentiable Surrogates</a>
+            <li><a href="#notation">Notation and the Skeleton of One Update</a></li>
+            <li><a href="#rl-objective-and-baseline">From Expected Reward to Subtracting a Mean Baseline</a>
                 <ul>
-                    <li><a href="#reinforce-and-rft">REINFORCE and Rejection Sampling Fine-Tuning (RFT)</a></li>
-                    <li><a href="#score-zero-mean-baseline">Zero-Mean Score Identity and Baselines</a></li>
+                    <li><a href="#reinforce-and-rft">REINFORCE and Rejection-Sampling Fine-Tuning</a></li>
+                    <li><a href="#baseline-and-covariance">Why a Baseline Can Be Subtracted</a></li>
                     <li><a href="#minimum-variance-baseline">Why the Minimum-Variance Baseline Differs from V(s)</a></li>
                 </ul>
             </li>
-            <li><a href="#td-and-gae">Constructing Policy-Gradient Weights via TD and GAE</a>
+            <li><a href="#td-and-gae">TD and GAE: Splitting an Outcome Across Steps</a>
                 <ul>
-                    <li><a href="#return-to-advantage">From Trajectory Returns to Advantages</a></li>
-                    <li><a href="#one-step-td-bias">Where One-Step TD Error Enters the Gradient</a></li>
-                    <li><a href="#gae-geometric-weighting">GAE as Exponentially Weighted Multi-Step Returns</a></li>
-                    <li><a href="#gae-implementation">Reference Implementation of GAE and Critic Targets</a></li>
+                    <li><a href="#td-bootstrap-bias">Where One-Step TD Bootstrap Error Enters</a></li>
+                    <li><a href="#gae-geometric-weighting">Geometric Multi-Step Weighting in GAE</a></li>
                 </ul>
             </li>
-            <li><a href="#ppo-clip-gradients">Which Gradient Term Does PPO Clipping Actually Alter?</a>
+            <li><a href="#ppo-and-dpo">PPO and DPO: Trust-Region Clipping and Closed-Form Preferences</a>
                 <ul>
-                    <li><a href="#local-surrogate">Local Surrogate Objectives Around the Old Policy</a></li>
-                    <li><a href="#differentiating-clipped-min">Differentiating the Clipped Minimum Directly</a></li>
-                    <li><a href="#critic-kl-entropy">Value Clipping, Reference KL, and Entropy Gradients</a></li>
+                    <li><a href="#ppo-clip-gate">Which Side of the Gradient Does PPO Clipping Stop?</a></li>
+                    <li><a href="#dpo-closed-form">DPO: The Same Objective Without a Sampling Loop</a></li>
                 </ul>
             </li>
-            <li><a href="#group-relative-methods">Critic-Free Group Methods: RLOO, GRPO, Dr. GRPO, and DAPO</a>
+            <li><a href="#group-and-sequence-methods">From Group Means to GRPO, Dr. GRPO, DAPO, and GSPO</a>
                 <ul>
-                    <li><a href="#rloo-vs-group-mean">Unbiasedness of RLOO and Finite-Sample Group Scaling</a></li>
-                    <li><a href="#grpo-three-factors">Three Simultaneous Scalings in GRPO</a></li>
-                    <li><a href="#dr-grpo-constant-denom">Dr. GRPO: Constant Normalization Denominator</a></li>
-                    <li><a href="#dapo-token-mean">DAPO: Batch Active-Token Mean and Asymmetric Clipping</a></li>
+                    <li><a href="#rloo-and-group-mean">Unbiasedness of RLOO and Group Means</a></li>
+                    <li><a href="#grpo-drgrpo-dapo">Three Denominators: GRPO, Dr. GRPO, and DAPO</a></li>
+                    <li><a href="#gspo-sequence-ratio">GSPO: Replacing Token Ratios with a Sequence Geometric Mean</a></li>
                 </ul>
             </li>
-            <li><a href="#gspo-sequence-ratio">How GSPO Reshapes Per-Token Gradients Across a Sequence</a>
+            <li><a href="#train-inference-mismatch">Train–Inference Mismatch: Two Probabilities from One Checkpoint</a>
                 <ul>
-                    <li><a href="#gspo-token-stopgrad">Stop-Gradient Construction of GSPO-token</a></li>
-                    <li><a href="#autograd-check-grpo-gspo">Verifying GRPO and GSPO Coefficients via Autograd</a></li>
+                    <li><a href="#staleness-and-exact-is">Version Staleness, Engine Disagreement, and Missing detach()</a></li>
+                    <li><a href="#tis-mis-cispo">The Boundary Between TIS, MIS (IcePop), CISPO, and PPO</a></li>
                 </ul>
             </li>
-            <li><a href="#off-policy-importance-sampling">Off-Policy Weighting Under Sampler–Trainer Mismatch</a>
+            <li><a href="#score-centering-and-topk">Score Centering and Top-K Implementation</a>
                 <ul>
-                    <li><a href="#staleness-and-engine-gap">Policy Staleness vs. Inference-Engine Discrepancy</a></li>
-                    <li><a href="#exact-is-surrogates">Exact Importance Sampling and Equi-Gradient Surrogates</a></li>
-                    <li><a href="#missing-stopgrad-sign-flip">Identical Forward Loss, Opposite Gradient Direction</a></li>
-                    <li><a href="#tis-mis-cispo-vs-ppo">Comparing TIS, MIS, CISPO, and PPO-Clip</a></li>
+                    <li><a href="#reward-shift-and-sc">Why Reward Shifts Cause Drift After Truncation</a></li>
+                    <li><a href="#topk-tail-cancellation">Top-K Tail Reconstruction: Eliminating a 20 TB Vocabulary Log</a></li>
+                    <li><a href="#diffusion-rl-extension">Continuous-Space Counterpart: Flow-GRPO and DiffusionNFT</a></li>
                 </ul>
             </li>
-            <li><a href="#score-centering">Where Score Centering Comes From</a>
+            <li><a href="#synthesis-and-taxonomy">Summary</a>
                 <ul>
-                    <li><a href="#reward-shift-exposes-drift">How Constant Reward Shifts Expose Off-Policy Drift</a></li>
-                    <li><a href="#reward-vs-score-centering">Reward Centering vs. Score Centering</a></li>
-                    <li><a href="#drift-vs-residual-bias">Two-Action Example: Separating Drift from Residual Bias</a></li>
-                    <li><a href="#why-token-sc-with-group-mean">Why Token-Level SC Still Matters Alongside Group Centering</a></li>
+                    <li><a href="#summary-gradient-signals">Decomposing Update Signals: From Reward vs. From Score</a></li>
+                    <li><a href="#summary-algorithm-tables">Unified Loss, Gradient, and Gating Taxonomy Tables</a></li>
                 </ul>
             </li>
-            <li><a href="#topk-score-centering">From Truncation Residuals to Top-K Vocabulary Approximation</a>
-                <ul>
-                    <li><a href="#truncation-breaks-zero-mean">Why Weight Truncation Leaves a Full-Vocabulary Residual</a></li>
-                    <li><a href="#tail-conditional-reconstruction">Tail Conditional Distribution Reconstruction</a></li>
-                    <li><a href="#exact-tail-cancellation">Eliminating the Tail Sum via the Zero-Mean Identity</a></li>
-                    <li><a href="#topk-tis-sc">Unified Top-K Formulation for TIS + SC</a></li>
-                    <li><a href="#topk-sc-implementation">Reference Implementation of Top-K SC and TIS + SC</a></li>
-                </ul>
-            </li>
-            <li><a href="#diffusion-rl-gradients">Corresponding Gradient Terms in Diffusion and Flow Models</a>
-                <ul>
-                    <li><a href="#flow-grpo-transition-ratio">Stochastic Transition Density Ratios in Flow-GRPO</a></li>
-                    <li><a href="#diffusion-nft-dual-branch">Dual-Branch Velocity Regression in DiffusionNFT</a></li>
-                </ul>
-            </li>
-            <li><a href="#unified-comparison">Unified Gradient Table and the Bias–Variance Trade-Off</a></li>
             <li><a href="#citation">Citation</a></li>
             <li><a href="#references">References</a></li>
         </ul>
@@ -141,223 +118,180 @@
     </details>
 
     <div class="post-content">
-        <p>While working through recent Agentic Reinforcement Learning (Agentic RL) and Large Language Model (LLM) RL post-training codebases, I wrote out a self-contained derivation of the surrogate losses and exact autograd gradients across the modern policy-optimization stack: from classic REINFORCE, Generalized Advantage Estimation (GAE), and Proximal Policy Optimization (PPO), through critic-free group-relative methods (RLOO, GRPO, Dr. GRPO, DAPO, and GSPO), to asynchronous off-policy importance corrections (IS, TIS, MIS, and CISPO), Score Centering (SC), and continuous-space diffusion and Flow Matching objectives (Flow-GRPO and DiffusionNFT).</p>
+        <p>Reinforcement learning for a language model is a three-step loop: the model samples responses, a verifier or reward model returns a scalar grade, and the trainer pushes high-scoring responses up in log-probability while pushing low-scoring ones down. Because discrete token sampling is not differentiable, what goes into <code>loss.backward()</code> is never the negative expected reward itself. It is an engineered <strong>surrogate loss</strong> built out of <code>stop-gradient</code> (<code>.detach()</code> in PyTorch) calls and piecewise thresholds. Reading the forward <code>loss</code> scalar in training logs is a trap: two expressions that print the exact same forward number can send opposite gradients back into the weights.</p>
 
-        <p>A recurring source of confusion when reading RL implementations is that <strong>the scalar forward value of the surrogate loss $\mathcal{L}$ fed into automatic differentiation rarely carries direct physical meaning; what governs optimization is solely its parameter gradient $\nabla_\theta \mathcal{L}$ at the current iterate.</strong> Two surrogate losses with identical printed forward values can easily produce gradients pointing in opposite directions.</p>
+        <p>Expanding every method down to its <strong>actual parameter gradient $-\nabla_\theta \mathcal{L}$</strong> strips away most of the mystery behind recent post-training reports. From REINFORCE, GAE, PPO, and DPO to DeepSeek-R1’s GRPO, Dr. GRPO, DAPO, Qwen3’s GSPO, and the asynchronous mismatch fixes TIS, IcePop (MIS), CISPO, and Score Centering, every algorithm turns just two dials on the same update: the first half reshapes the <strong>scalar advantage weight out front</strong>, while the second half reshapes the <strong>score vector and probability ratio behind it</strong>.</p>
 
-        <p>Two concrete analytical threads tie every method in this post together:</p>
+        <p>One simple diagnostic runs through every section: <strong>if we add a constant $b$ to the return of every action at the same state, does the expected gradient move?</strong> Under on-policy sampling, a single zero-mean identity guarantees it never moves; once rollout and trainer distributions disagree and ratios are capped, that same identity leaks a systematic drift pulling the policy toward stale behavior.</p>
 
-        <ul>
-            <li><strong>The negative log-probability partial derivative $c_{it} = -\partial \mathcal{L}/\partial \ell_{it}$ on sampled tokens:</strong> For any policy loss that depends only on the log-probabilities of sampled actions, all algorithmic differences collapse into the scalar multiplier $c_{it}$. GAE modifies the advantage estimator inside $c_{it}$; PPO-Clip determines where $c_{it}$ is gated to zero; GRPO, Dr. GRPO, and DAPO alter its group scale and length denominator; and GSPO shares a sequence-level ratio across all positions of a response. Only when we reach Score Centering, where the loss explicitly references unsampled vocabulary candidates, does a single scalar cease to describe the per-step gradient direction.</li>
-            <li><strong>Reward-shift invariance:</strong> If we add an arbitrary constant $b$ to the return of every candidate action at a given state, does the expected gradient change? Under on-policy sampling, the zero-mean identity of the log-likelihood score function guarantees exact invariance. Once asynchronous off-policy rollouts are combined with truncated importance weights (such as TIS), that zero-mean property breaks and leaves behind a systematic gradient drift, motivating Score Centering and its memory-efficient Top-K approximation.</li>
-        </ul>
+        <h2 id="notation">Notation and the Skeleton of One Update<a class="anchor" href="#notation" aria-hidden="true">#</a></h2>
 
-        <h2 id="notation">Notation and Differentiation Conventions<a class="anchor" href="#notation" aria-hidden="true">#</a></h2>
-
-        <p>Throughout this note, $J(\theta)$ denotes the expected objective we wish to maximize, whereas $\mathcal{L}(\theta)$ denotes the surrogate loss passed to autograd for minimization. Every display derivation writes out <strong>both the surrogate loss $\mathcal{L}$ and its true parameter gradient $\nabla_\theta \mathcal{L}$</strong>. In summary tables and numerical examples, we report coefficients along the negative gradient $-\nabla_\theta \mathcal{L}$ so that positive numbers correspond intuitively to increasing an action's probability.</p>
+        <p>Only four universal symbols are fixed upfront; quantities local to a single method (such as $\gamma, \lambda$ in GAE, old-policy ratios $\rho_t$ in PPO, rollout engine probabilities $\mu$, and top-$K$ heads $H$) are defined in the section that introduces them.</p>
 
         <div class="table-wrap">
         <table>
             <thead>
-                <tr><th>Symbol</th><th>Definition and Scope</th></tr>
+                <tr><th>Symbol</th><th>Definition</th></tr>
             </thead>
             <tbody>
-                <tr><th scope="row">$x,\, y_i,\, T_i$</th><td>Input prompt, the $i$-th sampled response under the same prompt, and its active token length. Each prompt group samples $N$ responses; the index $i$ is omitted when analyzing a single trajectory.</td></tr>
-                <tr><th scope="row">$s_t,\, a_t$</th><td>Context prefix and sampled action token at step $t$, with $s_t = (x, y_{&lt;t})$ and $a_t = y_t$, indexed from $t = 0$.</td></tr>
-                <tr><th scope="row">$\mu,\, \pi_{\mathrm{old}},\, \pi_\theta,\, \pi_{\mathrm{ref}}$</th><td>Actual rollout sampling distribution, frozen reference iterate at the start of a PPO epoch, current trainable actor policy, and reference policy for Kullback–Leibler (KL) divergence regularization. We write $\pi = \pi_\theta$ when unambiguous.</td></tr>
-                <tr><th scope="row">$\ell_t,\, g_t,\, S$</th><td>Log-probability (logprob) of the sampled token, its parameter gradient (the statistical score vector), and the full-response score sum $S = \sum_{t=0}^{T-1} g_t$.</td></tr>
-                <tr><th scope="row">$z,\, \mathcal{V},\, v$</th><td>Pre-softmax logits vector at prefix $s_t$, discrete vocabulary set, and any candidate token $v \in \mathcal{V}$. $\pi_v, \mu_v, g_v$ denote the trainer probability, sampler probability, and score $\nabla_\theta \log \pi_\theta(v \mid s_t)$ of candidate $v$.</td></tr>
-                <tr><th scope="row">$r_t,\, R,\, G_t$</th><td>Step-$t$ immediate reward, sequence-level outcome reward, and discounted reward-to-go from step $t$. We reserve $r_t$ strictly for rewards to avoid collision with probability ratios.</td></tr>
-                <tr><th scope="row">$V^\pi,\, Q^\pi,\, A^\pi$</th><td>True state-value, action-value, and advantage functions under policy $\pi$. $V_\psi$ denotes the parameterized value network (Critic), $V_t$ its frozen prediction at rollout time, and $\hat{A}_t$ an advantage estimator.</td></tr>
-                <tr><th scope="row">$\gamma,\, \lambda,\, \delta_t$</th><td>Discount factor, GAE exponential decay parameter, and one-step Temporal-Difference (TD) residual. Outcome-supervised LLM tasks typically set $\gamma = 1$.</td></tr>
-                <tr><th scope="row">$\rho_t,\, \omega_t$</th><td>Probability ratio of $\pi_\theta$ relative to $\pi_{\mathrm{old}}$ (proximal ratio) and relative to the actual sampler $\mu$ (off-policy importance ratio). Their denominators differ and coincide only when $\mu = \pi_{\mathrm{old}}$.</td></tr>
-                <tr><th scope="row">$\operatorname{sg}[\cdot]$</th><td>Stop-gradient operator (<code>.detach()</code> in PyTorch): identity on the forward pass, zero derivative on the backward pass. Unless stated otherwise, rewards, advantages, $\pi_{\mathrm{old}}$, and $\mu$ are treated as constants during actor updates.</td></tr>
+                <tr><th scope="row">$x,\, y,\, s_t,\, a_t$</th><td>Input prompt $x$ and length-$T$ completion $y = (y_0, \dots, y_{T-1})$; prefix $s_t = (x, y_{&lt;t})$ and sampled token $a_t = y_t$ at step $t$. Subscript $i$ indexes $N$ completions sampled for the same prompt.</td></tr>
+                <tr><th scope="row">$\pi_\theta,\, \ell_t,\, g_t,\, S$</th><td>Trainable policy $\pi_\theta$ (shortened to $\pi$), chosen-token log-probability $\ell_t = \log \pi_\theta(a_t \mid s_t)$, its parameter gradient (statistical score) $g_t = \nabla_\theta \ell_t$, and sequence score $S = \sum_{t=0}^{T-1} g_t$.</td></tr>
+                <tr><th scope="row">$R,\, \hat{A}_t$</th><td>Sequence-level outcome reward $R(x, y)$ and step-$t$ advantage estimate $\hat{A}_t$.</td></tr>
+                <tr><th scope="row">$J(\theta),\, \mathcal{L}(\theta),\, \operatorname{sg}[\cdot]$</th><td>Expected-reward objective $J$ to maximize and surrogate loss $\mathcal{L}$ passed to autograd to minimize; $\operatorname{sg}[\cdot]$ denotes <code>stop-gradient</code> (unchanged forward value, zero derivative).</td></tr>
             </tbody>
         </table>
         </div>
 
-        <p>The core step-level quantities are defined algebraically in Eq. (1):</p>
+        <p>Before Score Centering, almost every policy loss sends gradients strictly through the <strong>log-probabilities $\ell_{it}$ of the tokens that were actually sampled</strong>. Writing $c_{it}$ for the negative-gradient weight placed on sampled token $(i, t)$ (positive pushes the token up, negative pushes it down):</p>
 
-        <div id="eq-1" class="eq-block">$$\begin{aligned}
-        \ell_t &= \log \pi_\theta(a_t \mid s_t), & g_t &= \nabla_\theta \ell_t, \\
-        \rho_t &= \frac{\pi_\theta(a_t \mid s_t)}{\pi_{\mathrm{old}}(a_t \mid s_t)}, & \omega_t &= \frac{\pi_\theta(a_t \mid s_t)}{\mu(a_t \mid s_t)}.
-        \end{aligned} \tag{1}$$</div>
+        $$c_{it} = -\frac{\partial \mathcal{L}}{\partial \ell_{it}}, \qquad -\nabla_\theta \mathcal{L} = \sum_{i,t} c_{it}\, g_{it}.$$
 
-        <p>For any policy loss whose parameter dependence enters exclusively through the sampled-token log-probabilities $\ell_{it}$, the chain rule isolates a scalar weight $c_{it}$ per token:</p>
+        <p>Nearly every method below differs only in five concrete choices inside $c_{it}$: which baseline builds the advantage, whether the ratio is computed per token or per sequence, whether out-of-range ratios drop their gradient to zero (<code>drop</code>) or cap it and keep updating (<code>clip</code>), and whether length is normalized per response or across the batch. Only with Score Centering does the loss subtract a vocabulary sum over unsampled candidates, breaking out of a single scalar $c_{it}$.</p>
 
-        <div id="eq-2" class="eq-block">$$c_{it} = -\frac{\partial \mathcal{L}}{\partial \ell_{it}}, \qquad \nabla_\theta \mathcal{L} = -\sum_{i,t} c_{it} g_{it}. \tag{2}$$</div>
+        <h2 id="rl-objective-and-baseline">From Expected Reward to Subtracting a Mean Baseline<a class="anchor" href="#rl-objective-and-baseline" aria-hidden="true">#</a></h2>
 
-        <p>Inspecting $c_{it}$ in Eq. (2) provides a shortcut for comparing nearly all policy-gradient objectives: Monte Carlo (MC), TD, and GAE change the advantage term inside $c_{it}$; PPO-Clip controls when $c_{it}$ drops to zero; GRPO, Dr. GRPO, and DAPO modify its group scale and length denominator; and GSPO couples $c_{it}$ across all tokens of a response via a geometric-mean sequence ratio. Once we introduce Score Centering, the loss explicitly differentiates through unsampled vocabulary log-probabilities $\ell_v$, moving the update out of the single-token span of $g_{it}$.</p>
+        <p class="ch-question">A model writes eight answers to one math problem and three are graded correct: how do those eight grades become a gradient step, why is fine-tuning on only the correct answers already a form of RL, and why must we subtract a baseline?</p>
 
-        <h2 id="surrogate-loss-and-baseline">From Expected Reward to Differentiable Surrogates<a class="anchor" href="#surrogate-loss-and-baseline" aria-hidden="true">#</a></h2>
+        <h3 id="reinforce-and-rft">REINFORCE and Rejection-Sampling Fine-Tuning<a class="anchor" href="#reinforce-and-rft" aria-hidden="true">#</a></h3>
 
-        <h3 id="reinforce-and-rft">REINFORCE and Rejection Sampling Fine-Tuning (RFT)<a class="anchor" href="#reinforce-and-rft" aria-hidden="true">#</a></h3>
+        <p>The simplest method treats every sampled completion as a supervised demonstration weighted by its reward $R(y)$. Fix a prompt $x$ and assume the grader’s score $R(y)$ on a fixed string does not depend explicitly on $\theta$. Applying the log-derivative identity $\nabla_\theta \pi_\theta = \pi_\theta \nabla_\theta \log \pi_\theta$ to $J(\theta) = \mathbb{E}_{y \sim \pi_\theta(\cdot \mid x)}[R(y)]$ and factoring sequence probability across tokens gives:</p>
 
-        <p>Fix a prompt $x$ and assume the scalar outcome reward $R(y)$ assigned to a completed response $y$ does not depend explicitly on model parameters $\theta$. Using the autoregressive factorization $\pi_\theta(y \mid x) = \prod_{t=0}^{T-1} \pi_\theta(a_t \mid s_t)$ together with the log-derivative trick $\nabla_\theta p = p \nabla_\theta \log p$ yields the classic REINFORCE policy gradient<a class="cite" href="#ref-1">[1]</a>:</p>
+        $$\begin{aligned}
+        J(\theta) &= \sum_y \pi_\theta(y \mid x)\, R(y), \\[5pt]
+        \nabla_\theta J(\theta) &= \sum_y R(y)\, \pi_\theta(y \mid x)\, \nabla_\theta \log \pi_\theta(y \mid x) = \mathbb{E}_{y \sim \pi_\theta}\!\left[R(y) \sum_{t=0}^{T-1} g_t\right].
+        \end{aligned}$$
 
-        <div id="eq-3" class="eq-block">$$\begin{aligned}
-        J(\theta) &= \sum_y \pi_\theta(y \mid x) R(y), \\
-        \nabla_\theta J(\theta) &= \sum_y R(y) \pi_\theta(y \mid x) \nabla_\theta \log \pi_\theta(y \mid x) \\
-        &= \mathbb{E}_{y \sim \pi_\theta}\!\left[R(y) \sum_{t=0}^{T-1} g_t\right].
-        \end{aligned} \tag{3}$$</div>
+        <p>This is REINFORCE (Williams, 1992)<a class="cite" href="#ref-1">[1]</a>. Once sampling finishes in code, $R$ is an ordinary float and differentiating $-R$ yields zero; multiplying the sampled log-likelihood sum by $\operatorname{sg}[R]$ lets autograd reproduce the exact gradient on the fixed batch:</p>
 
-        <p>After sampling concrete responses, $R(y)$ is an external scalar detached from the computation graph; differentiating $-R(y)$ directly produces zero. To obtain the sample gradient in Eq. (3) via backpropagation, we construct a <strong>surrogate loss</strong> $\mathcal{L}_{\mathrm{RF}}$ on the fixed batch:</p>
+        $$\begin{aligned}
+        \mathcal{L}_{\mathrm{RF}} &= -\operatorname{sg}[R] \sum_{t=0}^{T-1} \ell_t, \\[4pt]
+        -\nabla_\theta \mathcal{L}_{\mathrm{RF}} &= R \sum_{t=0}^{T-1} g_t = R S.
+        \end{aligned}$$
 
-        <div id="eq-4" class="eq-block">$$\mathcal{L}_{\mathrm{RF}} = -\operatorname{sg}[R] \sum_{t=0}^{T-1} \ell_t, \qquad \nabla_\theta \mathcal{L}_{\mathrm{RF}} = -R \sum_{t=0}^{T-1} g_t = -R S. \tag{4}$$</div>
+        <p>The equality $\mathbb{E}_{\pi_\theta}[-\nabla_\theta \mathcal{L}_{\mathrm{RF}}] = \nabla_\theta J$ holds only for the gradient; the forward scalar $\mathcal{L}_{\mathrm{RF}}$ is not an estimate of $-J(\theta)$.</p>
 
-        <p>Here $\mathbb{E}_{y \sim \pi_\theta}[-\nabla_\theta \mathcal{L}_{\mathrm{RF}}] = \nabla_\theta J(\theta)$. Note that this identity matches gradients rather than function values: there is no reason for the forward scalar $\mathcal{L}_{\mathrm{RF}}$ to equal $-J(\theta)$.</p>
+        <p>This immediately explains why fine-tuning on a model’s own filtered correct outputs works—as in STaR, Yuan et al.’s Rejection-Sampling Fine-Tuning (RFT), or DeepSeek-R1’s 600K rejection-sampled reasoning traces. Give reward $1$ to correct answers and $0$ to wrong ones. On a batch of $M$ completions with $K_+ &gt; 0$ correct answers (without length averaging), $R_i = 0$ zeroes out every wrong sample<a class="cite" href="#ref-2">[2]</a>:</p>
 
-        <p>Comparing Eq. (4) with Supervised Fine-Tuning (SFT) clarifies how filtered self-training relates to RL. On a fixed positive example, standard SFT minimizes $-\sum_t \ell_t$ with gradient $-S$. Rejection Sampling Fine-Tuning (RFT) samples candidate completions from the model, keeps verified solutions, and runs SFT on the surviving subset<a class="cite" href="#ref-2">[2]</a>. Under binary verifiable rewards $R_i \in \{0, 1\}$, the standard Reinforcement Learning with Verifiable Rewards (RLVR) setting, without length normalization, if a batch of $M$ completions contains $K_+ > 0$ correct responses, the RFT and batch REINFORCE gradients are strictly proportional:</p>
+        $$\begin{aligned}
+        \mathcal{L}_{\mathrm{RFT}} &= -\frac{1}{K_+}\sum_{i : R_i = 1}\sum_t \ell_{it}, \\[5pt]
+        \nabla_\theta \mathcal{L}_{\mathrm{RF}}^{\mathrm{batch}} &= -\frac{1}{M}\sum_{i=1}^{M} R_i S_i = \frac{K_+}{M}\,\nabla_\theta \mathcal{L}_{\mathrm{RFT}}.
+        \end{aligned}$$
 
-        <div id="eq-5" class="eq-block">$$\begin{aligned}
-        \mathcal{L}_{\mathrm{RFT}} &= -\frac{1}{K_+} \sum_{i : R_i = 1} \sum_{t=0}^{T_i-1} \ell_{it}, & \nabla_\theta \mathcal{L}_{\mathrm{RFT}} &= -\frac{1}{K_+} \sum_{i : R_i = 1} S_i, \\
-        \nabla_\theta \mathcal{L}_{\mathrm{RF}}^{\mathrm{batch}} &= -\frac{1}{M} \sum_{i=1}^{M} R_i S_i = \frac{K_+}{M} \nabla_\theta \mathcal{L}_{\mathrm{RFT}} & &(K_+ > 0).
-        \end{aligned} \tag{5}$$</div>
+        <p>With $\{0, 1\}$ rewards, SFT on passing completions has the exact same batch gradient direction as unbaselined REINFORCE, scaled by the inverse pass rate $M/K_+$. Its two flaws sit in the same formula: first, every correct answer is pushed up equally whether 7 of 8 or 1 of 8 succeeded, while wrong answers get weight $0$ and never push probability mass away from recurring mistakes; second, shifting the reward encoding from $\{0, 1\}$ to $\{+1, +2\}$ causes even wrong answers to be pushed up on single batches.</p>
 
-        <p>Eq. (5) explains why positive-only RFT closely tracks unbaselined REINFORCE up to the batch pass-rate factor $K_+/M$. Filtering per prompt, retaining at most one solution per problem, averaging by token length, or subtracting a baseline to introduce negative-advantage updates all break this direct proportionality.</p>
+        <h3 id="baseline-and-covariance">Why a Baseline Can Be Subtracted<a class="anchor" href="#baseline-and-covariance" aria-hidden="true">#</a></h3>
 
-        <h3 id="score-zero-mean-baseline">Zero-Mean Score Identity and Baselines<a class="anchor" href="#score-zero-mean-baseline" aria-hidden="true">#</a></h3>
+        <p>Fixing both flaws takes one subtraction: replace raw reward by $R - b$, where the baseline $b$ is the prompt’s expected score, so above-average answers get pushed up and below-average ones get pushed down.</p>
 
-        <p>Fix a context prefix $s$. Because $\sum_{v \in \mathcal{V}} \pi_\theta(v \mid s) = 1$ holds identically across parameter space, the score vector has zero conditional expectation under its own distribution:</p>
+        <div class="thm" id="thm-baseline">
+            <p class="thm-head"><span class="thm-label">Proposition 1</span>Zero-mean score and on-policy baseline invariance</p>
+            <p>At any prefix $s$ (with vocabulary $\mathcal{V}$) and for any state function $b(s)$ independent of the sampled action $a$, the score has zero mean under $\pi$ and subtracting $b(s)$ leaves the expected policy gradient unchanged:</p>
+            $$\mathbb{E}_{a \sim \pi}[g_a \mid s] = 0, \qquad \mathbb{E}_{a \sim \pi}\big[(Y - b(s))\,g_a \mid s\big] = \mathbb{E}_{a \sim \pi}[Y g_a \mid s].$$
+        </div>
+        <div class="proof">
+            <p>Probabilities sum to $1$, so exchanging summation and differentiation yields $\sum_{v \in \mathcal{V}} \pi_v \nabla_\theta \log \pi_v = \nabla_\theta \sum_{v \in \mathcal{V}} \pi_v = \nabla_\theta 1 = 0$: the gradient pushing one token up is balanced identically by the gradients pushing all other tokens down. On the final-layer logits $z$ ($\pi = \operatorname{softmax}(z)$) with one-hot vector $e_a$, $\nabla_z \ell_a = e_a - \pi$, whose expectation under $\pi$ is $\sum_a \pi_a (e_a - \pi) = \pi - \pi = 0$.</p>
+        </div>
 
-        <div id="eq-6" class="eq-block">$$\mathbb{E}_{a \sim \pi_\theta}[g_a \mid s] = \sum_{v \in \mathcal{V}} \pi_v \nabla_\theta \log \pi_v = \sum_{v \in \mathcal{V}} \nabla_\theta \pi_v = \nabla_\theta \sum_{v \in \mathcal{V}} \pi_v = 0. \tag{6}$$</div>
+        <p>Any baseline $b(s)$ that reads only the prefix $s$—without peeking at which action $a$ was sampled—therefore drops out in expectation:</p>
 
-        <p>This identity becomes transparent directly in logit space $z \in \mathbb{R}^{|\mathcal{V}|}$. With $\pi = \operatorname{softmax}(z)$ and one-hot basis vector $e_a$ for action $a$:</p>
+        $$\begin{aligned}
+        \mathcal{L}_b &= -\operatorname{sg}[Y - b(s)]\,\ell_a, \\[4pt]
+        \mathbb{E}_\pi[-\nabla_\theta \mathcal{L}_b \mid s] &= \mathbb{E}_\pi[Y g_a \mid s] - b(s)\underbrace{\mathbb{E}_\pi[g_a \mid s]}_{0} = \operatorname{Cov}_\pi(Y, g_a \mid s).
+        \end{aligned}$$
 
-        <div id="eq-7" class="eq-block">$$\nabla_z \ell_a = e_a - \pi, \qquad \sum_{a \in \mathcal{V}} \pi_a (e_a - \pi) = \pi - \pi = 0. \tag{7}$$</div>
-
-        <p>Subtracting a state-dependent baseline $b(s)$ in on-policy RL is not meant to remove bias, since unbaselined REINFORCE is already unbiased, but <strong>to reduce Monte Carlo gradient variance without introducing bias</strong>. Let $Y$ denote the return sample at the current step and let $b(s)$ be conditionally independent of the sampled action $a$ given $s$ (we suppress $\mid s$ below when conditioning on a fixed prefix is clear). By Eq. (6):</p>
-
-        <div id="eq-8" class="eq-block">$$\begin{aligned}
-        \mathcal{L}_b &= -\operatorname{sg}[Y - b(s)]\,\ell_a, \qquad \nabla_\theta \mathcal{L}_b = -(Y - b(s))\,g_a, \\
-        \mathbb{E}_\pi[-\nabla_\theta \mathcal{L}_b] &= \mathbb{E}_\pi[Y g_a] - b(s)\underbrace{\mathbb{E}_\pi[g_a]}_{= 0} = \operatorname{Cov}_\pi(Y, g_a).
-        \end{aligned} \tag{8}$$</div>
-
-        <p>Under on-policy sampling, adding $+10$ points to every action's return leaves the expected gradient $\operatorname{Cov}_\pi(Y, g_a)$ completely unchanged, yet injects an extra $+10 g_a$ perturbation into each single-sample gradient, a zero-mean term whose variance can dominate the true learning signal.</p>
+        <p>Policy gradients never depended on the absolute level of reward—only on the <strong>covariance between return $Y$ and score $g_a$</strong>. Adding $10$ points to every action’s return under on-policy sampling changes the expected gradient by zero while adding a zero-mean, high-variance kick $10 g_a$ to every single-sample update. Subtracting the mean baseline strips off that offset noise.</p>
 
         <h3 id="minimum-variance-baseline">Why the Minimum-Variance Baseline Differs from V(s)<a class="anchor" href="#minimum-variance-baseline" aria-hidden="true">#</a></h3>
 
-        <p>Although the state value $V^\pi(s) = \mathbb{E}_\pi[Y \mid s]$ is the standard baseline choice, it does not generally minimize single-step gradient variance. Fixing prefix $s$, consider the unbiased vector estimator $(Y - b)g_a$. Because its expectation is independent of $b$, minimizing the trace of its covariance matrix is equivalent to minimizing the second moment $F(b) = \mathbb{E}_\pi[(Y - b)^2 \|g_a\|^2]$. Setting $F'(b) = 0$ gives:</p>
+        <p>Is the state’s expected return $V(s) = \mathbb{E}_\pi[Y \mid s]$ the baseline that minimizes the variance of $(Y - b)g_a$? Differentiating the second moment $F(b) = \mathbb{E}_\pi[(Y - b)^2 \|g_a\|^2]$ with respect to $b$ and setting it to zero gives a baseline weighted by the <strong>squared score norm $\|g_a\|^2$</strong>:</p>
 
-        <div id="eq-9" class="eq-block">$$\begin{aligned}
-        F'(b) &= -2\,\mathbb{E}_\pi\!\left[(Y - b)\|g_a\|^2\right] = 0 \\
-        \Longrightarrow \quad b^\star &= \frac{\mathbb{E}_\pi\!\left[Y \|g_a\|^2\right]}{\mathbb{E}_\pi\!\left[\|g_a\|^2\right]} = \mathbb{E}_\pi[Y] + \frac{\operatorname{Cov}_\pi\!\left(Y, \|g_a\|^2\right)}{\mathbb{E}_\pi\!\left[\|g_a\|^2\right]}.
-        \end{aligned} \tag{9}$$</div>
+        $$b^\star(s) = \frac{\mathbb{E}_\pi\!\left[Y \|g_a\|^2\right]}{\mathbb{E}_\pi\!\left[\|g_a\|^2\right]} = V(s) + \frac{\operatorname{Cov}_\pi\!\left(Y, \|g_a\|^2\right)}{\mathbb{E}_\pi\!\left[\|g_a\|^2\right]}.$$
 
-        <p>The optimal constant baseline $b^\star$ reweights returns by the squared score norm $\|g_a\|^2$: lower-probability actions produce larger $\|e_a - \pi\|^2$ spikes and therefore receive greater weight in $b^\star$.</p>
+        <p>Under softmax, $\|e_a - \pi\|^2 = (1 - \pi_a)^2 + \sum_{v \ne a}\pi_v^2$: rare tokens produce much larger score norms when sampled than common tokens. $V(s)$ weights outcomes by frequency $\pi_a$, whereas $b^\star(s)$ leans toward rare tokens to cushion their large gradient spikes.</p>
 
-        <p>A two-action counterexample makes the gap concrete. Suppose actions A and B have probabilities $\pi_A = 0.8, \pi_B = 0.2$ and rewards $R_A = 1, R_B = 0$. Differentiating with respect to logit $z_A$ alone gives scores $g_A = 1 - 0.8 = +0.2$ and $g_B = 0 - 0.8 = -0.8$. Here $V^\pi = 0.8$, whereas Eq. (9) yields $b^\star = \frac{0.8 \times 1 \times 0.04}{0.8 \times 0.04 + 0.2 \times 0.64} = 0.2$:</p>
+        <details class="fold fold-derive">
+            <summary>Example 1 · Two-action counterexample: why subtracting V(s) inflates variance 9× while b* hits zero variance</summary>
+                <p>Suppose $\pi = (0.8, 0.2)$ with reward $1$ on action A and $0$ on action B. Differentiating with respect to A’s logit gives scores $1 - 0.8 = 0.2$ and $0 - 0.8 = -0.8$. Here $V = 0.8$, whereas weighting by $\|g_a\|^2$ gives $b^\star = \frac{0.8(1)(0.2^2) + 0.2(0)(-0.8)^2}{0.8(0.2^2) + 0.2(-0.8)^2} = 0.2$:</p>
+                <div class="table-wrap">
+                <table>
+                    <thead>
+                        <tr><th>Baseline $b$</th><th>Neg. grad on A</th><th>Neg. grad on B</th><th>Mean</th><th>Variance</th></tr>
+                    </thead>
+                    <tbody>
+                        <tr><th scope="row">$0$ (no baseline)</th><td>$0.20$</td><td>$0$</td><td>$0.16$</td><td>$0.0064$</td></tr>
+                        <tr><th scope="row">$V = 0.8$ (state value)</th><td>$0.04$</td><td>$0.64$</td><td>$0.16$</td><td>$0.0576$</td></tr>
+                        <tr><th scope="row">$b^\star = 0.2$ (optimal)</th><td>$0.16$</td><td>$0.16$</td><td>$0.16$</td><td>$0$</td></tr>
+                    </tbody>
+                </table>
+                </div>
+                <p>Rare action B has $4\times$ larger score magnitude than A; subtracting $0.8$ causes a $0.64$ jump whenever B is sampled—making variance $9\times$ worse than no baseline—whereas $b^\star = 0.2$ produces $0.16$ on both outcomes with zero variance.</p>
+        </details>
 
-        <div class="table-wrap">
-        <table>
-            <thead>
-                <tr><th>Baseline $b$</th><th>Neg. Gradient on A ($p = 0.8$)</th><th>Neg. Gradient on B ($p = 0.2$)</th><th>Mean $\mathbb{E}[\hat{G}]$</th><th>Variance $\operatorname{Var}(\hat{G})$</th></tr>
-            </thead>
-            <tbody>
-                <tr><th scope="row">Zero baseline ($b = 0$)</th><td>$+0.20$</td><td>$0$</td><td>$+0.16$</td><td>$0.0064$</td></tr>
-                <tr><th scope="row">State value ($b = V^\pi = 0.8$)</th><td>$+0.04$</td><td>$+0.64$</td><td>$+0.16$</td><td>$0.0576$</td></tr>
-                <tr><th scope="row">Optimal constant ($b^\star = 0.2$)</th><td>$+0.16$</td><td>$+0.16$</td><td>$+0.16$</td><td>$0$</td></tr>
-            </tbody>
-        </table>
-        </div>
+        <h2 id="td-and-gae">TD and GAE: Splitting an Outcome Across Steps<a class="anchor" href="#td-and-gae" aria-hidden="true">#</a></h2>
 
-        <p>Subtracting $V^\pi = 0.8$ actually inflates variance ninefold relative to using no baseline at all, whereas $b^\star = 0.2$ yields an <strong>unbiased, zero-variance</strong> estimator.</p>
+        <p class="ch-question">When a multi-thousand-token solution receives a single pass/fail score at the end, which intermediate step gets credit and which takes blame—and when the Critic is inaccurate, where does its error leak into the policy gradient?</p>
 
-        <p>More broadly, bias and variance respond asymmetrically to batch scaling. Averaging $M$ independent and identically distributed gradient estimates $\hat{G}_m$ around true target gradient $G^\star$ decomposes the Mean Squared Error (MSE) of the batch average $\bar{G}_M$ into:</p>
+        <h3 id="td-bootstrap-bias">Where One-Step TD Bootstrap Error Enters<a class="anchor" href="#td-bootstrap-bias" aria-hidden="true">#</a></h3>
 
-        <div id="eq-10" class="eq-block">$$\mathbb{E}\!\left[\|\bar{G}_M - G^\star\|^2\right] = \left\|\mathbb{E}[\hat{G}] - G^\star\right\|^2 + \frac{\operatorname{tr}\operatorname{Cov}(\hat{G})}{M}. \tag{10}$$</div>
+        <p>Judging thousands of tokens with one sequence scalar is noisy: if 500 tokens of sound algebra end in a last-line arithmetic slip, the valid prefix gets penalized alongside the mistake. On a multi-step trajectory (step rewards $r_t$, discount $\gamma$, with $\gamma = 1$ for outcome-graded text), token $a_t$ cannot alter rewards earned before step $t$; canceling past rewards via the zero-mean identity leaves future reward-to-go $G_t = \sum_{k=t}^{T-1}\gamma^{k-t} r_k$. Writing $V^\pi(s_t) = \mathbb{E}_\pi[G_t \mid s_t]$, $Q^\pi(s_t, a_t) = \mathbb{E}_\pi[G_t \mid s_t, a_t]$, and $A^\pi(s_t, a_t) = Q^\pi(s_t, a_t) - V^\pi(s_t)$, Monte Carlo (MC), Temporal-Difference (TD), and GAE all feed their estimate $\hat{A}_t$ into the same Actor loss:</p>
 
-        <p>Scaling rollout batch size $M$ shrinks only the second variance term while leaving systematic bias untouched, which is why off-policy drift cannot be cured merely by throwing larger batches at training.</p>
+        $$\mathcal{L}_{\mathrm{actor}} = -\sum_{t=0}^{T-1} \gamma^t \operatorname{sg}[\hat{A}_t]\,\ell_t, \qquad -\nabla_\theta \mathcal{L}_{\mathrm{actor}} = \sum_{t=0}^{T-1} \gamma^t \hat{A}_t\, g_t.$$
 
-        <h2 id="td-and-gae">Constructing Policy-Gradient Weights via TD and GAE<a class="anchor" href="#td-and-gae" aria-hidden="true">#</a></h2>
+        <p>With a learned value network $V_\psi(s_t)$ (the Critic, frozen at prediction $V_t$ during sampling, with $d_t \in \{0, 1\}$ marking true termination), MC waits for the finished rollout return $G_t - V_t$, while one-step TD uses the next prefix’s value $V_{t+1}$ to bootstrap remaining return immediately:</p>
 
-        <h3 id="return-to-advantage">From Trajectory Returns to Advantages<a class="anchor" href="#return-to-advantage" aria-hidden="true">#</a></h3>
+        $$\begin{aligned}
+        \hat{A}_t^{\mathrm{MC}} &= G_t - V_t, \\[4pt]
+        \hat{A}_t^{\mathrm{TD}} &= \delta_t = r_t + \gamma (1 - d_t) V_{t+1} - V_t.
+        \end{aligned}$$
 
-        <p>Returning to a multi-step trajectory of length $T$ under $J(\theta) = \mathbb{E}_\pi[G_0]$, rewards received strictly prior to step $t$ are already fixed given history $s_t$. Causality combined with Eq. (6) eliminates past rewards term by term, leaving only the discounted reward-to-go $G_t$:</p>
+        <p>Suppose the Critic carries state-dependent error $V_t = V^\pi(s_t) + e(s_t)$. Substituting Bellman’s equation $Q^\pi(s, a) = \mathbb{E}[r_t + \gamma(1 - d_t)V^\pi(s_{t+1}) \mid s, a]$ gives the advantage error:</p>
 
-        <div id="eq-11" class="eq-block">$$\begin{aligned}
-        G_t &= \sum_{k=t}^{T-1} \gamma^{k-t} r_k, \qquad \nabla_\theta J(\theta) = \mathbb{E}_\pi\!\left[\sum_{t=0}^{T-1} \gamma^t \big(G_t - b(s_t)\big) g_t\right], \\
-        V^\pi(s) &= \mathbb{E}_\pi[G_t \mid s_t = s], \qquad Q^\pi(s, a) = \mathbb{E}_\pi[G_t \mid s_t = s, a_t = a], \\
-        A^\pi(s, a) &= Q^\pi(s, a) - V^\pi(s).
-        \end{aligned} \tag{11}$$</div>
+        $$\mathbb{E}[\delta_t \mid s, a] - A^\pi(s, a) = \gamma\,\mathbb{E}[(1 - d_t) e(s_{t+1}) \mid s, a] - e(s).$$
 
-        <p>Setting $b(s_t) = V^\pi(s_t)$ and taking conditional expectations over future transitions yields the advantage-weighted policy gradient. Monte Carlo (MC), Temporal-Difference (TD), and GAE all estimate $\hat{A}_t \approx A^\pi(s_t, a_t)$ while plugging into the exact same Actor surrogate loss:</p>
+        <p>Multiply by $g_a$ and average over $a \sim \pi(\cdot \mid s)$, and the two error terms behave completely differently: the current-state error $-e(s)$ does not depend on $a$, so it averages to zero—meaning MC advantages $G_t - V_t$ yield an unbiased policy gradient even with a terrible Critic. By contrast, the next prefix $s_{t+1} = (s_t, a_t)$ contains the sampled token $a_t$, so $\gamma e(s_{t+1})$ varies with $a_t$, survives multiplication by $g_a$, and biases the Actor’s expected gradient. <strong>A biased advantage estimate does not automatically bias the policy gradient; only action-dependent next-state bootstrap errors enter the Actor.</strong></p>
 
-        <div id="eq-12" class="eq-block">$$\mathcal{L}_{\mathrm{actor}} = -\sum_{t=0}^{T-1} \gamma^t \operatorname{sg}[\hat{A}_t]\,\ell_t, \qquad \nabla_\theta \mathcal{L}_{\mathrm{actor}} = -\sum_{t=0}^{T-1} \gamma^t \hat{A}_t g_t. \tag{12}$$</div>
+        <p>The Critic updates via one-step semi-gradient regression toward the detached bootstrap label ($v = V_\psi(s_t)$):</p>
 
-        <h3 id="one-step-td-bias">Where One-Step TD Error Enters the Gradient<a class="anchor" href="#one-step-td-bias" aria-hidden="true">#</a></h3>
+        $$Y_t^{\mathrm{TD}} = \operatorname{sg}\!\left[r_t + \gamma (1 - d_t) V_{t+1}\right], \qquad \mathcal{L}_V = \tfrac{1}{2}\big(v - Y_t^{\mathrm{TD}}\big)^2, \qquad \nabla_\psi \mathcal{L}_V = \big(v - Y_t^{\mathrm{TD}}\big)\nabla_\psi v.$$
 
-        <p>Let $d_t \in \{0, 1\}$ mark true episode termination and $V_t = V_\psi(s_t)$ denote the frozen Critic prediction. Full-trajectory MC uses empirical returns $G_t$, whereas one-step TD bootstraps from $V_{t+1}$:</p>
+        <h3 id="gae-geometric-weighting">Geometric Multi-Step Weighting in GAE<a class="anchor" href="#gae-geometric-weighting" aria-hidden="true">#</a></h3>
 
-        <div id="eq-13" class="eq-block">$$\hat{A}_t^{\mathrm{MC}} = G_t - V_t, \qquad \hat{A}_t^{\mathrm{TD}} = \delta_t = r_t + \gamma (1 - d_t) V_{t+1} - V_t. \tag{13}$$</div>
+        <p>One-step TD blocks downstream sampling noise at the cost of full Critic bias; MC is unbiased but carries high long-horizon variance. Generalized Advantage Estimation (GAE)<a class="cite" href="#ref-3">[3]</a> interpolates between them with $\lambda \in [0, 1]$. Stepping $n$ steps with real rewards before bootstrapping telescopes adjacent value predictions:</p>
 
-        <p>Write the Critic's state-value approximation error as $e(s) = V_\psi(s) - V^\pi(s)$, so $V_t = V^\pi(s_t) + e(s_t)$. Substituting into the Bellman expectation identity $\mathbb{E}[r_t + \gamma(1-d_t)V^\pi(s_{t+1}) \mid s, a] = Q^\pi(s, a)$ reveals the conditional bias of $\delta_t$:</p>
+        $$\hat{A}_t^{(n)} = \sum_{j=0}^{n-1} \gamma^j r_{t+j} + \gamma^n V_{t+n} - V_t = \sum_{j=0}^{n-1} \gamma^j \delta_{t+j}.$$
 
-        <div id="eq-14" class="eq-block">$$\mathbb{E}[\delta_t \mid s_t = s, a_t = a] - A^\pi(s, a) = \gamma\,\mathbb{E}\!\left[(1 - d_t)\,e(s_{t+1}) \mid s_t = s, a_t = a\right] - e(s). \tag{14}$$</div>
+        <p>Weighting horizons by $(1 - \lambda)\lambda^{n-1}$ over remaining length $L = T - t$ ($V_T = 0$ at true termination) and assigning the tail weight to $\hat{A}_t^{(L)}$ collapses into a single backward recursion:</p>
 
-        <p>Eq. (14) separates <strong>advantage-estimation bias</strong> from <strong>policy-gradient bias</strong>: when multiplied by $g_t$ and averaged over $a_t \sim \pi_\theta(\cdot \mid s_t)$, the current-state error $-e(s)$ drops out by Eq. (6) because it does not depend on $a_t$, whereas the next-state error $\gamma\,\mathbb{E}[(1-d_t)e(s_{t+1}) \mid s, a]$ varies with the chosen action and therefore biases the Actor's expected gradient.</p>
+        $$\begin{aligned}
+        \hat{A}_t^{\mathrm{GAE}} &= (1 - \lambda)\sum_{n=1}^{L-1} \lambda^{n-1} \hat{A}_t^{(n)} + \lambda^{L-1} \hat{A}_t^{(L)} \\[6pt]
+        &= \sum_{j=0}^{L-1} \gamma^j \delta_{t+j} \underbrace{\left((1 - \lambda)\sum_{n=j+1}^{L-1} \lambda^{n-1} + \lambda^{L-1}\right)}_{\lambda^j}
+        = \sum_{j=0}^{L-1} (\gamma\lambda)^j \delta_{t+j} = \delta_t + \gamma\lambda \hat{A}_{t+1}^{\mathrm{GAE}}.
+        \end{aligned}$$
 
-        <p>Meanwhile, the Critic updates via semi-gradient regression toward a stop-gradient bootstrap target (writing $v = V_\psi(s_t)$):</p>
+        <p>$\lambda = 0$ is one-step TD; $\lambda = 1$ recovers $G_t - V_t$. Learned Critics did not disappear after GRPO: DeepSeek-R1 dropped the Critic because a policy-sized value model roughly doubles memory and training compute, yet StepFun’s Open-Reasoner-Zero kept PPO ($\gamma = \lambda = 1$) for its prefix value estimates, and on long-horizon agentic rollouts spanning hundreds of tool calls (where sampling a large group per prompt is prohibitive), systems like GLM-5.2 moved back from group-wise updates to Critic-based PPO on single rollouts.</p>
 
-        <div id="eq-15" class="eq-block">$$Y_t^{\mathrm{TD}} = \operatorname{sg}\!\left[r_t + \gamma (1 - d_t) V_{t+1}\right], \qquad \mathcal{L}_V = \frac{1}{2}\big(v - Y_t^{\mathrm{TD}}\big)^2, \qquad \nabla_\psi \mathcal{L}_V = \big(v - Y_t^{\mathrm{TD}}\big)\nabla_\psi v. \tag{15}$$</div>
+        <details class="fold fold-derive">
+            <summary>Example 2 · Three-step reasoning trace: why raising λ from 0.5 to 0.95 gives positive gradient to an intermediate mistake</summary>
+                <p>Suppose a three-step derivation simplifies validly at Step 0, makes a sign slip at Step 1, and catches and fixes it at Step 2. With step rewards $(0, 0, 1)$, pre-step Critic values $(0.5, 0.8, 0.4)$, and $\gamma = 1$, TD residuals are $\delta = (0.3, -0.4, 0.6)$, giving $\hat{A}_2 = 0.6$, $\hat{A}_1 = -0.4 + 0.6\lambda$, and $\hat{A}_0 = 0.3 + \lambda\hat{A}_1$:</p>
+                <div class="table-wrap">
+                <table>
+                    <thead>
+                        <tr><th>$\lambda$</th><th>Step 0: Simplification</th><th>Step 1: Sign Error</th><th>Step 2: Self-Correction</th></tr>
+                    </thead>
+                    <tbody>
+                        <tr><th scope="row">$0$</th><td>$+0.30$</td><td>$-0.40$</td><td>$+0.60$</td></tr>
+                        <tr><th scope="row">$0.50$</th><td>$+0.25$</td><td>$-0.10$</td><td>$+0.60$</td></tr>
+                        <tr><th scope="row">$0.95$</th><td>$+0.4615$</td><td>$+0.17$</td><td>$+0.60$</td></tr>
+                        <tr><th scope="row">$1$</th><td>$+0.50$</td><td>$+0.20$</td><td>$+0.60$</td></tr>
+                    </tbody>
+                </table>
+                </div>
+                <p>Step 1 flips sign at $\lambda = 2/3$: at $\lambda = 0.5$, the Critic’s value drop penalizes the slip ($-0.10$); at $\lambda = 0.95$, backward credit from Step 2’s $+0.60$ recovery outweighs the local drop and pushes the erroneous step up ($+0.17$). Outcome scores alone cannot separate a mistake from a later recovery without Critic value differences.</p>
+        </details>
 
-        <p>Evaluated at $v = V_t$, Eq. (15) reduces to $-\delta_t \nabla_\psi v$. Notice also that even for a perfectly converged Critic ($V_\psi = V^\pi$), $\mathbb{E}[\delta_t \mid s_t] = 0$ is completely consistent with a nonzero policy gradient $\mathbb{E}[\delta_t g_t \mid s_t] \ne 0$: the former averages scalar residuals directly, while the latter correlates them against action-dependent score vectors.</p>
+        <p>In code, emitting <code>EOS</code> is true termination (<code>terminated</code>, zero future value), whereas hitting a token-length cap is external truncation (which still bootstraps from $V_{t+1}$ while resetting GAE recursion across the episode <code>boundary</code>)<a class="cite" href="#ref-4">[4]</a>. Critic targets $\hat{G}_t^\lambda = \operatorname{sg}[V_t + \hat{A}_t^{\mathrm{GAE}}]$ must be saved before normalizing advantages across the batch:</p>
 
-        <h3 id="gae-geometric-weighting">GAE as Exponentially Weighted Multi-Step Returns<a class="anchor" href="#gae-geometric-weighting" aria-hidden="true">#</a></h3>
-
-        <p>Generalized Advantage Estimation (GAE) interpolates smoothly between one-step TD and full MC<a class="cite" href="#ref-3">[3]</a>. Over an unbroken trajectory segment of remaining horizon $L = T - t$ (with $V_T = 0$ upon true termination), summing $n$ real rewards before bootstrapping at $V_{t+n}$ telescopes adjacent value predictions into a sum of TD residuals:</p>
-
-        <div id="eq-16" class="eq-block">$$\hat{A}_t^{(n)} = \sum_{j=0}^{n-1} \gamma^j r_{t+j} + \gamma^n V_{t+n} - V_t = \sum_{j=0}^{n-1} \gamma^j \delta_{t+j}. \tag{16}$$</div>
-
-        <p>Assigning geometric weights $(1-\lambda)\lambda^{n-1}$ to horizons $n = 1, \dots, L-1$ and giving all remaining mass $\lambda^{L-1}$ to the full-segment estimator $\hat{A}_t^{(L)}$, exchanging the double summation produces the decay factor $(\gamma\lambda)^j$ on future residual $\delta_{t+j}$:</p>
-
-        <div id="eq-17" class="eq-block">$$\begin{aligned}
-        \hat{A}_t^\lambda &= (1 - \lambda)\sum_{n=1}^{L-1} \lambda^{n-1} \hat{A}_t^{(n)} + \lambda^{L-1} \hat{A}_t^{(L)} \\
-        &= \sum_{j=0}^{L-1} \gamma^j \delta_{t+j} \underbrace{\left((1 - \lambda)\sum_{n=j+1}^{L-1} \lambda^{n-1} + \lambda^{L-1}\right)}_{= \lambda^j} \\
-        &= \sum_{j=0}^{L-1} (\gamma\lambda)^j \delta_{t+j} = \delta_t + \gamma\lambda \hat{A}_{t+1}^\lambda.
-        \end{aligned} \tag{17}$$</div>
-
-        <p>Setting $\lambda = 0$ recovers one-step TD ($\delta_t$), while $\lambda = 1$ at true termination recovers $G_t - V_t$. Intermediate $\lambda \in (0, 1)$ damps long-range sampling noise at the cost of admitting intermediate Critic errors.</p>
-
-        <p>Consider a three-step math solution (<strong>Worked Example 1</strong>): Step 0 performs a valid simplification, Step 1 makes a sign-transposition mistake, and Step 2 catches and fixes the error during verification to output the right final answer. Suppose immediate rewards are $(r_0, r_1, r_2) = (0, 0, 1)$ and pre-step Critic predictions are $(V_0, V_1, V_2) = (0.5, 0.8, 0.4)$ with $V_3 = 0$ and $\gamma = 1$. The TD residuals are $(\delta_0, \delta_1, \delta_2) = (+0.3, -0.4, +0.6)$, giving:</p>
-
-        <div id="eq-18" class="eq-block">$$\hat{A}_2^\lambda = 0.6, \qquad \hat{A}_1^\lambda = -0.4 + 0.6\lambda, \qquad \hat{A}_0^\lambda = 0.3 + \lambda \hat{A}_1^\lambda. \tag{18}$$</div>
-
-        <div class="table-wrap">
-        <table>
-            <thead>
-                <tr><th>Decay $\lambda$</th><th>Step 0: Valid Simplification ($\hat{A}_0^\lambda$)</th><th>Step 1: Transposition Error ($\hat{A}_1^\lambda$)</th><th>Step 2: Self-Correction ($\hat{A}_2^\lambda$)</th></tr>
-            </thead>
-            <tbody>
-                <tr><th scope="row">$0$ (1-step TD)</th><td>$+0.3000$</td><td>$-0.40$</td><td>$+0.60$</td></tr>
-                <tr><th scope="row">$0.50$</th><td>$+0.2500$</td><td>$-0.10$</td><td>$+0.60$</td></tr>
-                <tr><th scope="row">$0.95$ (standard PPO)</th><td>$+0.4615$</td><td>$+0.17$</td><td>$+0.60$</td></tr>
-                <tr><th scope="row">$1$ (full MC)</th><td>$+0.5000$</td><td>$+0.20$</td><td>$+0.60$</td></tr>
-            </tbody>
-        </table>
-        </div>
-
-        <p>Step 1's advantage flips sign at $\lambda = 2/3$: at $\lambda = 0.50$ the value drop flags the mistake as negative ($-0.10$), whereas at $\lambda = 0.95$ credit from the final self-correction ($+0.60$) washes backward and positively reinforces the erroneous intermediate step ($+0.17$). Outcome labels alone do not supervise step-level validity.</p>
-
-        <figure class="interactive-fig" id="fig-gae-lambda">
-            <div class="story-player" data-story="gae" data-lang="en" role="region" aria-label="Two-act interactive animation of GAE lambda credit assignment: Act 1 plots continuous advantage curves for the three-step reasoning trajectory of Worked Example 1 with draggable lambda and gamma sliders and the sign-flip threshold line; Act 2 shows the backward geometric decay kernel weighting future TD residuals">
-                <noscript><p class="story-noscript">Enable JavaScript to view the interactive animation.</p></noscript>
-            </div>
-            <figcaption>Fig. 1. Interactive GAE(λ) multi-step credit assignment and advantage sign-flip explorer. Drag λ across Worked Example 1's three-step reasoning trajectory: for γ = 1 and λ &gt; 2/3, backward propagation of Step 3's self-correction residual (+0.60) outweighs Step 2's transposition-error residual (−0.40), flipping the erroneous step's advantage positive.</figcaption>
-        </figure>
-
-        <p>Two implementation invariants matter in practice<a class="cite" href="#ref-4">[4]</a>:</p>
-
-        <ul>
-            <li><strong>Construct Critic targets before normalizing advantages:</strong> The Critic regresses toward $\hat{G}_t^\lambda = \operatorname{sg}[V_t + \hat{A}_t^\lambda]$; normalizing $\hat{A}_t^\lambda$ to unit variance prior to adding $V_t$ corrupts the reward scale of value targets.</li>
-            <li><strong>Separate true termination from external context-length truncation:</strong> Hitting a token generation cap is not true MDP termination. The terminal step must <strong>retain</strong> its bootstrap value $V_{t+1}$ (<code>bootstrap = 1</code>) while <strong>severing</strong> backward GAE trace propagation across episode boundaries (<code>trace = 0</code>).</li>
-        </ul>
-
-        <h3 id="gae-implementation">Reference Implementation of GAE and Critic Targets<a class="anchor" href="#gae-implementation" aria-hidden="true">#</a></h3>
-
-        <p>In the single-stream reference below, <code>value</code> has length $T + 1$, <code>terminated</code> flags true MDP termination, and <code>boundary</code> flags either true termination or external truncation; the second return tensor builds $\hat{G}_t^\lambda$ prior to advantage standardization:</p>
-
-<pre><code>import torch
+        <pre><code class="language-python">import torch
 
 @torch.no_grad()
 def gae(reward, value, terminated, boundary, gamma=1.0, lam=0.95):
@@ -372,582 +306,577 @@ def gae(reward, value, terminated, boundary, gamma=1.0, lam=0.95):
         adv[t] = carry
     return adv, adv + v[:-1]</code></pre>
 
-        <h2 id="ppo-clip-gradients">Which Gradient Term Does PPO Clipping Actually Alter?<a class="anchor" href="#ppo-clip-gradients" aria-hidden="true">#</a></h2>
+        <h2 id="ppo-and-dpo">PPO and DPO: Trust-Region Clipping and Closed-Form Preferences<a class="anchor" href="#ppo-and-dpo" aria-hidden="true">#</a></h2>
 
-        <h3 id="local-surrogate">Local Surrogate Objectives Around the Old Policy<a class="anchor" href="#local-surrogate" aria-hidden="true">#</a></h3>
+        <p class="ch-question">To take several gradient steps on one expensive batch of rollouts, why must clipping zero out the gradient on one side while letting it flow on the other—and if the KL-regularized RL objective has a closed-form optimum (DPO), why did reasoning models return to online sampling?</p>
 
-        <p>Fix a batch of prefixes, actions, and frozen advantage estimates $A$ generated by $\pi_{\mathrm{old}}$ (assuming $\mu = \pi_{\mathrm{old}}$ for now; sampler mismatch is deferred to Section 6). Dropping position subscripts, $\rho = \exp(\ell - \ell_{\mathrm{old}})$ satisfies $\nabla_\theta \rho = \rho g_a$, so the unclipped importance-weighted policy loss gives:</p>
+        <h3 id="ppo-clip-gate">Which Side of the Gradient Does PPO Clipping Stop?<a class="anchor" href="#ppo-clip-gate" aria-hidden="true">#</a></h3>
 
-        <div id="eq-19" class="eq-block">$$\nabla_\theta \rho = \rho g_a, \qquad \mathcal{L}_{\mathrm{PG}} = -\rho A, \qquad \nabla_\theta \mathcal{L}_{\mathrm{PG}} = -A \rho g_a. \tag{19}$$</div>
+        <p>Sampling dominates RL runtime, so one batch generated by $\pi_{\mathrm{old}}$ is split into mini-batches and reused across several optimizer steps (temporarily setting $\mu = \pi_{\mathrm{old}}$). Once $\theta$ moves away from $\theta_{\mathrm{old}}$, the token probability ratio $\rho = \frac{\pi_\theta(a \mid s)}{\pi_{\mathrm{old}}(a \mid s)} = \exp(\ell - \ell_{\mathrm{old}})$ satisfies $\nabla_\theta \rho = \rho g_a$, so $\mathcal{L}_{\mathrm{PG}} = -\rho A$ reproduces $-A g_a$ at $\rho = 1$. Unchecked across multiple epochs, $\rho$ drifts far from $1$ and collapses the policy.</p>
 
-        <p>At $\theta = \theta_{\mathrm{old}}$, $\rho = 1$ recovers the REINFORCE step gradient. Once $\theta$ moves away from $\theta_{\mathrm{old}}$, however, prefix visitation frequencies remain frozen under $\pi_{\mathrm{old}}$, making single-step ratio reweighting only a local surrogate objective.</p>
+        <p>Proximal Policy Optimization (PPO)<a class="cite" href="#ref-5">[5]</a> sets lower and upper bounds $l = 1 - \epsilon_-$ and $u = 1 + \epsilon_+$ ($\epsilon = 0.2$ in symmetric PPO) and takes the pessimistic lower bound $\min$:</p>
 
-        <h3 id="differentiating-clipped-min">Differentiating the Clipped Minimum Directly<a class="anchor" href="#differentiating-clipped-min" aria-hidden="true">#</a></h3>
-
-        <p>Proximal Policy Optimization (PPO) constrains updates via a pessimistic clipped minimum<a class="cite" href="#ref-5">[5]</a>. Writing lower and upper bounds as $l = 1 - \epsilon_-$ and $u = 1 + \epsilon_+$ (symmetric $\epsilon_- = \epsilon_+ = \epsilon$ in standard PPO) and keeping the outer minus sign separate makes the sign-dependent branch flip explicit:</p>
-
-        <div id="eq-20" class="eq-block">$$F(\rho, A) = \min\!\big\{\rho A,\; \operatorname{clip}(\rho, l, u)\,A\big\} = \begin{cases} A \min(\rho, u), & A \ge 0, \\ A \max(\rho, l), & A &lt; 0. \end{cases} \tag{20}$$</div>
-
-        <p>Defining the binary gradient gate $m(\rho, A; l, u) \in \{0, 1\}$ on the active interior (adopting interior subgradients at the kinks $\rho = l, u$):</p>
-
-        <div id="eq-21" class="eq-block">$$\begin{aligned}
+        $$\begin{aligned}
+        F(\rho, A) &= \min\!\big\{\rho A,\; \operatorname{clip}(\rho, l, u)\,A\big\} = \begin{cases}
+        A \min(\rho, u), & A \ge 0, \\
+        A \max(\rho, l), & A &lt; 0,
+        \end{cases} \\[6pt]
         m(\rho, A; l, u) &= \begin{cases}
-        0, & (A > 0 \text{ and } \rho > u) \;\text{or}\; (A &lt; 0 \text{ and } \rho &lt; l), \\
-        1, & \text{otherwise},
-        \end{cases} \\
-        \mathcal{L}_{\mathrm{PPO}}^{\mathrm{actor}} &= -F(\rho, A), \qquad \nabla_\theta \mathcal{L}_{\mathrm{PPO}}^{\mathrm{actor}} = -A \rho\,m(\rho, A; l, u)\,g_a.
-        \end{aligned} \tag{21}$$</div>
+        0, & (A &gt; 0,\; \rho &gt; u) \;\text{or}\; (A &lt; 0,\; \rho &lt; l), \\
+        1, & \text{otherwise}.
+        \end{cases}
+        \end{aligned}$$
 
-        <p><strong>PPO clips only updates that have already moved too far in the direction favored by the advantage.</strong> For $[l, u] = [0.8, 1.2]$ at $\rho = 1.5$:</p>
+        $$\begin{aligned}
+        \mathcal{L}_{\mathrm{PPO}}^{\mathrm{actor}} &= -F(\rho, A), \\[4pt]
+        -\nabla_\theta \mathcal{L}_{\mathrm{PPO}}^{\mathrm{actor}} &= A \rho\, m(\rho, A; l, u)\, g_a.
+        \end{aligned}$$
 
-        <ul>
-            <li>When $A = +1$, the probability has already risen past $1.2\times$; the loss freezes at $-1.2$ with $m = 0$ and <strong>zero gradient</strong>.</li>
-            <li>When $A = -1$, a negatively rewarded action has drifted upward to $1.5\times$; $\min(-1.5, -1.2) = -1.5$ selects the unclipped branch ($m = 1$), applying a full corrective gradient $+1.5 g_a$ to pull its probability back down.</li>
-        </ul>
+        <p>The $\min$ makes clipping <strong>one-sided, with the sign of $A$ picking the side</strong>: once a good token ($A &gt; 0$) has grown past $1.2\times$ or a bad token ($A &lt; 0$) has shrunk below $0.8\times$, $\min$ selects the flat constant branch, $m = 0$, and that token stops updating. In the opposite two cases—a good token fell to $\rho = 0.7$, or a bad token jumped to $\rho = 1.5$—$\min$ picks the unclipped $\rho A$ branch so its gradient flows and undoes the harmful move (because unclipped negative branches at $\rho \gg 1$ can trigger gradient-norm spikes, frameworks such as <code>verl</code> cap that restoring branch with a secondary dual-clip at $3.0$<a class="cite" href="#ref-18">[18]</a>).</p>
 
-        <p><strong>Worked Example 2</strong> contrasts PPO-Clip against Truncated Importance Sampling (TIS, capped at $C = 2$; Section 6.4) in terms of the negative logprob derivative $c = -\partial \mathcal{L}/\partial \ell$:</p>
+        <details class="fold fold-derive">
+            <summary>Example 3 · Four ratio points: how PPO and TIS differ past the upper bound</summary>
+                <p>With PPO bounds $[0.8, 1.2]$ compared against Truncated Importance Sampling (TIS, which caps the multiplier at $\min(\rho, 2.0)$ inside <code>stop-gradient</code> on $\ell_a$, covered below):</p>
+                <div class="table-wrap">
+                <table>
+                    <thead>
+                        <tr><th>Ratio $\rho$</th><th>PPO ($A = +1$)</th><th>PPO ($A = -1$)</th><th>TIS ($A = +1$)</th><th>TIS ($A = -1$)</th></tr>
+                    </thead>
+                    <tbody>
+                        <tr><th scope="row">$0.5$</th><td>$+0.5$</td><td>$0$</td><td>$+0.5$</td><td>$-0.5$</td></tr>
+                        <tr><th scope="row">$1.0$</th><td>$+1.0$</td><td>$-1.0$</td><td>$+1.0$</td><td>$-1.0$</td></tr>
+                        <tr><th scope="row">$1.5$</th><td>$0$</td><td>$-1.5$</td><td>$+1.5$</td><td>$-1.5$</td></tr>
+                        <tr><th scope="row">$3.0$</th><td>$0$</td><td>$-3.0$</td><td>$+2.0$</td><td>$-2.0$</td></tr>
+                    </tbody>
+                </table>
+                </div>
+                <p>At $\rho = 3.0, A = +1$, PPO stops updating completely ($c = 0$), whereas TIS keeps pushing the token at capped weight $+2.0$.</p>
+        </details>
 
-        <div class="table-wrap">
-        <table>
-            <thead>
-                <tr><th>Ratio $\rho$</th><th>PPO-Clip ($A = +1$)</th><th>PPO-Clip ($A = -1$)</th><th>TIS ($A = +1$)</th><th>TIS ($A = -1$)</th></tr>
-            </thead>
-            <tbody>
-                <tr><th scope="row">$0.5$</th><td>$+0.5$</td><td>$0$</td><td>$+0.5$</td><td>$-0.5$</td></tr>
-                <tr><th scope="row">$1.0$</th><td>$+1.0$</td><td>$-1.0$</td><td>$+1.0$</td><td>$-1.0$</td></tr>
-                <tr><th scope="row">$1.5$</th><td>$0$</td><td>$-1.5$</td><td>$+1.5$</td><td>$-1.5$</td></tr>
-                <tr><th scope="row">$3.0$</th><td>$0$</td><td>$-3.0$</td><td>$+2.0$</td><td>$-2.0$</td></tr>
-            </tbody>
-        </table>
-        </div>
+        <p>To prevent the policy from exploiting a learned reward model, RLHF adds a KL penalty toward a reference policy $\pi_{\mathrm{ref}}$ (usually the SFT checkpoint) alongside an entropy bonus $H$. Differentiating full-vocabulary KL and entropy at a fixed prefix cancels constant terms via $\sum_v \pi_v g_v = 0$:</p>
 
-        <p>Note why empirical token ratios in PPO logs can still drift well outside $[0.8, 1.2]$: $m = 0$ zeroes out only the <strong>direct gradient contribution of that specific token position</strong>, while parameter updates driven by other tokens sharing the same Transformer weights, as well as KL and entropy terms, continue shifting its logits indirectly.</p>
+        $$\begin{gathered}
+        \begin{aligned}
+        K &= \sum_{v \in \mathcal{V}} \pi_v \log \frac{\pi_v}{\pi_{\mathrm{ref},v}}, &
+        \nabla_\theta K &= \sum_{v \in \mathcal{V}} \pi_v \log \frac{\pi_v}{\pi_{\mathrm{ref},v}}\, g_v, \\[6pt]
+        H &= -\sum_{v \in \mathcal{V}} \pi_v \log \pi_v, &
+        \nabla_\theta H &= -\sum_{v \in \mathcal{V}} \pi_v \log \pi_v\, g_v,
+        \end{aligned} \\[6pt]
+        \mathcal{L}_{\mathrm{RLHF}} = \big\langle -F + c_V \mathcal{L}_V - c_H H + \beta K \big\rangle.
+        \end{gathered}$$
 
-        <h3 id="critic-kl-entropy">Value Clipping, Reference KL, and Entropy Gradients<a class="anchor" href="#critic-kl-entropy" aria-hidden="true">#</a></h3>
+        <p>InstructGPT charges $-\beta \log(\pi_{\mathrm{old}}/\pi_{\mathrm{ref}})$ inside each token’s step reward before running GAE, whereas DeepSeek-Math / GRPO differentiates a direct KL term in the loss—the first folds future KL penalties into current scalar advantages, while the second pulls only the current token’s distribution toward $\pi_{\mathrm{ref}}$.</p>
 
-        <p>In a full Reinforcement Learning from Human Feedback (RLHF) objective, the Actor loss is paired with Critic value clipping, KL regularization toward a reference policy $\pi_{\mathrm{ref}}$, and an entropy bonus.</p>
+        <h3 id="dpo-closed-form">DPO: The Same Objective Without a Sampling Loop<a class="anchor" href="#dpo-closed-form" aria-hidden="true">#</a></h3>
 
-        <p>Let $v_0 = V_t$, $v = V_\psi(s_t)$, $Y = \hat{G}_t^\lambda$, and $v_c = v_0 + \operatorname{clip}(v - v_0, -\epsilon_V, \epsilon_V)$. Taking the pessimistic maximum of unclipped squared error $D = (v - Y)^2$ and clipped error $D_c = (v_c - Y)^2$ yields:</p>
+        <p>RLHF needs a reward model, a sampling loop, and four models in memory. Direct Preference Optimization (DPO)<a class="cite" href="#ref-6">[6]</a> removes both the reward model and sampling by using one closed-form fact: for any reward $R(x, y)$, the KL-regularized objective</p>
 
-        <div id="eq-22" class="eq-block">$$\mathcal{L}_V = \frac{1}{2}\max(D, D_c), \qquad \nabla_\psi \mathcal{L}_V = \begin{cases} (v - Y)\nabla_\psi v, & D > D_c, \\ (v_c - Y)\mathbf{1}_{\{|v - v_0| &lt; \epsilon_V\}}\nabla_\psi v, & D &lt; D_c. \end{cases} \tag{22}$$</div>
+        $$J_{\mathrm{KL}}(\pi) = \mathbb{E}_{y \sim \pi(\cdot \mid x)}\!\big[R(x, y)\big] - \beta\, D_{\mathrm{KL}}\!\big(\pi(\cdot \mid x) \,\big\|\, \pi_{\mathrm{ref}}(\cdot \mid x)\big)$$
 
-        <p>Meanwhile, differentiating exact full-vocabulary forward KL divergence $K = D_{\mathrm{KL}}(\pi_\theta \,\|\, \pi_{\mathrm{ref}})$ and Shannon entropy $H(\pi_\theta)$ at prefix $s_t$ eliminates constant terms via $\sum_v \pi_v g_v = 0$:</p>
+        <p>is maximized by tilting $\pi_{\mathrm{ref}}$ by $\exp(R/\beta)$ and renormalizing: $\pi^\star(y \mid x) = \frac{1}{Z(x)}\pi_{\mathrm{ref}}(y \mid x)\exp\!\big(R(x, y)/\beta\big)$, where $Z(x) = \sum_y \pi_{\mathrm{ref}}(y \mid x)\exp(R(x, y)/\beta)$ depends only on $x$. Read backwards, every policy $\pi_\theta$ is already the exact optimum for the implicit reward $R(x, y) = \beta \log \frac{\pi_\theta(y \mid x)}{\pi_{\mathrm{ref}}(y \mid x)} + \beta \log Z(x)$.</p>
 
-        <div id="eq-23" class="eq-block">$$\begin{aligned}
-        K &= \sum_{v \in \mathcal{V}} \pi_v \log \frac{\pi_v}{\pi_{\mathrm{ref},v}}, & \nabla_\theta K &= \sum_{v \in \mathcal{V}} \pi_v \log \frac{\pi_v}{\pi_{\mathrm{ref},v}}\,g_v, \\
-        H &= -\sum_{v \in \mathcal{V}} \pi_v \log \pi_v, & \nabla_\theta H &= -\sum_{v \in \mathcal{V}} \pi_v \log \pi_v\,g_v.
-        \end{aligned} \tag{23}$$</div>
+        <p>Plugging this implicit reward into the Bradley–Terry preference likelihood $\log \sigma\!\big(R(x, y_w) - R(x, y_l)\big)$ on labeled pairs $(x, y_w \succ y_l)$ cancels $\beta \log Z(x)$ across winner and loser. With $\Delta_\theta = \beta \log \frac{\pi_\theta(y_w \mid x)}{\pi_{\mathrm{ref}}(y_w \mid x)} - \beta \log \frac{\pi_\theta(y_l \mid x)}{\pi_{\mathrm{ref}}(y_l \mid x)}$ and sequence score $S(y) = \nabla_\theta \log \pi_\theta(y \mid x)$:</p>
 
-        <p>Writing $\langle \cdot \rangle$ for the mean across active batch token positions and assuming separate Actor ($\theta$) and Critic ($\psi$) parameters, a standard RLHF objective and its gradients read:</p>
+        $$\begin{aligned}
+        \mathcal{L}_{\mathrm{DPO}}(\theta) &= -\log \sigma(\Delta_\theta), \\[5pt]
+        -\nabla_\theta \mathcal{L}_{\mathrm{DPO}}(\theta) &= \beta\,\sigma(-\Delta_\theta)\,\big(S(y_w) - S(y_l)\big).
+        \end{aligned}$$
 
-        <div id="eq-24" class="eq-block">$$\begin{aligned}
-        \mathcal{L}_{\mathrm{RLHF}} &= \big\langle -F(\rho, A) + c_V \mathcal{L}_V - c_H H + \beta K \big\rangle, \\
-        \nabla_\theta \mathcal{L}_{\mathrm{RLHF}} &= \big\langle -A \rho m\,g_a - c_H \nabla_\theta H + \beta \nabla_\theta K \big\rangle, \qquad \nabla_\psi \mathcal{L}_{\mathrm{RLHF}} = c_V \big\langle \nabla_\psi \mathcal{L}_V \big\rangle.
-        \end{aligned} \tag{24}$$</div>
+        <p>Each pair pushes up the winner $y_w$ and pushes down the loser $y_l$, weighted by how badly the implicit rewards currently misorder the pair, turning alignment into a single offline supervised stage.</p>
 
-        <p>Note the distinct roles of the two anchor policies: $\pi_{\mathrm{old}}$ supplies the denominator for proximal step ratios $\rho$ and refreshes every rollout iteration, whereas $\pi_{\mathrm{ref}}$ anchors long-term KL drift and stays frozen (or updates infrequently). Also note that Eq. (24) differentiates KL directly as an analytical full-vocabulary regularizer; folding sampled log-ratios $\beta \log(\pi_{\mathrm{old},a}/\pi_{\mathrm{ref},a})$ into step rewards $r_t$ prior to GAE routes KL signals through scalar advantages $A$ onto sampled tokens instead. Subsequent sections isolate the Actor policy term for clean comparison.</p>
+        <p>Why didn’t reasoning and Agentic RL stop at DPO? Because DPO differentiates only on fixed offline pairs and never tries fresh responses from $\pi_\theta$ (widening $\Delta_\theta$ can even lower both $\log\pi_\theta(y_w)$ and $\log\pi_\theta(y_l)$ together), whereas math solvers, unit tests, and agent sandboxes can grade any newly sampled trajectory directly with a scalar $R(x, y)$. What labs wanted next was to <strong>keep online rollouts while dropping only the expensive Critic</strong>.</p>
 
-        <h2 id="group-relative-methods">Critic-Free Group Methods: RLOO, GRPO, Dr. GRPO, and DAPO<a class="anchor" href="#group-relative-methods" aria-hidden="true">#</a></h2>
+        <h2 id="group-and-sequence-methods">From Group Means to GRPO, Dr. GRPO, DAPO, and GSPO<a class="anchor" href="#group-and-sequence-methods" aria-hidden="true">#</a></h2>
 
-        <p>Maintaining a full-scale value Critic doubles memory footprint and struggles to assign accurate intermediate values under sparse outcome rewards. Group-relative methods eliminate $V_\psi$ by constructing baselines from multiple completions sampled for the same prompt.</p>
+        <p class="ch-question">Without a learned Critic, how do $N$ responses to the same prompt serve as one another’s baseline—why does dividing by response length teach the model to ramble on wrong answers, and why do long CoT and MoE runs replace token ratios with a sequence geometric mean?</p>
 
-        <h3 id="rloo-vs-group-mean">Unbiasedness of RLOO and Finite-Sample Group Scaling<a class="anchor" href="#rloo-vs-group-mean" aria-hidden="true">#</a></h3>
+        <h3 id="rloo-and-group-mean">Unbiasedness of RLOO and Group Means<a class="anchor" href="#rloo-and-group-mean" aria-hidden="true">#</a></h3>
 
-        <p>Sample $N > 1$ independent completions $\{y_1, \dots, y_N\}$ for prompt $x$ with outcome rewards $\{R_1, \dots, R_N\}$. REINFORCE Leave-One-Out (RLOO) excludes sample $i$ when forming its baseline $b_{-i}$<a class="cite" href="#ref-7">[7]</a>. With sequence score $S_i = \sum_{t=0}^{T_i-1} g_{it}$:</p>
+        <p>Without a Critic, sampling $N &gt; 1$ independent completions per prompt lets sibling rollouts estimate the prompt’s expected reward. REINFORCE Leave-One-Out (RLOO)<a class="cite" href="#ref-7">[7]</a> excludes completion $i$ when computing its baseline:</p>
 
-        <div id="eq-25" class="eq-block">$$\begin{aligned}
-        b_{-i} &= \frac{1}{N - 1}\sum_{j \ne i} R_j, \qquad A_i^{\mathrm{loo}} = R_i - b_{-i}, \\
-        \mathcal{L}_{\mathrm{RLOO}} &= -\frac{1}{N}\sum_{i=1}^{N} \operatorname{sg}\!\left[A_i^{\mathrm{loo}}\right] \sum_{t=0}^{T_i-1} \ell_{it}, \qquad \nabla_\theta \mathcal{L}_{\mathrm{RLOO}} = -\frac{1}{N}\sum_{i=1}^{N} A_i^{\mathrm{loo}} S_i.
-        \end{aligned} \tag{25}$$</div>
+        $$\begin{gathered}
+        b_{-i} = \frac{1}{N - 1}\sum_{j \ne i} R_j, \qquad A_i^{\mathrm{loo}} = R_i - b_{-i}, \\[5pt]
+        \mathcal{L}_{\mathrm{RLOO}} = -\frac{1}{N}\sum_{i=1}^{N} \operatorname{sg}[A_i^{\mathrm{loo}}]\sum_t \ell_{it}, \qquad
+        -\nabla_\theta \mathcal{L}_{\mathrm{RLOO}} = \frac{1}{N}\sum_{i=1}^{N} A_i^{\mathrm{loo}} S_i.
+        \end{gathered}$$
 
-        <p>Under on-policy sampling, unnormalized sequence logprob sums, and no clipping, $b_{-i}$ is conditionally independent of $y_i$ given $x$ and the remaining $N-1$ samples; since $\mathbb{E}[S_i \mid x] = 0$, the baseline term has zero expectation and RLOO is <strong>strictly unbiased</strong>.</p>
+        <p>Because the other $N - 1$ completions are sampled independently of $y_i$, $b_{-i}$ is constant with respect to $y_i$, so $\mathbb{E}_\pi[S_i \mid x] = 0$ makes RLOO strictly unbiased for every $N \ge 2$. Including $R_i$ inside the full group mean $\bar{R} = \frac{1}{N}\sum_{j=1}^N R_j$ ($B_i = R_i - \bar{R}$) differs only by a fixed factor:</p>
 
-        <p>If we instead subtract the <strong>inclusive group mean</strong> $\bar{R} = \frac{1}{N}\sum_{j=1}^{N} R_j$, defining $B_i = R_i - \bar{R}$, elementary algebra shows an exact <strong>per-batch identity</strong> relating it to RLOO:</p>
+        $$B_i = R_i - \frac{R_i + (N - 1)b_{-i}}{N} = \frac{N - 1}{N}\,A_i^{\mathrm{loo}}, \qquad \nabla_\theta \mathcal{L}_{\mathrm{group}} = \frac{N - 1}{N}\,\nabla_\theta \mathcal{L}_{\mathrm{RLOO}}.$$
 
-        <div id="eq-26" class="eq-block">$$\begin{aligned}
-        B_i &= R_i - \frac{R_i + (N - 1)b_{-i}}{N} = \frac{N - 1}{N}\,A_i^{\mathrm{loo}}, \\
-        \mathcal{L}_{\mathrm{group}} &= -\frac{1}{N}\sum_{i=1}^{N} \operatorname{sg}[B_i]\sum_{t=0}^{T_i-1} \ell_{it}, \qquad \nabla_\theta \mathcal{L}_{\mathrm{group}} = -\frac{1}{N}\sum_{i=1}^{N} B_i S_i = \frac{N - 1}{N}\,\nabla_\theta \mathcal{L}_{\mathrm{RLOO}}.
-        \end{aligned} \tag{26}$$</div>
+        <p>At fixed group size $N$ ($7/8$ when $N = 8$), inclusive group centering never tilts the expected gradient direction. Bias enters from the two denominators divided next.</p>
 
-        <p>For fixed group size $N$, inclusive group centering simply rescales the unbiased RLOO gradient by $\frac{N-1}{N}$. Dividing further by the sample-dependent group standard deviation $\sigma_R$ or response length $T_i$, however, couples numerator and denominator and breaks this unbiasedness guarantee.</p>
+        <h3 id="grpo-drgrpo-dapo">Three Denominators: GRPO, Dr. GRPO, and DAPO<a class="anchor" href="#grpo-drgrpo-dapo" aria-hidden="true">#</a></h3>
 
-        <h3 id="grpo-three-factors">Three Simultaneous Scalings in GRPO<a class="anchor" href="#grpo-three-factors" aria-hidden="true">#</a></h3>
+        <p>DeepSeek-Math’s Group Relative Policy Optimization (GRPO)<a class="cite" href="#ref-8">[8]</a> divides $B_i = R_i - \bar{R}$ by group standard deviation $\sigma_R$ ($A_i = \frac{B_i}{\sigma_R + \eta}$), broadcasts $A_i$ to every token of completion $i$ with token-level PPO clipping, and <strong>averages first by each completion’s own length $T_i$ and then across the $N$ completions</strong>:</p>
 
-        <p>Group Relative Policy Optimization (GRPO) combines group-mean centering with group standard-deviation normalization ($\sigma_R$ plus small $\eta$), per-response length averaging ($1/T_i$), and token-wise PPO clipping after broadcasting $A_i = \frac{R_i - \bar{R}}{\sigma_R + \eta}$ to every token of response $i$<a class="cite" href="#ref-6">[6]</a>:</p>
+        $$\begin{aligned}
+        \mathcal{L}_{\mathrm{GRPO}} &= -\frac{1}{N}\sum_{i=1}^{N} \frac{1}{T_i}\sum_{t=0}^{T_i - 1} F(\rho_{it}, A_i), \\[6pt]
+        -\nabla_\theta \mathcal{L}_{\mathrm{GRPO}} &= \frac{1}{N}\sum_{i=1}^{N} \sum_{t=0}^{T_i - 1}
+        \underbrace{\frac{R_i - \bar{R}}{(\sigma_R + \eta)\,T_i}}_{\text{difficulty \&amp; length}}
+        \;\cdot\;\underbrace{\rho_{it}\,m(\rho_{it}, A_i; l, u)}_{\text{ratio \&amp; gate}}\;g_{it}.
+        \end{aligned}$$
 
-        <div id="eq-27" class="eq-block">$$\begin{aligned}
-        \mathcal{L}_{\mathrm{GRPO}} &= -\frac{1}{N}\sum_{i=1}^{N}\frac{1}{T_i}\sum_{t=0}^{T_i-1} F_{it}(A_i), \\
-        \nabla_\theta \mathcal{L}_{\mathrm{GRPO}} &= -\frac{1}{N}\sum_{i=1}^{N}\sum_{t=0}^{T_i-1} \underbrace{\frac{R_i - \bar{R}}{(\sigma_R + \eta)\,T_i}}_{\text{difficulty and length scaling}}\;\underbrace{\rho_{it}\,m_{it}(A_i)}_{\text{token ratio and gate}}\,g_{it}.
-        \end{aligned} \tag{27}$$</div>
+        <p>Even on the first step ($\rho_{it} = 1, m = 1$), both denominators skew token weights: $\sigma_R$ shrinks on 7-of-8 or 1-of-8 groups ($\sqrt{0.875 \times 0.125} \approx 0.331$, scaling the lone outlier’s advantage to $\pm 2.65$), concentrating large updates on nearly solved or nearly impossible prompts; meanwhile, $1/T_i$ gives short correct answers higher weight per token while diluting per-token penalties across long wrong answers, encouraging verbose rambling on hard problems.</p>
 
-        <p>Even on the very first gradient step where $\rho_{it} = 1$ everywhere, two structural biases remain active in Eq. (27):</p>
+        <p>Two follow-ups target those denominators directly. Dr. GRPO (<em>GRPO Done Right</em>)<a class="cite" href="#ref-9">[9]</a> drops $\sigma_R$ and replaces $T_i$ with a fixed length constant $L_0$ (such as the generation budget), restoring unbiased group-centered scaling at $\rho_{it} = 1$:</p>
 
-        <ul>
-            <li><strong>Prompt-difficulty reweighting ($1/\sigma_R$):</strong> Nearly solved or nearly impossible prompts have tiny within-group variance $\sigma_R$, amplifying their gradient weight relative to medium-difficulty prompts.</li>
-            <li><strong>Response-length bias ($1/T_i$):</strong> Among positive-advantage responses, shorter completions receive larger per-token updates; among negative-advantage responses, longer incorrect completions have their per-token penalty diluted by $1/T_i$, encouraging verbose incorrect trajectories<a class="cite" href="#ref-8">[8]</a>.</li>
-        </ul>
+        $$\mathcal{L}_{\mathrm{Dr}} = -\frac{1}{N L_0}\sum_{i,t} F(\rho_{it}, B_i), \qquad -\nabla_\theta \mathcal{L}_{\mathrm{Dr}} = \frac{1}{N L_0}\sum_{i,t} B_i\,\rho_{it}\,m(\rho_{it}, B_i; l, u)\,g_{it}.$$
 
-        <h3 id="dr-grpo-constant-denom">Dr. GRPO: Constant Normalization Denominator<a class="anchor" href="#dr-grpo-constant-denom" aria-hidden="true">#</a></h3>
+        <p>DAPO (Decoupled Clip and Dynamic Sampling Policy Optimization)<a class="cite" href="#ref-10">[10]</a> replaces the outer denominator with total active tokens $D = \sum_i T_i$ in the batch so long wrong answers pay a total penalty proportional to length, and raises the upper clip bound independently to $1 + \epsilon_+ = 1.28$ (<code>Clip-Higher</code>, written $F^+, m^+$, adopted in GLM-5 and later reasoning recipes) so rare reflection tokens (such as <code>Wait</code> rising from $0.01$ to $0.013$) can grow further before hitting the ceiling:</p>
 
-        <p>Dr. GRPO (<em>GRPO Done Right</em>) removes $\sigma_R$ and replaces $T_i$ with a response-independent constant $L_0$ (such as the maximum generation token budget), retaining token-wise PPO clipping<a class="cite" href="#ref-8">[8]</a>:</p>
+        $$\mathcal{L}_{\mathrm{DAPO}} = -\frac{1}{D}\sum_{i,t} F^+(\rho_{it}, A_i), \qquad -\nabla_\theta \mathcal{L}_{\mathrm{DAPO}} = \frac{1}{D}\sum_{i,t} A_i\,\rho_{it}\,m^+(\rho_{it}, A_i)\,g_{it}.$$
 
-        <div id="eq-28" class="eq-block">$$\mathcal{L}_{\mathrm{Dr.GRPO}} = -\frac{1}{N L_0}\sum_{i=1}^{N}\sum_{t=0}^{T_i-1} F_{it}(B_i), \qquad \nabla_\theta \mathcal{L}_{\mathrm{Dr.GRPO}} = -\frac{1}{N L_0}\sum_{i=1}^{N}\sum_{t=0}^{T_i-1} B_i\,\rho_{it}\,m_{it}(B_i)\,g_{it}. \tag{28}$$</div>
+        <details class="fold fold-derive">
+            <summary>Example 4 · Short correct (2 tokens) vs. long wrong (8 tokens): how much weight does each token get?</summary>
+                <p>Suppose one prompt produces a 2-token correct answer ($R_1 = 1$) and an 8-token wrong answer ($R_2 = 0$), so $\bar{R} = 0.5$ and population $\sigma_R = 0.5$ (ignoring $\eta$). At initial ratios $\rho_{it} = 1$ with $L_0 = 8$ and $D = 10$:</p>
+                <div class="table-wrap">
+                <table>
+                    <thead>
+                        <tr><th>Method</th><th>Short correct token $c_{1t}$</th><th>Long wrong token $c_{2t}$</th><th>Sequence sums $\sum_t c_{it}$</th></tr>
+                    </thead>
+                    <tbody>
+                        <tr><th scope="row">GRPO</th><td>$+0.2500$</td><td>$-0.0625$</td><td>$+0.50,\; -0.50$</td></tr>
+                        <tr><th scope="row">Dr. GRPO</th><td>$+0.03125$</td><td>$-0.03125$</td><td>$+0.0625,\; -0.25$</td></tr>
+                        <tr><th scope="row">DAPO</th><td>$+0.1000$</td><td>$-0.1000$</td><td>$+0.20,\; -0.80$</td></tr>
+                    </tbody>
+                </table>
+                </div>
+                <p>GRPO forces the sequence sums to cancel ($\pm 0.50$), penalizing each wrong token at only $1/4$ the strength of each correct token; Dr. GRPO and DAPO weight every token equally in magnitude so longer mistakes accumulate proportionally larger total penalties.</p>
+        </details>
 
-        <p>At the on-policy starting point ($\rho_{it} = 1$), Eq. (28) matches the unbiased group-centered gradient in Eq. (26) up to the fixed constant $1/L_0$; once policy drift or clipping kicks in across subsequent epochs, exact unbiasedness no longer holds automatically.</p>
+        <h3 id="gspo-sequence-ratio">GSPO: Replacing Token Ratios with a Sequence Geometric Mean<a class="anchor" href="#gspo-sequence-ratio" aria-hidden="true">#</a></h3>
 
-        <h3 id="dapo-token-mean">DAPO: Batch Active-Token Mean and Asymmetric Clipping<a class="anchor" href="#dapo-token-mean" aria-hidden="true">#</a></h3>
+        <p>GRPO also grades whole sequences while clipping individual tokens. Across multi-thousand-token chains of thought or sparse MoE layers, noisy single-token ratios $\rho_{it}$ clip scattered tokens out of a coherent trace; yet using the exact sequence likelihood ratio $\rho_i^{\mathrm{full}} = \prod_t \rho_{it}$ blows up exponentially ($1.01^{1000} \approx 20{,}959$).</p>
 
-        <p>Decoupled Clip and Dynamic Sampling Policy Optimization (DAPO) pairs asymmetric clipping bounds ($F^+, m^+$ with Clip-Higher $\epsilon_+ > \epsilon_-$ so low-probability exploratory tokens have room to grow), dynamic filtering of zero-variance prompt groups, and overlong reward shaping with <strong>token-level normalization across total active tokens $D = \sum_{i=1}^{N} T_i$</strong><a class="cite" href="#ref-9">[9]</a>:</p>
+        <p>Qwen’s Group Sequence Policy Optimization (GSPO)<a class="cite" href="#ref-11">[11]</a> takes the $T_i$-th root—the <strong>sequence geometric mean $q_i$</strong>—and clips the entire response together:</p>
 
-        <div id="eq-29" class="eq-block">$$\mathcal{L}_{\mathrm{DAPO}} = -\frac{1}{D}\sum_{i=1}^{N}\sum_{t=0}^{T_i-1} F^+_{it}(A_i), \qquad \nabla_\theta \mathcal{L}_{\mathrm{DAPO}} = -\frac{1}{D}\sum_{i=1}^{N}\sum_{t=0}^{T_i-1} A_i\,\rho_{it}\,m^+_{it}(A_i)\,g_{it}. \tag{29}$$</div>
+        $$\begin{aligned}
+        q_i &= \big(\rho_i^{\mathrm{full}}\big)^{1/T_i} = \exp\!\left(\frac{1}{T_i}\sum_{t=0}^{T_i - 1} \big(\ell_{it} - \ell_{it}^{\mathrm{old}}\big)\right), \\[5pt]
+        \nabla_\theta q_i &= \frac{q_i}{T_i}\sum_{t=0}^{T_i - 1} g_{it}, \\[5pt]
+        \mathcal{L}_{\mathrm{GSPO}} &= -\frac{1}{N}\sum_{i=1}^{N} F(q_i, A_i), \\[5pt]
+        -\nabla_\theta \mathcal{L}_{\mathrm{GSPO}} &= \frac{1}{N}\sum_{i=1}^{N} \frac{A_i\,q_i\,m(q_i, A_i; l, u)}{T_i}\sum_{t=0}^{T_i - 1} g_{it}.
+        \end{aligned}$$
 
-        <p>A minimal two-response example separates the three denominators. Suppose $N = 2$ completions have lengths $T_1 = 2$ (correct, $R_1 = 1$) and $T_2 = 8$ (incorrect, $R_2 = 0$), giving $\bar{R} = 0.5$, $B = (+0.5, -0.5)$, population $\sigma_R = 0.5$, and $A = (+1, -1)$ (ignoring $\eta$). At $\rho_{it} = 1$ with $L_0 = 8$ and $D = 10$, the per-token scalar weights $c_{it}$ are:</p>
+        <p>Differentiating $q_i$ brings out $1/T_i$ automatically. Placed beside GRPO, the per-token weight differs only in token-local versus sequence-shared ratio and gate:</p>
 
-        <div class="table-wrap">
-        <table>
-            <thead>
-                <tr><th>Method</th><th>Short Correct Token ($T_1 = 2$)</th><th>Long Incorrect Token ($T_2 = 8$)</th><th>Per-Response Sums ($\sum_t c_{1t},\; \sum_t c_{2t}$)</th></tr>
-            </thead>
-            <tbody>
-                <tr><th scope="row">GRPO (Eq. (27))</th><td>$+0.2500$</td><td>$-0.0625$</td><td>$+0.50,\; -0.50$</td></tr>
-                <tr><th scope="row">Dr. GRPO (Eq. (28))</th><td>$+0.03125$</td><td>$-0.03125$</td><td>$+0.0625,\; -0.25$</td></tr>
-                <tr><th scope="row">DAPO (Eq. (29))</th><td>$+0.1000$</td><td>$-0.1000$</td><td>$+0.20,\; -0.80$</td></tr>
-            </tbody>
-        </table>
-        </div>
+        $$\begin{aligned}
+        c_{it}^{\mathrm{GRPO}} &= \frac{A_i}{N T_i}\,\rho_{it}\,m(\rho_{it}, A_i; l, u), \\[5pt]
+        c_{it}^{\mathrm{GSPO}} &= \frac{A_i}{N T_i}\,q_i\,m(q_i, A_i; l, u).
+        \end{aligned}$$
 
-        <p>GRPO equalizes total absolute weight per response ($0.50$ each) by penalizing each token of the long wrong answer four times more weakly. Dr. GRPO and DAPO weight every active token equally in magnitude, differing only in whether the denominator is fixed ($N L_0$) or batch-length dependent ($D$). Keep in mind that true parameter updates multiply each $c_{it}$ by its vector score $g_{it}$, so scalar sums do not equal gradient norms.</p>
+        <p>Because $q_i$ averages log-ratios across thousands of tokens, sequence clip bands are set much tighter in practice (such as $[0.9997, 1.0004]$); every token of a response is kept or clipped together, trading away exact trajectory change-of-measure unbiasedness. When step-specific advantages $A_{it}$ are needed (e.g., multi-turn tool rewards), <strong>GSPO-token</strong> uses $\tilde{q}_{it} = \exp(\operatorname{sg}[\log q_i] + \ell_{it} - \operatorname{sg}[\ell_{it}])$ so the forward value equals $q_i$ while $\nabla_\theta \tilde{q}_{it} = q_i g_{it}$ routes gradients solely through step $t$.</p>
 
-        <h2 id="gspo-sequence-ratio">How GSPO Reshapes Per-Token Gradients Across a Sequence<a class="anchor" href="#gspo-sequence-ratio" aria-hidden="true">#</a></h2>
+        <p>Outcome-supervised GRPO and GSPO share a fifteen-line PyTorch implementation:</p>
 
-        <p>GRPO, Dr. GRPO, and DAPO assign rewards at the sequence level yet compute and clip probability ratios independently at every token. On long reasoning traces or sparse Mixture-of-Experts (MoE) models where expert-routing fluctuations spike individual token ratios $\rho_{it}$, token-wise clipping introduces noisy partial truncation. Group Sequence Policy Optimization (GSPO) elevates both ratio computation and clipping to the <strong>sequence level</strong><a class="cite" href="#ref-10">[10]</a>.</p>
+        <pre><code class="language-python">import torch
 
-        <p>First distinguish two quantities both casually referred to as a "sequence ratio." By autoregressive factorization, the exact sequence likelihood ratio $\rho_i^{\mathrm{full}}$ is the product of token ratios; GSPO instead takes its <strong>$T_i$-th geometric root</strong> $q_i$:</p>
-
-        <div id="eq-30" class="eq-block">$$\begin{aligned}
-        \rho_i^{\mathrm{full}} &= \frac{\pi_\theta(y_i \mid x)}{\pi_{\mathrm{old}}(y_i \mid x)} = \prod_{t=0}^{T_i-1} \rho_{it}, \\
-        q_i = \rho_i^{\mathrm{seq}} &= \big(\rho_i^{\mathrm{full}}\big)^{1/T_i} = \exp\!\left(\frac{1}{T_i}\sum_{t=0}^{T_i-1}\big(\ell_{it} - \ell_{it}^{\mathrm{old}}\big)\right).
-        \end{aligned} \tag{30}$$</div>
-
-        <p>If every token in a 1,000-token completion increases by $1\%$ ($\rho_{it} = 1.01$), the full product explodes to $1.01^{1000} \approx 20{,}959$, whereas the geometric mean remains $q_i = 1.01$, eliminating length explosion while forfeiting exact trajectory change-of-measure (Section 6.2). Differentiating $q_i$ explains how $1/T_i$ emerges automatically in the gradient:</p>
-
-        <div id="eq-31" class="eq-block">$$\begin{aligned}
-        \nabla_\theta q_i &= \frac{q_i}{T_i}\sum_{t=0}^{T_i-1} g_{it}, \\
-        \mathcal{L}_{\mathrm{GSPO}} &= -\frac{1}{N}\sum_{i=1}^{N} F(q_i, A_i), \qquad \nabla_\theta \mathcal{L}_{\mathrm{GSPO}} = -\frac{1}{N}\sum_{i=1}^{N}\frac{A_i\,q_i\,m(q_i, A_i; l, u)}{T_i}\sum_{t=0}^{T_i-1} g_{it}.
-        \end{aligned} \tag{31}$$</div>
-
-        <p>Placing GRPO and GSPO side by side on a single response reduces their entire discrepancy to one line:</p>
-
-        <div id="eq-32" class="eq-block">$$c_{it}^{\mathrm{GRPO}} = \frac{A_i}{N T_i}\,\rho_{it}\,m(\rho_{it}, A_i; l, u), \qquad c_{it}^{\mathrm{GSPO}} = \frac{A_i}{N T_i}\,q_i\,m(q_i, A_i; l, u). \tag{32}$$</div>
-
-        <p>In <strong>Worked Example 3</strong>, consider a single two-token response ($N = 1, T = 2$) with clip bounds $[0.8, 1.2]$ and token ratios $\rho_1 = 2.0, \rho_2 = 0.5$, whose geometric mean is $q = \sqrt{2.0 \times 0.5} = 1.0$:</p>
-
-        <div class="table-wrap">
-        <table>
-            <thead>
-                <tr><th>Advantage $A$</th><th>GRPO Token 1 ($c_1$)</th><th>GRPO Token 2 ($c_2$)</th><th>GSPO Token 1 ($c_1$)</th><th>GSPO Token 2 ($c_2$)</th></tr>
-            </thead>
-            <tbody>
-                <tr><th scope="row">$+1$</th><td>$0$ (clipped at $2.0 > 1.2$)</td><td>$+0.25$</td><td>$+0.50$</td><td>$+0.50$</td></tr>
-                <tr><th scope="row">$-1$</th><td>$-1.00$</td><td>$0$ (clipped at $0.5 &lt; 0.8$)</td><td>$-0.50$</td><td>$-0.50$</td></tr>
-            </tbody>
-        </table>
-        </div>
-
-        <p>Both methods have identical first-order gradients at $\rho_{it} = 1$ and diverge only on subsequent off-policy steps: GRPO selectively zeroes out individual tokens and skews surviving token weights by $\rho_{it}$, whereas GSPO gates and weights every token in the sequence uniformly via $q_i$.</p>
-
-        <h3 id="gspo-token-stopgrad">Stop-Gradient Construction of GSPO-token<a class="anchor" href="#gspo-token-stopgrad" aria-hidden="true">#</a></h3>
-
-        <p>When multi-turn tool use or process supervision assigns <strong>token-varying advantages</strong> $A_{it}$, multiplying $A_{it}$ directly by a fully differentiable $q_i$ would leak all positions' advantages into every token's gradient. <code>GSPO-token</code> avoids cross-position leakage by constructing a surrogate ratio $\tilde{q}_{it}$ whose forward value equals $q_i$ while its backward gradient flows solely through $\ell_{it}$<a class="cite" href="#ref-10">[10]</a>:</p>
-
-        <div id="eq-33" class="eq-block">$$\begin{aligned}
-        \tilde{q}_{it} &= \exp\!\big(\operatorname{sg}[\log q_i] + \ell_{it} - \operatorname{sg}[\ell_{it}]\big), \qquad \nabla_\theta \tilde{q}_{it} = q_i g_{it}, \\
-        \mathcal{L}_{\mathrm{GSPO\text{-}token}} &= -\frac{1}{N}\sum_{i=1}^{N}\frac{1}{T_i}\sum_{t=0}^{T_i-1} F(\tilde{q}_{it}, A_{it}), \\
-        \nabla_\theta \mathcal{L}_{\mathrm{GSPO\text{-}token}} &= -\frac{1}{N}\sum_{i=1}^{N}\frac{q_i}{T_i}\sum_{t=0}^{T_i-1} A_{it}\,m(q_i, A_{it}; l, u)\,g_{it}.
-        \end{aligned} \tag{33}$$</div>
-
-        <p>Whenever $A_{it} \equiv A_i$ is constant across the sequence, Eq. (33) recovers Eq. (31) identically.</p>
-
-        <h3 id="autograd-check-grpo-gspo">Verifying GRPO and GSPO Coefficients via Autograd<a class="anchor" href="#autograd-check-grpo-gspo" aria-hidden="true">#</a></h3>
-
-        <p>Below, <code>logp</code> and <code>old_logp</code> have shape <code>[B, T]</code> over sampled tokens, and <code>torch.autograd.grad</code> reproduces Worked Example 3 directly on logprob tensors:</p>
-
-<pre><code>import torch
-
-def actor_loss(logp, old_logp, adv, mask, mode, eps=0.2):
+def actor_loss(logp, old_logp, adv, mask, mode, eps):
     m = mask.bool()
     n = m.sum(-1, keepdim=True).clamp_min(1)
-    d = (logp.float() - old_logp.detach().float()).masked_fill(~m, 0.0)
+    d = (logp.float() - old_logp.detach().float()).masked_fill(~m, 0)
     A = adv.detach().reshape(-1, 1)
     if mode == "grpo":
-        ratio = d.exp()                                  # [B, T] token-level ratios
+        ratio = d.exp()                              # [B, T]
     elif mode == "gspo":
-        ratio = (d.sum(-1, keepdim=True) / n).exp()      # [B, 1] geometric-mean ratio
+        ratio = (d.sum(-1, keepdim=True) / n).exp()  # [B, 1]
     else:
         raise ValueError(mode)
-    obj = torch.minimum(ratio * A, ratio.clamp(1.0 - eps, 1.0 + eps) * A)
+    obj = torch.minimum(ratio * A, ratio.clamp(1 - eps, 1 + eps) * A)
     if mode == "grpo":
         obj = (obj * m).sum(-1, keepdim=True) / n
-    return -obj.mean()
+    return -obj.mean()</code></pre>
 
-# Verify Worked Example 3 (ratios 2.0 and 0.5, A = +1)
-old = torch.log(torch.tensor([[0.25, 0.50]]))
+        <details class="fold fold-derive">
+            <summary>Example 5 · Two-token ratios (2.0, 0.5): GRPO vs. GSPO split and PyTorch autograd check</summary>
+                <p>On one two-token response ($N = 1, T_1 = 2$) with clip band $[0.8, 1.2]$ and token ratios $2.0$ and $0.5$, GRPO clips position 1 to $0$ at $A = +1$ and gives $0.25$ to position 2; GSPO computes $q_1 = \sqrt{2.0 \times 0.5} = 1.0$ and assigns $+0.50$ to both tokens:</p>
+                <div class="table-wrap">
+                <table>
+                    <thead>
+                        <tr><th>Advantage $A$</th><th>GRPO Pos. 1</th><th>GRPO Pos. 2</th><th>GSPO Pos. 1</th><th>GSPO Pos. 2</th></tr>
+                    </thead>
+                    <tbody>
+                        <tr><th scope="row">$+1$</th><td>$0$</td><td>$+0.25$</td><td>$+0.50$</td><td>$+0.50$</td></tr>
+                        <tr><th scope="row">$-1$</th><td>$-1.00$</td><td>$0$</td><td>$-0.50$</td><td>$-0.50$</td></tr>
+                    </tbody>
+                </table>
+                </div>
+                <pre><code class="language-python">old = torch.log(torch.tensor([[0.25, 0.50]]))
 lp = torch.log(torch.tensor([[0.50, 0.25]])).requires_grad_()
 mask = torch.ones_like(lp, dtype=torch.bool)
-for mode, expected in [("grpo", [0.0, 0.25]), ("gspo", [0.5, 0.5])]:
-    loss = actor_loss(lp, old, torch.ones(1), mask, mode, eps=0.2)
+for mode, expected in [("grpo", [0., 0.25]), ("gspo", [0.5, 0.5])]:
+    loss = actor_loss(lp, old, torch.ones(1), mask, mode, 0.2)
     grad, = torch.autograd.grad(loss, lp)
     torch.testing.assert_close(-grad[0], torch.tensor(expected))</code></pre>
+        </details>
 
-        <h2 id="off-policy-importance-sampling">Off-Policy Weighting Under Sampler–Trainer Mismatch<a class="anchor" href="#off-policy-importance-sampling" aria-hidden="true">#</a></h2>
+        <h2 id="train-inference-mismatch">Train–Inference Mismatch: Two Probabilities from One Checkpoint<a class="anchor" href="#train-inference-mismatch" aria-hidden="true">#</a></h2>
 
-        <p>Sections 1–5 assumed $\mu = \pi_{\mathrm{old}}$. In production disaggregated RL systems (such as verl, AReaL, and OpenRLHF), dedicated rollout engines (vLLM / SGLang) and training engines (FSDP / Megatron-LM) execute on separate hardware stacks, ensuring $\mu \ne \pi_{\mathrm{old}}$ in almost every run.</p>
+        <p class="ch-question">When an FP8 inference engine samples on older weights while a BF16 trainer differentiates on newer weights—and the two engines can route the same token to different MoE experts—where does the importance ratio multiply in the loss, and what breaks if a single detach() is omitted?</p>
 
-        <h3 id="staleness-and-engine-gap">Policy Staleness vs. Inference-Engine Discrepancy<a class="anchor" href="#staleness-and-engine-gap" aria-hidden="true">#</a></h3>
+        <h3 id="staleness-and-exact-is">Version Staleness, Engine Disagreement, and Missing detach()<a class="anchor" href="#staleness-and-exact-is" aria-hidden="true">#</a></h3>
 
-        <p>Suppose a rollout was generated using checkpoint version $k$. Let $\mu_{\theta_k}$ denote the actual sampling distribution executed on the inference engine, $\pi_{\theta_k}$ the distribution recomputed by the training engine at those same weights $\theta_k$, and $\pi_\theta$ the current learner policy. The true off-policy importance ratio $\omega = \pi_\theta / \mu_{\theta_k}$ factors into two distinct sources<a class="cite" href="#ref-11">[11]</a>:</p>
+        <p>In modern RL pipelines, two separate engines evaluate the model: an inference engine (<code>vLLM</code> / <code>SGLang</code>) generates rollouts and logs each sampled token’s probability $\mu_{\theta_k}$, while a training backend (<code>FSDP</code> / <code>Megatron</code>) recomputes $\pi_\theta$ on current weights $\theta$ and runs backprop. In asynchronous systems like <code>AReaL</code><a class="cite" href="#ref-12">[12]</a>, the trainer advances several steps while long-tail agent rollouts finish; even in synchronous loops, recomputing $\pi_{\theta_k}$ in the trainer on the exact same weights $\theta_k$ disagrees with the engine’s logged $\mu_{\theta_k}$<a class="cite" href="#ref-13">[13]</a>. The full ratio separates those two sources:</p>
 
-        <div id="eq-34" class="eq-block">$$\omega = \frac{\pi_\theta}{\mu_{\theta_k}} = \underbrace{\frac{\pi_\theta}{\pi_{\theta_k}}}_{\text{policy staleness (lag)}} \cdot \underbrace{\frac{\pi_{\theta_k}}{\mu_{\theta_k}}}_{\text{engine and decoding mismatch}}. \tag{34}$$</div>
+        $$\omega = \frac{\pi_\theta}{\mu_{\theta_k}}
+        = \underbrace{\frac{\pi_\theta}{\pi_{\theta_k}}}_{\text{async version staleness}}
+        \;\cdot\;\underbrace{\frac{\pi_{\theta_k}}{\mu_{\theta_k}}}_{\text{train–inference engine gap}}\,.$$
 
-        <ul>
-            <li><strong>Policy staleness:</strong> If the rollout worker syncs weights once every four optimizer steps, in-flight trajectories lag by $0, 1, 2, 3$ parameter versions (whereas four micro-batches of gradient accumulation without an optimizer step introduce zero version lag).</li>
-            <li><strong>Engine and decoding mismatch:</strong> Even at zero version lag ($\theta = \theta_k$), FP8/INT8 rollout quantization, kernel reduction orders across PagedAttention vs. FlashAttention, MoE router tie-breaking, temperature scaling, and Top-K / Top-P sampling filters cause $\mu_{\theta_k}$ to deviate systematically from $\pi_{\theta_k}$<a class="cite" href="#ref-11">[11]</a>.</li>
-        </ul>
+        <p>If the inference engine logged $0.30$ for a token while the trainer computes $0.31$ at $\theta_k$ and $0.36$ at current $\theta$, the total ratio $0.36 / 0.30 = 1.20$ is $1.16\times$ from policy movement times $1.03\times$ from engine disagreement. In sparse MoE models the second factor can jump wildly: different kernel reduction orders and precisions (FP8/FP4 inference vs. BF16 training) nudge router logits enough to flip top-$k$ expert selection (which is why DeepSeek-V3.2 introduced <code>Keep Routing</code> to replay inference routing decisions inside the trainer). Systems that correct $\mu \to \pi_{\mathrm{old}}$ before running PPO on $\pi_{\mathrm{old}} \to \pi_\theta$ must factor $\omega = \rho\,(\pi_{\mathrm{old}}/\mu)$ rather than applying $\omega$ twice.</p>
 
-        <p>Inserting $\pi_{\mathrm{old}}$ yields $\omega = \rho \cdot (\pi_{\mathrm{old}} / \mu)$. Two-stage systems apply static rollout correction $\pi_{\mathrm{old}} / \mu$ alongside proximal ratio $\rho = \pi_\theta / \pi_{\mathrm{old}}$; plugging the full ratio $\omega$ into both stages double-counts the discrepancy.</p>
+        <p>At a fixed prefix $s$ where $\mu$ covers $\pi$, exact Importance Sampling (IS) for local target $J_s(\theta) = \sum_v \pi_v A(v)$ can be written as two surrogates with different forward values and <strong>identical gradients</strong>:</p>
 
-        <h3 id="exact-is-surrogates">Exact Importance Sampling and Equi-Gradient Surrogates<a class="anchor" href="#exact-is-surrogates" aria-hidden="true">#</a></h3>
+        $$\begin{gathered}
+        \mathcal{L}_{\mathrm{IS}}^{(1)} = -A \omega_a, \qquad \mathcal{L}_{\mathrm{IS}}^{(2)} = -A \operatorname{sg}[\omega_a]\,\ell_a, \\[5pt]
+        -\nabla_\theta \mathcal{L}_{\mathrm{IS}}^{(1)} = -\nabla_\theta \mathcal{L}_{\mathrm{IS}}^{(2)} = A \omega_a\, g_a, \qquad
+        \mathbb{E}_\mu\!\left[A \omega_a g_a\right] = \sum_{v \in \mathcal{V}} \pi_v A(v) g_v = \nabla_\theta J_s.
+        \end{gathered}$$
 
-        <p>Fix prefix $s$ and assume $\mu$ covers the support of $\pi$. Importance Sampling (IS) satisfies $\mathbb{E}_\pi[f(a)] = \sum_v \mu_v \frac{\pi_v}{\mu_v} f(v) = \mathbb{E}_\mu[\omega_a f(a)]$. For fixed action weight $A(a)$ and local objective $J_s(\theta) = \sum_{v \in \mathcal{V}} \pi_v A(v)$, the two surrogates below take different forward values yet share the <strong>exact same gradient</strong>:</p>
+        <p>The classic bug in the logprob-weighted form $\mathcal{L}_{\mathrm{IS}}^{(2)}$ is forgetting <code>stop-gradient</code> on $\omega_a$. Writing $\mathcal{L}_{\mathrm{live}} = -A \omega_a \ell_a$ adds a product-rule term $\ell_a \nabla_\theta \omega_a = \omega_a \ell_a g_a$:</p>
 
-        <div id="eq-35" class="eq-block">$$\begin{aligned}
-        \mathcal{L}_{\mathrm{IS}}^{(1)} &= -A \omega_a, \qquad \mathcal{L}_{\mathrm{IS}}^{(2)} = -A \operatorname{sg}[\omega_a]\,\ell_a, \\
-        \nabla_\theta \mathcal{L}_{\mathrm{IS}}^{(1)} &= \nabla_\theta \mathcal{L}_{\mathrm{IS}}^{(2)} = -A \omega_a g_a, \qquad \mathbb{E}_{a \sim \mu}\!\left[-\nabla_\theta \mathcal{L}_{\mathrm{IS}}^{(2)}\right] = \sum_{v \in \mathcal{V}} \pi_v A(v) g_v = \nabla_\theta J_s(\theta).
-        \end{aligned} \tag{35}$$</div>
+        $$-\nabla_\theta \mathcal{L}_{\mathrm{live}} = A \omega_a (1 + \ell_a)\, g_a.$$
 
-        <p>Note that Eq. (35) corrects only the current action draw; if $A$ estimates future returns from continuations sampled under $\mu$, future distribution shift remains uncorrected. Exact change-of-measure for a full-sequence outcome reward $R(y)$ under deterministic transitions requires the full trajectory product $W(y) = \prod_{t=0}^{T-1} \omega_t$:</p>
+        <p>For every token with $\pi_a &lt; e^{-1} \approx 0.368$, $1 + \ell_a &lt; 0$—the printed forward loss does not change by a single digit, while the backward gradient flips sign.</p>
 
-        <div id="eq-36" class="eq-block">$$W(y) = \prod_{t=0}^{T-1} \omega_t, \qquad \mathcal{L}_{\mathrm{traj}} = -R(y)\,\operatorname{sg}[W(y)]\sum_{t=0}^{T-1}\ell_t, \qquad \nabla_\theta \mathcal{L}_{\mathrm{traj}} = -R(y) W(y)\sum_{t=0}^{T-1} g_t, \tag{36}$$</div>
+        <details class="fold fold-derive">
+            <summary>Example 6 · Missing one detach(): why forward loss stays 4.60517 while the gradient inverts</summary>
+                <p>At $A = 1$, $\pi_a = 0.1$, and $\mu_a = 0.05$ ($\omega_a = 2$, $\ell_a = \ln 0.1 \approx -2.30259$), both detached $\mathcal{L}_{\mathrm{IS}}^{(2)}$ and un-detached $\mathcal{L}_{\mathrm{live}}$ evaluate to $4.60517$ on the forward pass. Yet the true negative-gradient weight along $g_a$ is $+2.0$ (reinforcing the good action), whereas $\mathcal{L}_{\mathrm{live}}$ sends $2(1 - 2.30259) = \mathbf{-2.60517}$ (strongly suppressing it).</p>
+        </details>
 
-        <p>which suffers exponential variance in $T$, and which GSPO's geometric root $q_i$ intentionally forsakes.</p>
+        <h3 id="tis-mis-cispo">The Boundary Between TIS, MIS (IcePop), CISPO, and PPO<a class="anchor" href="#tis-mis-cispo" aria-hidden="true">#</a></h3>
 
-        <h3 id="missing-stopgrad-sign-flip">Identical Forward Loss, Opposite Gradient Direction<a class="anchor" href="#missing-stopgrad-sign-flip" aria-hidden="true">#</a></h3>
+        <p>Raw $\omega_a$ explodes when $\mu_a$ is tiny, so production trainers wrap a stabilized ratio $w_a$ inside <code>stop-gradient</code> multiplying $\ell_a$: Truncated IS (TIS, supported in <code>verl</code>)<a class="cite" href="#ref-13">[13]</a> caps $w_T = \min(\omega_a, C)$; IcePop (Masked IS, MIS, introduced for trillion-parameter Ring-1T)<a class="cite" href="#ref-15">[15]</a> masks out router-flipped tokens outside a two-sided band $w_M = \omega_a \mathbf{1}_{\{l_M \le \omega_a \le u_M\}}$ (such as $[0.5, 5.0]$); and MiniMax-M1’s CISPO<a class="cite" href="#ref-14">[14]</a> places clipped policy ratios $w_C = \operatorname{clip}(\rho_a, l_C, u_C)$ inside <code>stop-gradient</code> so rare reasoning pivot tokens keep learning past the cap rather than dying on PPO’s flat plateau:</p>
 
-        <p>Omitting <code>stop-gradient</code> on $\omega_a$ in $\mathcal{L}_{\mathrm{IS}}^{(2)}$ triggers a classic silent bug via the product rule $\nabla_\theta(\omega_a \ell_a) = \omega_a(1 + \ell_a)g_a$:</p>
+        $$\begin{aligned}
+        \mathcal{L}_{\mathrm{TIS/MIS/CISPO}} &= -A \operatorname{sg}[w_a]\,\ell_a, & -\nabla_\theta \mathcal{L} &= A w_a\, g_a, \\[5pt]
+        \mathcal{L}_{\mathrm{PPO}} &= -F(\rho_a, A), & -\nabla_\theta \mathcal{L}_{\mathrm{PPO}} &= A \rho_a\, m(\rho_a, A; l, u)\, g_a.
+        \end{aligned}$$
 
-        <div id="eq-37" class="eq-block">$$\begin{aligned}
-        \mathcal{L}_{\mathrm{stop}} &= -A \operatorname{sg}[\omega_a]\,\ell_a, & \nabla_\theta \mathcal{L}_{\mathrm{stop}} &= -A \omega_a g_a, \\
-        \mathcal{L}_{\mathrm{live}} &= -A \omega_a \ell_a, & \nabla_\theta \mathcal{L}_{\mathrm{live}} &= -A \omega_a (1 + \ell_a)\,g_a.
-        \end{aligned} \tag{37}$$</div>
+        <p>Both call <code>clamp</code>, yet placing it outside versus inside <code>detach</code> splits out-of-range behavior in two: PPO differentiates through the clamped objective and gets zero derivative on the plateau (<code>drop</code>, one-sided by $\operatorname{sign}(A)$); TIS and CISPO treat the capped ratio as a frozen multiplier on $\ell_a$ and keep pushing at $\pm C A$ (<code>clip</code>, symmetric on both signs). Related choices include TOPR<a class="cite" href="#ref-16">[16]</a>, which caps only negative-advantage trajectories on $[0, 1]$ to absorb failed rollouts without KL penalties, and DPPO<a class="cite" href="#ref-17">[17]</a>, which replaces volatile token probability ratios with vocabulary TV or KL divergence trust regions.</p>
 
-        <p>Set $A = +1$, $\pi_a = 0.10$, and $\mu_a = 0.05$ ($\omega_a = 2$). Both functions log the <strong>exact same forward scalar loss</strong> $+4.60517$. Yet because $\ell_a = \ln(0.1) \approx -2.30259 &lt; -1$, their gradient multipliers along $g_a$ are <strong>$-2.00000$ (reinforcing the action) versus $+2.60517$ (actively suppressing it)</strong>. For every token with $\pi_a &lt; e^{-1} \approx 0.3679$, forgetting <code>.detach()</code> inverts the update sign invisibly to loss curves.</p>
+        <details class="fold fold-derive">
+            <summary>Example 7 · At outlier ratio ρ = 20, how much gradient does each single-step rule pass?</summary>
+                <p>Setting $\mu = \pi_{\mathrm{old}}$ at an outlier ratio of $20$, with TIS/CISPO cap $2.0$, MIS (IcePop) band $[0.5, 5.0]$, and standard PPO upper bound $1.2$:</p>
+                <div class="table-wrap">
+                <table>
+                    <thead>
+                        <tr><th>Update Rule</th><th>$c$ at $A = +1$</th><th>$c$ at $A = -1$</th><th>Out-of-Range Behavior</th></tr>
+                    </thead>
+                    <tbody>
+                        <tr><th scope="row">Uncorrected (Naive)</th><td>$+1$</td><td>$-1$</td><td>Ignores distribution shift; incurs off-policy bias</td></tr>
+                        <tr><th scope="row">Exact IS</th><td>$+20$</td><td>$-20$</td><td>Unbiased in expectation, $20\times$ single-step variance spike</td></tr>
+                        <tr><th scope="row">TIS / CISPO</th><td>$+2$</td><td>$-2$</td><td>Detached cap (<code>clip</code>); bounded updates continue on both signs</td></tr>
+                        <tr><th scope="row">MIS (IcePop)</th><td>$0$</td><td>$0$</td><td>Two-sided window mask (<code>drop</code>); discards corrupted tokens</td></tr>
+                        <tr><th scope="row">PPO-Clip</th><td>$0$</td><td>$-20$</td><td>One-sided gate: drops $A&gt;0$, full restoring step on $A&lt;0$ unless dual-clipped</td></tr>
+                    </tbody>
+                </table>
+                </div>
+        </details>
 
-        <h3 id="tis-mis-cispo-vs-ppo">Comparing TIS, MIS, CISPO, and PPO-Clip<a class="anchor" href="#tis-mis-cispo-vs-ppo" aria-hidden="true">#</a></h3>
+        <h2 id="score-centering-and-topk">Score Centering and Top-K Implementation<a class="anchor" href="#score-centering-and-topk" aria-hidden="true">#</a></h2>
 
-        <p>Three practical estimators place a bounded ratio inside <code>stop-gradient</code> multiplying $\ell_a$, contrasting sharply with PPO-Clip<a class="cite" href="#ref-11">[11]</a><a class="cite" href="#ref-12">[12]</a><a class="cite" href="#ref-13">[13]</a>:</p>
+        <p class="ch-question">Once large importance ratios are capped at $C$, why does adding a constant to rewards cause gradient drift even when the sampled token itself never hit the cap—and how can we cancel the remaining 152,000-token tail using only the top $K$ logged probabilities instead of 20 TB of rollout logs?</p>
 
-        <ul>
-            <li><strong>Truncated Importance Sampling (TIS):</strong> Caps the off-policy ratio at $C > 1$, $w_T = \min(\omega_a, C)$.</li>
-            <li><strong>Masked Importance Sampling (MIS):</strong> Zeroes out samples outside $[l_M, u_M]$, $w_M = \omega_a \mathbf{1}_{\{l_M \le \omega_a \le u_M\}}$.</li>
-            <li><strong>Clipped Importance Sampling Policy Optimization (CISPO, MiniMax-M1):</strong> Multiplies $\ell_a$ by $\operatorname{sg}[\operatorname{clip}(\rho_a, l_C, u_C)]$, with $l_C$ relaxed in MiniMax-M1 so only the upper cap $u_C$ binds<a class="cite" href="#ref-12">[12]</a>.</li>
-        </ul>
+        <h3 id="reward-shift-and-sc">Why Reward Shifts Cause Drift After Truncation<a class="anchor" href="#reward-shift-and-sc" aria-hidden="true">#</a></h3>
 
-        <div id="eq-38" class="eq-block">$$\begin{aligned}
-        w_T &= \min(\omega_a, C), \qquad w_M = \omega_a \mathbf{1}_{\{l_M \le \omega_a \le u_M\}}, \qquad w_C = \operatorname{clip}(\rho_a, l_C, u_C), \\
-        \mathcal{L}_{\mathrm{TIS}} &= -A \operatorname{sg}[w_T]\,\ell_a, \qquad\quad \nabla_\theta \mathcal{L}_{\mathrm{TIS}} = -A w_T g_a, \\
-        \mathcal{L}_{\mathrm{MIS}} &= -A \operatorname{sg}[w_M]\,\ell_a, \qquad\quad \nabla_\theta \mathcal{L}_{\mathrm{MIS}} = -A w_M g_a, \\
-        \mathcal{L}_{\mathrm{CISPO}} &= -A \operatorname{sg}[w_C]\,\ell_a, \qquad\quad \nabla_\theta \mathcal{L}_{\mathrm{CISPO}} = -A w_C g_a, \\
-        \mathcal{L}_{\mathrm{PPO}} &= -F(\rho_a, A), \qquad\qquad\;\; \nabla_\theta \mathcal{L}_{\mathrm{PPO}} = -A \rho_a\,m(\rho_a, A; l, u)\,g_a.
-        \end{aligned} \tag{38}$$</div>
+        <p>TIS and CISPO preserve gradients on capped tokens, but capping quietly breaks the zero-mean score identity underneath every baseline in the post. Fix a prefix $s$ and write $w_v = f(\pi_v / \mu_v)$ to cover uncorrected updates ($w_v = 1$), Exact IS ($w_v = \pi_v / \mu_v$), TIS ($w_v = \min(\pi_v / \mu_v, C)$), and MIS. With weighted score $h_v = w_v g_v$ and sampler expectation $\bar{h}_\mu = \sum_{v \in \mathcal{V}} \mu_v w_v g_v$, shifting scalar signal $A$ by $+b$ yields<a class="cite" href="#ref-19">[19]</a><a class="cite" href="#ref-20">[20]</a>:</p>
 
-        <p>Setting $\mu = \pi_{\mathrm{old}}$ at an outlier ratio $\rho_a = \omega_a = 20$ (with TIS/CISPO cap $2$, MIS window $[0.5, 5]$, and PPO bounds $[0.8, 1.2]$):</p>
-
-        <div class="table-wrap">
-        <table>
-            <thead>
-                <tr><th>Single-Token Update Rule</th><th>Negative Gradient Weight $c$ ($A = +1$)</th><th>Negative Gradient Weight $c$ ($A = -1$)</th></tr>
-            </thead>
-            <tbody>
-                <tr><th scope="row">Uncorrected ($\rho \equiv 1$)</th><td>$+1$</td><td>$-1$</td></tr>
-                <tr><th scope="row">Exact IS</th><td>$+20$</td><td>$-20$</td></tr>
-                <tr><th scope="row">TIS ($C = 2$)</th><td>$+2$</td><td>$-2$</td></tr>
-                <tr><th scope="row">MIS ($[0.5, 5]$)</th><td>$0$</td><td>$0$</td></tr>
-                <tr><th scope="row">CISPO ($u_C = 2$)</th><td>$+2$</td><td>$-2$</td></tr>
-                <tr><th scope="row">PPO-Clip ($[0.8, 1.2]$)</th><td>$0$</td><td>$-20$</td></tr>
-            </tbody>
-        </table>
-        </div>
-
-        <p>Differentiating <em>through</em> a clamped ratio (PPO-Clip) hits a flat plateau with zero derivative for $A > 0$ while applying an unattenuated $-20$ penalty for $A &lt; 0$. Passing a clamped ratio as a detached multiplier on $\ell_a$ (TIS / CISPO) preserves a bounded $\pm 2$ gradient even past the threshold, preventing rare pivotal reasoning tokens from losing learning signal after a single step<a class="cite" href="#ref-12">[12]</a>.</p>
-
-        <figure class="interactive-fig" id="fig-clip-and-ratios">
-            <div class="story-player" data-story="clip-ratios" data-lang="en" role="region" aria-label="Three-act interactive animation of policy-gradient gating: Act 1 plots the clipped surrogate objective and effective logprob gradient weight for PPO-Clip, TIS, CISPO and MIS with advantage sign and cap sliders; Act 2 compares token-wise GRPO clipping against the GSPO geometric-mean sequence ratio on a two-token response; Act 3 contrasts GRPO, Dr. GRPO and DAPO per-token weights across adjustable short and long response lengths">
-                <noscript><p class="story-noscript">Enable JavaScript to view the interactive animation.</p></noscript>
-            </div>
-            <figcaption>Fig. 2. Interactive policy-gradient gating and sequence aggregation explorer. (1) Contrasting PPO-Clip (zero gradient past clip bounds) against TIS / CISPO (stop-gradient capped weight preserving nonzero gradient) and MIS; (2) Worked Example 3 comparing token-wise GRPO vs. geometric-mean GSPO; (3) per-token and per-response weight allocation across GRPO, Dr. GRPO, and DAPO.</figcaption>
-        </figure>
-
-        <h2 id="score-centering">Where Score Centering Comes From<a class="anchor" href="#score-centering" aria-hidden="true">#</a></h2>
-
-        <h3 id="reward-shift-exposes-drift">How Constant Reward Shifts Expose Off-Policy Drift<a class="anchor" href="#reward-shift-exposes-drift" aria-hidden="true">#</a></h3>
-
-        <p>While TIS, MIS, and uncorrected updates tame ratio variance, they quietly break the zero-mean score identity of Section 1.2.</p>
-
-        <p>At a fixed prefix $s$, unify exact IS ($f(u)=u$), TIS ($f(u)=\min(u,C)$), MIS ($f(u)=u\mathbf{1}_{\{l_M \le u \le u_M\}}$), and uncorrected off-policy updates ($f(u)=1$) via a reward-independent weight function $w_v = f(\pi_v / \mu_v)$. Write $h_v = w_v g_v$ and $\bar{h}_\mu = \sum_{v \in \mathcal{V}} \mu_v h_v$. For any scalar learning signal $A$ (raw reward or advantage), expanding $U(A) = \mathbb{E}_{a \sim \mu}[A h_a \mid s]$ exposes the effect of shifting $A \leftarrow A + b$<a class="cite" href="#ref-13">[13]</a><a class="cite" href="#ref-17">[17]</a>:</p>
-
-        <div id="eq-39" class="eq-block">$$\begin{aligned}
-        U(A) &= \mathbb{E}_{a \sim \mu}[A h_a \mid s] = \operatorname{Cov}_\mu(A, h_a \mid s) + \underbrace{\mathbb{E}_{a \sim \mu}[A \mid s]\,\bar{h}_\mu}_{\text{off-policy drift}}, \\
+        $$\begin{aligned}
+        U(A) &= \mathbb{E}_\mu[A h_a \mid s] = \operatorname{Cov}_\mu(A, h_a \mid s) + \underbrace{\mathbb{E}_\mu[A \mid s]\,\bar{h}_\mu}_{\text{drift}}, \\[5pt]
         U(A + b) - U(A) &= b\,\bar{h}_\mu.
-        \end{aligned} \tag{39}$$</div>
+        \end{aligned}$$
 
-        <p>Eq. (39) yields an exact diagnostic: <strong>an estimator is invariant to constant reward shifts if and only if $\bar{h}_\mu = 0$.</strong> Exact IS satisfies $\mu_v w_v = \pi_v \implies \bar{h}_\mu = 0$. For uncorrected off-policy updates ($w_v \equiv 1$), however, $\bar{h}_\mu = \mu - \pi$ in logit space: whenever mean reward $\mathbb{E}_\mu[A \mid s] > 0$, even completely uninformative constant rewards pull the learner $\pi$ back toward the stale sampler $\mu$. Standard PPO's gate $m$ also depends on $\operatorname{sign}(A)$, so shifts that cross zero alter the gate itself.</p>
+        <p>An update is invariant to constant reward shifts if and only if $\bar{h}_\mu = 0$. Exact IS gives $\mu_v w_v = \pi_v \implies \bar{h}_\mu = \sum_v \pi_v g_v = 0$. Uncorrected off-policy updates ($w_v = 1$) leave $\bar{h}_\mu = \mu - \pi$ on logits, pulling $\pi$ back toward stale $\mu$ whenever mean reward is positive. Under TIS, letting $E = \{v \in \mathcal{V} : \pi_v &gt; C\mu_v\}$ mark vocabulary candidates above the cap:</p>
 
-        <h3 id="reward-vs-score-centering">Reward Centering vs. Score Centering<a class="anchor" href="#reward-vs-score-centering" aria-hidden="true">#</a></h3>
+        $$\bar{h}_\mu^{\mathrm{TIS}} = \sum_{v \in \mathcal{V}} \min(\pi_v, C\mu_v)\,g_v = \underbrace{\sum_{v \in \mathcal{V}} \pi_v g_v}_{0} - \sum_{v \in E} (\pi_v - C\mu_v)\,g_v \ne 0.$$
 
-        <p>Writing $\bar{A}_\mu = \mathbb{E}_{a \sim \mu}[A \mid s]$, covariance bilinearity offers two algebraically dual ways to isolate $\operatorname{Cov}_\mu(A, h_a \mid s)$<a class="cite" href="#ref-13">[13]</a><a class="cite" href="#ref-17">[17]</a>:</p>
+        <p>That is why looking only at the sampled token misses the bug: <strong>even if the sampled token $a$ had a mild ratio well below $C$, any unsampled token sitting in $E$ breaks vocabulary cancellation and leaves $\bar{h}_\mu \ne 0$.</strong></p>
 
-        <div id="eq-40" class="eq-block">$$\mathbb{E}_\mu\!\left[(A - \bar{A}_\mu)\,h_a \;\middle|\; s\right] = \operatorname{Cov}_\mu(A, h_a \mid s) = \mathbb{E}_\mu\!\left[A\,(h_a - \bar{h}_\mu) \;\middle|\; s\right]. \tag{40}$$</div>
+        <p>Isolating pure covariance $\operatorname{Cov}_\mu(A, h_a \mid s)$ offers two algebraically equivalent centering paths:</p>
 
-        <ul>
-            <li><strong>Reward Centering (left)</strong> requires estimating the expected continuation return $\bar{A}_\mu(s_t)$ at every intermediate prefix $s_t$, demanding an accurate value Critic or branched rollouts.</li>
-            <li><strong>Score Centering (SC, right)</strong><a class="cite" href="#ref-13">[13]</a> requires zero future-return estimation, only the sampler's next-token distribution $\mu(\cdot \mid s_t)$ and current step gradients $g_v$, enumerable directly over the discrete vocabulary.</li>
-        </ul>
+        $$\operatorname{Cov}_\mu(A, h_a \mid s) = \underbrace{\mathbb{E}_\mu\!\left[(A - \bar{A}_\mu)\,h_a \mid s\right]}_{\text{Reward Centering}} = \underbrace{\mathbb{E}_\mu\!\left[A\,(h_a - \bar{h}_\mu) \mid s\right]}_{\text{Score Centering (SC)}}.$$
 
-        <p>Setting $w_v = 1$ first, the full-vocabulary SC surrogate loss and its parameter and logit gradients are:</p>
+        <p>Reward Centering demands the exact continuation value $\bar{A}_\mu(s_t)$ at every prefix under $\mu$—bringing back a prefix Critic. <strong>Score Centering (SC)</strong><a class="cite" href="#ref-19">[19]</a> needs no future return estimate at all: $\bar{h}_\mu(s_t) = \sum_{v \in \mathcal{V}} \mu_v w_v g_v$ depends only on next-token probabilities and current model gradients:</p>
 
-        <div id="eq-41" class="eq-block">$$\begin{aligned}
-        \mathcal{L}_{\mathrm{SC}} &= -\operatorname{sg}[A]\!\left(\ell_a - \sum_{v \in \mathcal{V}} \operatorname{sg}[\mu_v]\,\ell_v\right), \\
-        \nabla_\theta \mathcal{L}_{\mathrm{SC}} &= -A\!\left(g_a - \sum_{v \in \mathcal{V}} \mu_v g_v\right), \\
-        -\nabla_z \mathcal{L}_{\mathrm{SC}} &= A\big[(e_a - \pi) - (\mu - \pi)\big] = A(e_a - \mu).
-        \end{aligned} \tag{41}$$</div>
+        $$\begin{aligned}
+        \mathcal{L}_{w+\mathrm{SC}} &= -\operatorname{sg}[A]\!\left(\operatorname{sg}[w_a]\,\ell_a - \sum_{v \in \mathcal{V}} \operatorname{sg}[\mu_v w_v]\,\ell_v\right), \\[5pt]
+        -\nabla_\theta \mathcal{L}_{w+\mathrm{SC}} &= A\!\left(w_a g_a - \sum_{v \in \mathcal{V}} \mu_v w_v g_v\right).
+        \end{aligned}$$
 
-        <p>The last line highlights the geometric difference between SC and ratio weighting: IS and TIS rescale the magnitude of $e_a - \pi$, whereas <strong>SC replaces the subtracted baseline distribution from $\pi$ to $\mu$, rotating the update direction in logit space to $A(e_a - \mu)$.</strong></p>
+        <p>At $w_v = 1$ on logits, $-\nabla_z \mathcal{L}_{\mathrm{SC}} = A\big[(e_a - \pi) - (\mu - \pi)\big] = A(e_a - \mu)$: instead of scaling $e_a - \pi$, SC swaps the subtracted baseline distribution from trainer $\pi$ to sampler $\mu$.</p>
 
-        <h3 id="drift-vs-residual-bias">Two-Action Example: Separating Drift from Residual Bias<a class="anchor" href="#drift-vs-residual-bias" aria-hidden="true">#</a></h3>
+        <p>Doesn’t GRPO’s within-group mean subtraction ($B_i = R_i - \bar{R}$, $\sum_i B_i = 0$) already cancel this drift? No<a class="cite" href="#ref-20">[20]</a>: group centering cancels only a prompt-shared vector $d(x)$. Different completions traverse distinct intermediate prefixes $s_{it}$ and accumulate different drift totals $D_i = \sum_{t=0}^{T_i-1} \bar{h}_\mu(s_{it})$; even for $N = 2$, $\frac{1}{2}\sum_{i=1}^2 B_i D_i = \frac{1}{4}(R_1 - R_2)(D_1 - D_2)$ is nonzero whenever rewards and prefix drifts co-vary.</p>
 
-        <p>Take $\mu = (0.2, 0.8)$ and $\pi = (0.6, 0.4)$ (<strong>Worked Example 4</strong>). Along logit $z_A$, scores are $g_A = +0.4$ and $g_B = -0.6$, with exact IS weights $(3.0, 0.5)$ and TIS ($C=2$) weights $(2.0, 0.5)$. Comparing constant rewards $(1, 1)$ (pure drift test; target $0$) against discriminative rewards $(1, 0)$ (signal test; true on-policy target $0.6 \times 0.4 = +0.24$):</p>
+        <details class="fold fold-derive">
+            <summary>Example 8 · Two-action test: how much differs between removing drift (SC) and recovering target scale (IS)?</summary>
+                <p>With $\mu = (0.2, 0.8)$, $\pi = (0.6, 0.4)$, and TIS cap $C = 2.0$, examine expected negative gradients on A’s logit. Row 1 gives uniform rewards $(1, 1)$ (pure constant offset; ideal update is $0$); Row 2 gives $(1, 0)$ (where true target covariance under $\pi$ is $0.6 \times 0.4 = +0.24$):</p>
+                <div class="table-wrap">
+                <table>
+                    <thead>
+                        <tr><th>Rewards (A, B)</th><th>Uncorrected</th><th>Exact IS</th><th>TIS</th><th>Plain SC</th><th>TIS + SC</th></tr>
+                    </thead>
+                    <tbody>
+                        <tr><th scope="row">$1,\; 1$ (constant-offset test)</th><td>$-0.40$</td><td>$0$</td><td>$-0.08$</td><td>$0$</td><td>$0$</td></tr>
+                        <tr><th scope="row">$1,\; 0$ (signal test)</th><td>$+0.08$</td><td>$+0.24$</td><td>$+0.16$</td><td>$+0.16$</td><td>$+0.176$</td></tr>
+                    </tbody>
+                </table>
+                </div>
+                <p>On $(1, 1)$, uncorrected and TIS drift by $-0.40$ and $-0.08$, while SC and TIS + SC hit $0$. On $(1, 0)$, plain SC recovers $\mu$-covariance ($0.2 \times 0.8 = 0.16$), and TIS + SC reaches $+0.176$ while keeping zero constant-shift drift.</p>
+        </details>
+
+        <h3 id="topk-tail-cancellation">Top-K Tail Reconstruction: Eliminating a 20 TB Vocabulary Log<a class="anchor" href="#topk-tail-cancellation" aria-hidden="true">#</a></h3>
+
+        <p>Naively summing over $|\mathcal{V}| = 152{,}000$ tokens hits a storage wall: shipping FP32 rollout probabilities $\mu_v$ for $1{,}024$ completions of length $32{,}768$ takes roughly <strong>$20.4\text{ TB}$ per batch</strong>, and the trainer cannot reconstruct historical $\mu_v$ from updated weights.</p>
+
+        <p>Marek et al.<a class="cite" href="#ref-19">[19]</a> log only the top-$K$ tokens $H$ of $\mu$ at each step (raw probabilities and token IDs without renormalizing—a logging compression that leaves decoding untouched), calling the remaining $152\text{k} - K$ tokens the tail $U = \mathcal{V} \setminus H$. Define residual tail masses and their ratio:</p>
+
+        $$m_\mu = 1 - \sum_{v \in H} \mu_v, \qquad m_\pi = 1 - \sum_{v \in H} \pi_v, \qquad \kappa = \frac{m_\mu}{m_\pi}.$$
+
+        <p>The sole approximation sits inside $U$: keep exact $\hat{\mu}_v = \mu_v$ on $H$, and split remaining mass $m_\mu$ across $U$ using the trainer’s conditional proportions $\hat{\mu}_v = m_\mu \pi(v \mid U) = \kappa \pi_v\ (v \in U)$. Every tail token now shares the exact same reconstructed ratio $\pi_v / \hat{\mu}_v = 1/\kappa$ and tail weight $\hat{w}_v = f(1/\kappa)$. Setting $\alpha = \kappa f(1/\kappa)$ and applying $\sum_{v \in U} \pi_v g_v = -\sum_{v \in H} \pi_v g_v$ folds the entire tail sum <strong>with zero further approximation onto the $K$ head tokens</strong>:</p>
+
+        $$\begin{aligned}
+        \sum_{v \in \mathcal{V}} \hat{\mu}_v \hat{w}_v g_v &= \sum_{v \in H} \mu_v w_v g_v + \alpha \sum_{v \in U} \pi_v g_v
+        = \sum_{v \in H} \underbrace{(\mu_v w_v - \alpha \pi_v)}_{d_v}\,g_v.
+        \end{aligned}$$
+
+        <div class="thm" id="thm-topk-sc">
+            <p class="thm-head"><span class="thm-label">Proposition 2</span>Exact tail folding in Top-K Score Centering</p>
+            <p>Under proportional tail reconstruction $\hat{\mu}_v = \kappa \pi_v\ (v \in U)$ with $\alpha = \kappa f(1/\kappa)$ and $d_v = \mu_v w_v - \alpha \pi_v$, the full-vocabulary centering correction under $\hat{\mu}$ folds onto the $K$ head tokens with no further approximation:</p>
+            $$\begin{aligned}
+            \mathcal{L}_{\mathrm{TopK\text{-}SC}} &= -\operatorname{sg}[A]\!\left(\operatorname{sg}[w_a]\,\ell_a - \sum_{v \in H} \operatorname{sg}[d_v]\,\ell_v\right), \\[5pt]
+            -\nabla_\theta \mathcal{L}_{\mathrm{TopK\text{-}SC}} &= A\!\left(w_a g_a - \sum_{v \in H} d_v g_v\right).
+            \end{aligned}$$
+        </div>
+
+        <p>Approximation error is isolated to $m_\mu\big(\mathbb{E}_{\mu(\cdot\mid U)}[g_v] - \mathbb{E}_{\pi(\cdot\mid U)}[g_v]\big)$, vanishing as head mass $1 - m_\mu \to 1$:</p>
 
         <div class="table-wrap">
         <table>
             <thead>
-                <tr><th>Action Weights $(A_A, A_B)$</th><th>Uncorrected</th><th>Exact IS</th><th>TIS ($C = 2$)</th><th>Plain SC ($w=1$)</th><th>TIS + SC</th></tr>
+                <tr><th>Variant</th><th>$f(u)$</th><th>Tail factor $\alpha = \kappa f(1/\kappa)$</th><th>Head coefficient $d_v$ ($v \in H$)</th></tr>
             </thead>
             <tbody>
-                <tr><th scope="row">$(1,\; 1)$ (constant-shift drift test)</th><td>$-0.40$</td><td>$0$</td><td>$-0.08$</td><td>$0$</td><td>$0$</td></tr>
-                <tr><th scope="row">$(1,\; 0)$ (signal retention test)</th><td>$+0.08$</td><td>$+0.24$</td><td>$+0.16$</td><td>$+0.16$</td><td>$+0.176$</td></tr>
+                <tr><th scope="row">Plain Top-K SC</th><td>$1$</td><td>$\kappa$</td><td>$\mu_v - \kappa \pi_v$</td></tr>
+                <tr><th scope="row">Top-K TIS + SC</th><td>$\min(u, C)$</td><td>$\min(1, \kappa C)$</td><td>$\min(\pi_v, C\mu_v) - \alpha \pi_v$</td></tr>
+                <tr><th scope="row">Exact IS + SC</th><td>$u$</td><td>$1$</td><td>$0$ (identically zero; serves as an exact unit test)</td></tr>
             </tbody>
         </table>
         </div>
 
-        <p>In row 2, plain SC recovers the covariance under $\mu$ ($0.2(1 - 0.2) = 0.16$) rather than the full target gradient under $\pi$ ($0.6(1 - 0.6) = 0.24$). Eliminating drift alone does not undo all distribution mismatch; pairing TIS with SC (Section 8.1) maintains exact zero drift while recovering more of the target signal ($+0.176$).</p>
+        <details class="fold fold-derive">
+            <summary>Example 9 · Four-token Top-K reconstruction: why π must be gathered at the sampler’s head indices</summary>
+                <p>For $\mu = (0.50, 0.30, 0.12, 0.08)$ and $\pi = (0.40, 0.20, 0.30, 0.10)$, at $K = 2$ the sampler’s top-2 head is $\{\text{A}, \text{B}\}$ whereas $\pi$’s own top-2 is $\{\text{A}, \text{C}\}$—$\pi$ <strong>must be gathered at the sampler’s logged head IDs $\{\text{A}, \text{B}\}$</strong>, giving $m_\mu = 0.20, m_\pi = 0.40, \kappa = 0.5$ and Total Variation (TV) distance $0.030$:</p>
+                <div class="table-wrap">
+                <table>
+                    <thead>
+                        <tr><th>Head Size $K$</th><th>$\hat{\mu}_{\text{A}}$</th><th>$\hat{\mu}_{\text{B}}$</th><th>$\hat{\mu}_{\text{C}}$</th><th>$\hat{\mu}_{\text{D}}$</th><th>TV Distance $\frac{1}{2}\sum_v |\mu_v - \hat{\mu}_v|$</th></tr>
+                    </thead>
+                    <tbody>
+                        <tr><th scope="row">$K = 1$</th><td>$0.500$</td><td>$0.167$</td><td>$0.250$</td><td>$0.083$</td><td>$0.133$</td></tr>
+                        <tr><th scope="row">$K = 2$</th><td>$0.500$</td><td>$0.300$</td><td>$0.150$</td><td>$0.050$</td><td>$0.030$</td></tr>
+                        <tr><th scope="row">$K = 3$</th><td>$0.500$</td><td>$0.300$</td><td>$0.120$</td><td>$0.080$</td><td>$0$</td></tr>
+                    </tbody>
+                </table>
+                </div>
+        </details>
 
-        <h3 id="why-token-sc-with-group-mean">Why Token-Level SC Still Matters Alongside Group Centering<a class="anchor" href="#why-token-sc-with-group-mean" aria-hidden="true">#</a></h3>
+        <p>In PyTorch, only <code>coef</code> and <code>weight</code> sit inside <code>torch.no_grad()</code>, and <code>mu_action_logp</code> records the sampled token’s true rollout logprob even when it lands in $U$:</p>
 
-        <p>With group-centered rewards $B_i = R_i - \bar{R}$ satisfying $\sum_i B_i = 0$, subtracting a <strong>prompt-only vector</strong> $d(x)$ from each sequence score $S_i$ cancels identically across the group:</p>
-
-        <div id="eq-42" class="eq-block">$$\sum_{i=1}^{N} B_i \big(S_i - d(x)\big) = \sum_{i=1}^{N} B_i S_i - d(x)\underbrace{\sum_{i=1}^{N} B_i}_{= 0} = \sum_{i=1}^{N} B_i S_i. \tag{42}$$</div>
-
-        <p>Under token-level SC, however, different completions traverse distinct intermediate prefixes $s_{it}$ and lengths $T_i$, accumulating <strong>trajectory-dependent</strong> drift vectors $D_i = \sum_{t=0}^{T_i-1} \bar{h}_\mu(s_{it})$ that cannot be factored out of the sum<a class="cite" href="#ref-17">[17]</a>. For $N = 2$:</p>
-
-        <div id="eq-43" class="eq-block">$$\frac{1}{2}\sum_{i=1}^{2} B_i D_i = \frac{(R_1 - R_2)(D_1 - D_2)}{4}. \tag{43}$$</div>
-
-        <p>Whenever rewards and cumulative prefix drifts covary across completions ($R_1 \ne R_2$ and $D_1 \ne D_2$), Eq. (43) is strictly nonzero, and length normalization plus per-token clipping gates break group cancellation further. Prompt-group reward centering and prefix-level Score Centering solve orthogonal problems.</p>
-
-        <h2 id="topk-score-centering">From Truncation Residuals to Top-K Vocabulary Approximation<a class="anchor" href="#topk-score-centering" aria-hidden="true">#</a></h2>
-
-        <h3 id="truncation-breaks-zero-mean">Why Weight Truncation Leaves a Full-Vocabulary Residual<a class="anchor" href="#truncation-breaks-zero-mean" aria-hidden="true">#</a></h3>
-
-        <p>Under TIS ($w_v = \min(\pi_v / \mu_v, C)$), let $E = \{v \in \mathcal{V} : \pi_v > C\mu_v\}$ denote the set of candidates exceeding the cap. Using $\sum_v \pi_v g_v = 0$:</p>
-
-        <div id="eq-44" class="eq-block">$$\bar{h}_\mu = \sum_{v \in \mathcal{V}} \min(\pi_v, C\mu_v)\,g_v = \underbrace{\sum_{v \in \mathcal{V}} \pi_v g_v}_{= 0} - \sum_{v \in E} (\pi_v - C\mu_v)\,g_v = -\sum_{v \in E} (\pi_v - C\mu_v)\,g_v. \tag{44}$$</div>
-
-        <p><strong>Even if the sampled token $a$ itself was not truncated ($a \notin E$), any unsampled candidate falling into $E$ leaves $\bar{h}_\mu \ne 0$.</strong> Removing that residual requires weighted full-vocabulary centering<a class="cite" href="#ref-13">[13]</a>:</p>
-
-        <div id="eq-45" class="eq-block">$$\begin{aligned}
-        \mathcal{L}_{w+\mathrm{SC}} &= -\operatorname{sg}[A]\!\left(\operatorname{sg}[w_a]\,\ell_a - \sum_{v \in \mathcal{V}} \operatorname{sg}[\mu_v w_v]\,\ell_v\right), \\
-        \nabla_\theta \mathcal{L}_{w+\mathrm{SC}} &= -A\!\left(w_a g_a - \sum_{v \in \mathcal{V}} \mu_v w_v g_v\right).
-        \end{aligned} \tag{45}$$</div>
-
-        <p>Note that $w_v$ varies per candidate inside the sum; multiplying an unweighted SC term afterward by $w_a$ gives $w_a(g_a - \mathbb{E}_\mu[g])$, which fails to cancel drift because $w_a \mathbb{E}_\mu[g] \ne \mathbb{E}_\mu[w g]$ in expectation.</p>
-
-        <h3 id="tail-conditional-reconstruction">Tail Conditional Distribution Reconstruction<a class="anchor" href="#tail-conditional-reconstruction" aria-hidden="true">#</a></h3>
-
-        <p>Storing the full sampler distribution $\mu(\cdot \mid s_t)$ across a 152,000-token vocabulary in 32-bit floating-point (FP32) for 1,024 completions of length 32,768 would demand <strong>20.4 TB</strong> per batch. While the trainer can recompute $\pi_\theta$ on the fly, it cannot reconstruct the stale or quantized rollout distribution $\mu$ from current weights.</p>
-
-        <p>Top-K Score Centering stores only the top-$K$ highest-probability candidates $H \subset \mathcal{V}$ under $\mu$, keeping their token IDs and <strong>raw unnormalized probabilities</strong> $\{\mu_v\}_{v \in H}$ (this Top-K is strictly a storage compression scheme, distinct from Top-K decoding truncation)<a class="cite" href="#ref-13">[13]</a>. With tail complement $U = \mathcal{V} \setminus H$, residual tail masses $m_\mu, m_\pi$, and tail ratio $\kappa$:</p>
-
-        <div id="eq-46" class="eq-block">$$m_\mu = 1 - \sum_{v \in H} \mu_v, \qquad m_\pi = 1 - \sum_{v \in H} \pi_v, \qquad \kappa = \frac{m_\mu}{m_\pi}. \tag{46}$$</div>
-
-        <p>The <strong>sole approximation</strong> borrows the trainer's conditional tail proportions $\pi(v \mid U) = \pi_v / m_\pi$ when $m_\pi > 0$:</p>
-
-        <div id="eq-47" class="eq-block">$$\hat{\mu}_v = \begin{cases} \mu_v, & v \in H, \\ m_\mu\,\pi(v \mid U) = \kappa \pi_v, & v \in U. \end{cases} \tag{47}$$</div>
-
-        <p>In <strong>Worked Example 5</strong>, let $\mu = (0.50, 0.30, 0.12, 0.08)$ and $\pi = (0.40, 0.20, 0.30, 0.10)$ over $\{A, B, C, D\}$. At $K = 2$, the sampler's top-2 head is $H = \{A, B\}$, even though the trainer's own top-2 is $\{A, C\}$. We <strong>must index $\pi$ using the sampler's saved head indices $\{A, B\}$</strong>, giving $\kappa = 0.20 / 0.40 = 0.5$ and $\hat{\mu} = (0.50, 0.30, 0.15, 0.05)$ with Total Variation distance $\mathrm{TV}(\mu, \hat{\mu}) = 0.030$:</p>
-
-        <div class="table-wrap">
-        <table>
-            <thead>
-                <tr><th>Head Size $K$</th><th>$\hat{\mu}_A$</th><th>$\hat{\mu}_B$</th><th>$\hat{\mu}_C$</th><th>$\hat{\mu}_D$</th><th>Total Variation $\mathrm{TV}(\mu, \hat{\mu})$</th></tr>
-            </thead>
-            <tbody>
-                <tr><th scope="row">$1$</th><td>$0.500$</td><td>$0.167$</td><td>$0.250$</td><td>$0.083$</td><td>$0.133$</td></tr>
-                <tr><th scope="row">$2$</th><td>$0.500$</td><td>$0.300$</td><td>$0.150$</td><td>$0.050$</td><td>$0.030$</td></tr>
-                <tr><th scope="row">$3$</th><td>$0.500$</td><td>$0.300$</td><td>$0.120$</td><td>$0.080$</td><td>$0$</td></tr>
-                <tr><th scope="row">$4$</th><td>$0.500$</td><td>$0.300$</td><td>$0.120$</td><td>$0.080$</td><td>$0$</td></tr>
-            </tbody>
-        </table>
-        </div>
-
-        <h3 id="exact-tail-cancellation">Eliminating the Tail Sum via the Zero-Mean Identity<a class="anchor" href="#exact-tail-cancellation" aria-hidden="true">#</a></h3>
-
-        <p>Because $\hat{\mu}_v = \kappa \pi_v$ on the tail $U$, applying $\sum_{v \in U} \pi_v g_v = -\sum_{v \in H} \pi_v g_v$ from Eq. (6) folds the entire 150k-token tail sum <strong>algebraically without further approximation</strong> back onto the $K$ head elements:</p>
-
-        <div id="eq-48" class="eq-block">$$\begin{aligned}
-        \sum_{v \in \mathcal{V}} \hat{\mu}_v g_v &= \sum_{v \in H} \mu_v g_v + \kappa \sum_{v \in U} \pi_v g_v \\
-        &= \sum_{v \in H} \mu_v g_v - \kappa \sum_{v \in H} \pi_v g_v \\
-        &= \sum_{v \in H} (\mu_v - \kappa \pi_v)\,g_v.
-        \end{aligned} \tag{48}$$</div>
-
-        <p>The exact approximation error depends on both tail mass $m_\mu$ and the conditional tail score discrepancy:</p>
-
-        <div id="eq-49" class="eq-block">$$\sum_{v \in \mathcal{V}} (\mu_v - \hat{\mu}_v)\,g_v = m_\mu \Big(\mathbb{E}_{v \sim \mu(\cdot \mid U)}[g_v] - \mathbb{E}_{v \sim \pi(\cdot \mid U)}[g_v]\Big). \tag{49}$$</div>
-
-        <h3 id="topk-tis-sc">Unified Top-K Formulation for TIS + SC<a class="anchor" href="#topk-tis-sc" aria-hidden="true">#</a></h3>
-
-        <p>Under $\hat{\mu}$, all tail tokens share reconstructed ratio $\pi_v / \hat{\mu}_v = 1/\kappa$ and tail weight $\hat{w}_v = f(1/\kappa)$. Defining $\alpha = \kappa f(1/\kappa)$ cancels the tail identically<a class="cite" href="#ref-13">[13]</a>:</p>
-
-        <div id="eq-50" class="eq-block">$$\begin{aligned}
-        \sum_{v \in \mathcal{V}} \hat{\mu}_v \hat{w}_v g_v &= \sum_{v \in H} \mu_v w_v g_v + \alpha \sum_{v \in U} \pi_v g_v = \sum_{v \in H} \underbrace{(\mu_v w_v - \alpha \pi_v)}_{d_v}\,g_v, \\
-        \mathcal{L}_{\mathrm{TopK}} &= -\operatorname{sg}[A]\!\left(\operatorname{sg}[w_a]\,\ell_a - \sum_{v \in H} \operatorname{sg}[d_v]\,\ell_v\right), \\
-        \nabla_\theta \mathcal{L}_{\mathrm{TopK}} &= -A\!\left(w_a g_a - \sum_{v \in H} d_v g_v\right).
-        \end{aligned} \tag{50}$$</div>
-
-        <div class="table-wrap">
-        <table>
-            <thead>
-                <tr><th>Estimator</th><th>Weight $f(u)$</th><th>Tail Factor $\alpha = \kappa f(1/\kappa)$</th><th>Head Coefficient $d_v$ ($v \in H$)</th></tr>
-            </thead>
-            <tbody>
-                <tr><th scope="row">Plain SC</th><td>$1$</td><td>$\kappa$</td><td>$\mu_v - \kappa \pi_v$</td></tr>
-                <tr><th scope="row">TIS + SC</th><td>$\min(u, C)$</td><td>$\min(1, \kappa C)$</td><td>$\min(\pi_v, C\mu_v) - \alpha \pi_v$</td></tr>
-                <tr><th scope="row">Exact IS + SC (unit test)</th><td>$u$</td><td>$1$</td><td>$0$</td></tr>
-            </tbody>
-        </table>
-        </div>
-
-        <p>The bottom row supplies a strong unit test: switching $f(u)$ to exact IS must force every $d_v \equiv 0$ regardless of $K$. Any nonzero residual immediately flags an indexing, ratio-inversion, or missing-<code>detach</code> bug.</p>
-
-        <figure class="interactive-fig" id="fig-score-centering">
-            <div class="story-player" data-story="score-centering" data-lang="en" role="region" aria-label="Two-act interactive animation of off-policy drift and Score Centering: Act 1 sweeps a constant reward shift and truncation cap to compare expected logit updates under uncorrected, exact IS, TIS, SC and TIS plus SC estimators; Act 2 reconstructs the sampler tail distribution for Worked Example 5 across head sizes K equals one to four with live tail ratio and total variation readouts">
-                <noscript><p class="story-noscript">Enable JavaScript to view the interactive animation.</p></noscript>
-            </div>
-            <figcaption>Fig. 3. Interactive off-policy drift test and Top-K Score Centering simulator. (1) Dragging the constant reward shift b shows Uncorrected and TIS expected logit updates drifting linearly by b·h̄_μ, whereas SC and TIS + SC preserve exact reward-shift invariance; (2) Worked Example 5's Top-K vocabulary head storage and tail reconstruction accuracy across K = 1..4.</figcaption>
-        </figure>
-
-        <h3 id="topk-sc-implementation">Reference Implementation of Top-K SC and TIS + SC<a class="anchor" href="#topk-sc-implementation" aria-hidden="true">#</a></h3>
-
-        <p>Here <code>logp</code> is the trainer's full-vocabulary <code>log_softmax</code> (<code>[B, T, V]</code>), <code>ids</code> and <code>mu_logp</code> store the sampler's top-$K$ head (<code>[B, T, K]</code>), and <code>mu_action_logp</code> stores the true rollout logprob of <code>action</code> even when <code>action</code> falls in the tail:</p>
-
-<pre><code>import math
+        <pre><code class="language-python">import math
 import torch
 
 def sc_loss(logp, action, ids, mu_logp, mu_action_logp, adv, cap=None):
-    lp = logp.float()                                    # [B, T, V]
-    head = lp.gather(-1, ids)                            # [B, T, K] indexed by sampler head
+    lp = logp.float()                         # [B, T, V]
+    head = lp.gather(-1, ids)                 # [B, T, K]
     chosen = lp.gather(-1, action[..., None]).squeeze(-1)
     with torch.no_grad():
         p, q = head.exp(), mu_logp.float().exp()
-        p_tail = (1.0 - p.sum(-1, keepdim=True)).clamp_min(1e-7)
-        q_tail = (1.0 - q.sum(-1, keepdim=True)).clamp_min(0.0)
+        p_tail = (1 - p.sum(-1, keepdim=True)).clamp_min(1e-7)
+        q_tail = (1 - q.sum(-1, keepdim=True)).clamp_min(0)
         kappa = q_tail / p_tail
-        if cap is None:                                  # Plain SC (w = 1)
+        if cap is None:                       # Plain Top-K SC
             coef, weight = q - kappa * p, 1.0
-        else:                                            # TIS + SC (w = min(pi/mu, C))
-            alpha = (cap * kappa).clamp_max(1.0)
+        else:                                 # Top-K TIS + SC
+            alpha = (cap * kappa).clamp_max(1)
             coef = torch.minimum(p, cap * q) - alpha * p
             log_w = chosen - mu_action_logp.float()
             weight = log_w.clamp_max(math.log(cap)).exp()
-    correction = (coef * head).sum(-1)                   # Must multiply outside no_grad!
+    correction = (coef * head).sum(-1)
     return -adv.detach() * (weight * chosen - correction)</code></pre>
 
-        <p>Only <code>coef</code> and <code>weight</code> belong inside <code>torch.no_grad()</code>; placing <code>coef * head</code> inside <code>no_grad()</code> leaves the printed forward scalar unchanged while silently disabling the entire SC backward correction.</p>
+        <h3 id="diffusion-rl-extension">Continuous-Space Counterpart: Flow-GRPO and DiffusionNFT<a class="anchor" href="#diffusion-rl-extension" aria-hidden="true">#</a></h3>
 
-        <h2 id="diffusion-rl-gradients">Corresponding Gradient Terms in Diffusion and Flow Models<a class="anchor" href="#diffusion-rl-gradients" aria-hidden="true">#</a></h2>
+        <p>Applying the same yardstick to continuous diffusion and flow models (see <a href="../flow-matching-rl/">our Flow Matching RL notes</a>) separates their two main paradigms immediately. Flow-GRPO<a class="cite" href="#ref-21">[21]</a> converts reverse steps into Gaussian SDE transitions $a \sim \mathcal{N}(m_\theta(s), \sigma_t^2 I)$, where the Gaussian residual $(a - m_\theta(s))/\sigma_t^2$ inside $A\rho\,m(\rho, A; l, u)\,J_m^\top \frac{a - m_\theta(s)}{\sigma_t^2}$ is the continuous twin of $e_a - \pi$ and averages to zero under its own transition density.</p>
 
-        <p>The same score-covariance principles carry over to continuous-space diffusion and Flow Matching RL post-training, illustrated below by <strong>Flow-GRPO</strong> (reverse stochastic transition ratios) and <strong>DiffusionNFT</strong> (likelihood-free forward velocity regression).</p>
+        <p>By contrast, DiffusionNFT<a class="cite" href="#ref-22">[22]</a><a class="cite" href="#ref-23">[23]</a> re-noises clean endpoints $x_0$ via $x_\tau = (1-\tau)x_0 + \tau\xi$ (target velocity $u = x_0 - \xi$, state $s = (x_\tau, \tau, c)$) with leading parameter gradient proportional to $J_v^\top \big[B(u - v_0) - b(v_\theta - v_0)\big]$. Conditioning on noisy state $s$ at $v_\theta = v_0$ yields $\operatorname{Cov}(B, u \mid s) + \mathbb{E}[B \mid s]\big(\mathbb{E}[u \mid s] - v_0(s)\big)$: even when group centering makes $\mathbb{E}[B \mid c] = 0$ unconditionally, $\mathbb{E}[B \mid s]$ need not vanish at fixed $s$, and continuous velocity space cannot enumerate candidates to subtract the forward–reverse gap $\mathbb{E}[u \mid s] - v_0(s)$ without estimating the clean-endpoint posterior.</p>
 
-        <h3 id="flow-grpo-transition-ratio">Stochastic Transition Density Ratios in Flow-GRPO<a class="anchor" href="#flow-grpo-transition-ratio" aria-hidden="true">#</a></h3>
+        <h2 id="synthesis-and-taxonomy">Summary<a class="anchor" href="#synthesis-and-taxonomy" aria-hidden="true">#</a></h2>
 
-        <p>Deterministic Ordinary Differential Equation (ODE) flow samplers lack tractable step-transition densities. Flow-GRPO converts the ODE into a marginal-preserving reverse Stochastic Differential Equation (SDE) whose Euler–Maruyama step samples next latent $a$ from an isotropic Gaussian $\mathcal{N}(m_\theta(s), \sigma_t^2 I)$ with parameter-independent variance $\sigma_t^2$<a class="cite" href="#ref-14">[14]</a>. With mean Jacobian $J_m = \partial m_\theta(s)/\partial \theta$:</p>
+        <h3 id="summary-gradient-signals">Decomposing Update Signals: From Reward vs. From Score<a class="anchor" href="#summary-gradient-signals" aria-hidden="true">#</a></h3>
 
-        <div id="eq-51" class="eq-block">$$\begin{aligned}
-        \ell_\theta(a \mid s) &= -\frac{\|a - m_\theta(s)\|^2}{2\sigma_t^2} + \mathrm{const}, \\
-        \rho &= \exp\!\left(\frac{\|a - m_{\mathrm{old}}(s)\|^2 - \|a - m_\theta(s)\|^2}{2\sigma_t^2}\right), \\
-        \mathcal{L}_{\mathrm{Flow}} &= -F(\rho, A), \qquad \nabla_\theta \mathcal{L}_{\mathrm{Flow}} = -A\,\rho\,m(\rho, A; l, u)\,J_m^\top \frac{a - m_\theta(s)}{\sigma_t^2}.
-        \end{aligned} \tag{51}$$</div>
+        <p>Stepping back, every policy-gradient algorithm estimates a single covariance<a class="cite" href="#ref-24">[24]</a>:</p>
 
-        <p>Just as discrete softmax yields zero-mean residual $e_a - \pi$, Gaussian transitions yield variance-scaled noise residual $(a - m_\theta(s))/\sigma_t^2$ with $\mathbb{E}[a - m_\theta(s) \mid s] = 0$, and taking $\sigma_t \to 0$ back toward a deterministic ODE causes both ratio and gradient to diverge.</p>
+        $$\nabla_\theta J(\theta) = \operatorname{Cov}_{\pi_\theta}\!\big(R,\; \nabla_\theta \log \pi_\theta\big).$$
 
-        <h3 id="diffusion-nft-dual-branch">Dual-Branch Velocity Regression in DiffusionNFT<a class="anchor" href="#diffusion-nft-dual-branch" aria-hidden="true">#</a></h3>
+        <p>Each backward gradient sample multiplies a <strong>scalar signal from the Reward side</strong> by a <strong>vector direction from the Score side</strong>, separating unbiased variance reduction from deliberate bias on both ends:</p>
 
-        <p>DiffusionNFT (Diffusion Negative-aware Fine-Tuning) bypasses reverse trajectory likelihoods by re-noising generated clean endpoints $x_0$ along the forward linear interpolant $x_\tau = (1 - \tau)x_0 + \tau \xi$ ($\xi \sim \mathcal{N}(0, I)$, target velocity $u = x_0 - \xi$, state $s = (x_\tau, \tau, c)$)<a class="cite" href="#ref-15">[15]</a><a class="cite" href="#ref-16">[16]</a>. With frozen velocity $v_0$, residual $d = v_\theta - v_0$, branch scale $b > 0$, and normalized clipped reward $B \in [-1, 1]$:</p>
+        <p><strong>Signals from the Reward / Advantage side (how hard to push, and with what sign).</strong> Under on-policy, untruncated sampling, subtracting any prefix-only baseline—state value $V(s_t)$, $\|g_a\|^2$-weighted optimal baseline $b^\star(s_t)$, leave-one-out RLOO, or fixed-budget ($L_0$) group centering at $\rho = 1$ (Dr. GRPO)—is annihilated by $\mathbb{E}_\pi[g_t \mid s_t] = 0$, <strong>cutting variance with zero bias</strong>. Bias enters through three deliberate tradeoffs: TD / GAE ($\lambda &lt; 1$) bootstraps from $V_{t+1}$ to damp long-horizon noise, letting action-dependent Critic error $\gamma e(s_{t+1})$ leak into the Actor gradient; GRPO divides by $\sigma_R$ (amplifying nearly solved or nearly impossible prompts) and by $T_i$ (creating short-correct / long-wrong length bias, which DAPO removes within groups via batch active-token count $D$); and RFT or DPO trade online exploration and Critics for static offline distributions.</p>
 
-        <div id="eq-52" class="eq-block">$$\begin{aligned}
-        B &= \operatorname{clip}\!\left(\frac{R - \bar{R}_c}{Z_c},\; -1,\; 1\right), \qquad h = \frac{1 + B}{2}, \qquad v_\pm = v_0 \pm b d, \\
-        \mathcal{L}_{\mathrm{NFT}} &= h\,\|v_+ - u\|^2 + (1 - h)\,\|v_- - u\|^2 \\
-        &= \|v_0 - u\|^2 - 2 b B \langle u - v_0,\; d \rangle + b^2 \|d\|^2.
-        \end{aligned} \tag{52}$$</div>
+        <p><strong>Signals from the Score / Ratio side (which vector direction to push, and how to bound mismatch).</strong> When rollout distribution $\mu$ diverges from trainer $\pi$, Exact IS ($\omega_t g_t$) preserves $\bar{h}_\mu = \mathbb{E}_\mu[\omega_t g_t \mid s_t] = 0$ at the price of unbounded variance under small denominators. PPO, DAPO, GSPO, and MIS (IcePop) bound updates by zeroing gradients outside a trust band (<code>drop</code>, with GSPO lifting the ratio and gate to the sequence geometric mean $q_i$); TIS and CISPO wrap capped ratios inside <code>stop-gradient</code> multiplying $\ell_t$ (<code>clip</code>), preserving out-of-range learning signals at the cost of breaking vocabulary zero-mean cancellation ($\bar{h}_\mu \ne 0$) and turning constant reward offsets into drift. Score Centering (and Top-K TIS + SC via zero-mean tail folding) subtracts $\bar{h}_\mu(s_t)$ on the vector side ($e_a - \pi \to e_a - \mu$ on logits), eliminating constant-shift drift without a prefix Critic while leaving only bounded distribution-scale differences.</p>
 
-        <p>Differentiating with velocity Jacobian $J_v = \partial v_\theta(s)/\partial \theta$ gives:</p>
+        <p>Averaging $M$ independent gradient estimates explains why large-scale training increasingly targets those fixed biases:</p>
 
-        <div id="eq-53" class="eq-block">$$\nabla_{v_\theta} \mathcal{L}_{\mathrm{NFT}} = -2 b B (u - v_0) + 2 b^2 d, \qquad \nabla_\theta \mathcal{L}_{\mathrm{NFT}} = -2 b\,J_v^\top \big[B(u - v_0) - b d\big]. \tag{53}$$</div>
+        $$\mathrm{MSE}(\bar{g}_M) = \underbrace{\|\mathrm{Bias}\|^2}_{\text{invariant to sample size } M} \;+\; \underbrace{\frac{\operatorname{tr}\operatorname{Cov}(\hat{g})}{M}}_{\text{decays as } 1/M}\,.$$
 
-        <p>At $v_\theta = v_0$ ($d = 0$), defining the true forward conditional velocity $v_f(s) = \mathbb{E}[u \mid s]$ decomposes the driving residual identically to Eq. (39)<a class="cite" href="#ref-16">[16]</a>:</p>
+        <p>Sampling variance can be bought down with compute (larger batches and group sizes $N$); systematic bias does not shrink with $M$. Small budgets profitably trade slight bias for lower variance, whereas at large asynchronous scale, eliminating length bias, train–inference mismatch, and truncation drift sets the ceiling.</p>
 
-        <div id="eq-54" class="eq-block">$$\mathbb{E}\!\left[B(u - v_0) \;\middle|\; s\right] = \operatorname{Cov}(B, u \mid s) + \underbrace{\mathbb{E}[B \mid s]}_{2 q(s) - 1}\,\underbrace{\big(v_f(s) - v_0(s)\big)}_{\text{forward-reverse gap}}, \qquad q(s) = \mathbb{E}[h \mid s]. \tag{54}$$</div>
+        <h3 id="summary-algorithm-tables">Unified Loss, Gradient, and Gating Taxonomy Tables<a class="anchor" href="#summary-algorithm-tables" aria-hidden="true">#</a></h3>
 
-        <p>Even when group centering sets $\mathbb{E}[B \mid c] = 0$ unconditionally, conditioning on a specific noisy state $s = (x_\tau, \tau, c)$ rarely leaves $q(s) = 0.5$, and any forward-reverse consistency gap $v_f(s) - v_0(s) \ne 0$ injects drift even at $v_\theta = v_0$. Unlike discrete LLMs where $\mathbb{E}_\mu[g_a \mid s]$ can be summed over $\mathcal{V}$, canceling $v_f(s) - v_0(s)$ in continuous space requires estimating the clean-endpoint posterior given $x_\tau$. For a broader taxonomy of continuous-space RL algorithms, see <a href="../flow-matching-rl/">our Flow Matching RL deep dive</a> and <a class="cite" href="#ref-16">[16]</a>.</p>
-
-        <h2 id="unified-comparison">Unified Gradient Table and the Bias–Variance Trade-Off<a class="anchor" href="#unified-comparison" aria-hidden="true">#</a></h2>
-
-        <p>The table below places all discrete-vocabulary objectives in the same coordinate frame ($c = -\partial \mathcal{L}/\partial \ell$ for sampled-token losses; full negative gradient vectors for Score Centering):</p>
+        <p>Table 1 collects the autograd surrogate $\mathcal{L}$, actual negative gradient $-\nabla_\theta \mathcal{L}$ (or sampled-token weight $c = -\partial\mathcal{L}/\partial\ell$), and bias sources across all 14 methods:</p>
 
         <div class="table-wrap">
         <table>
             <thead>
-                <tr><th>Method</th><th>Surrogate Loss Term $\mathcal{L}$ Passed to Autograd</th><th>Scalar Weight $c = -\partial\mathcal{L}/\partial\ell$ or Full $-\nabla_\theta\mathcal{L}$</th></tr>
+                <tr><th>Method</th><th>Autograd Surrogate $\mathcal{L}$</th><th>Neg. Gradient $-\nabla_\theta \mathcal{L}$ or $c$</th><th>Bias / Unbiasedness &amp; Source</th></tr>
             </thead>
             <tbody>
-                <tr><th scope="row">Positive SFT / RFT</th><td>$-\ell$</td><td>$1$</td></tr>
-                <tr><th scope="row">REINFORCE</th><td>$-\operatorname{sg}[R]\,\ell$</td><td>$R$</td></tr>
-                <tr><th scope="row">MC / TD / GAE ($\gamma = 1$)</th><td>$-\operatorname{sg}[\hat{A}_t]\,\ell_t$</td><td>$\hat{A}_t$</td></tr>
-                <tr><th scope="row">RLOO (group size $N$)</th><td>$-\operatorname{sg}[A_i^{\mathrm{loo}}]\,\ell_{it} / N$</td><td>$A_i^{\mathrm{loo}} / N$</td></tr>
-                <tr><th scope="row">PPO-Clip</th><td>$-F(\rho, A)$</td><td>$A\,\rho\,m(\rho, A; l, u)$</td></tr>
-                <tr><th scope="row">GRPO</th><td>$-F(\rho_{it}, A_i) / (N T_i)$</td><td>$A_i\,\rho_{it}\,m_{it} / (N T_i)$</td></tr>
-                <tr><th scope="row">Dr. GRPO (constant $L_0$)</th><td>$-F(\rho_{it}, B_i) / (N L_0)$</td><td>$B_i\,\rho_{it}\,m_{it} / (N L_0)$</td></tr>
-                <tr><th scope="row">DAPO (batch tokens $D$)</th><td>$-F^+(\rho_{it}, A_i) / D$</td><td>$A_i\,\rho_{it}\,m^+_{it} / D$</td></tr>
-                <tr><th scope="row">GSPO (sequence root $q_i$)</th><td>Per response $-F(q_i, A_i) / N$</td><td>Per token $A_i\,q_i\,m_i / (N T_i)$</td></tr>
-                <tr><th scope="row">IS / TIS / MIS / CISPO</th><td>$-\operatorname{sg}[A w_a]\,\ell_a$</td><td>$A w_a$ (weights $w_a$ in Eq. (38))</td></tr>
-                <tr><th scope="row">Plain Score Centering (SC)</th><td>$-\operatorname{sg}[A]\big(\ell_a - \sum_v \operatorname{sg}[\mu_v]\ell_v\big)$</td><td>$A\big(g_a - \sum_v \mu_v g_v\big)$</td></tr>
-                <tr><th scope="row">Top-K TIS + SC</th><td>$-\operatorname{sg}[A]\big(\operatorname{sg}[w_a]\ell_a - \sum_{v \in H}\operatorname{sg}[d_v]\ell_v\big)$</td><td>$A\big(w_a g_a - \sum_{v \in H} d_v g_v\big)$ ($d_v$ in Eq. (50))</td></tr>
+                <tr><th scope="row">Positive SFT / RFT</th><td>$-\ell_t$</td><td>$c = 1$</td><td>Biased; equivalent to unbaselined positive-only REINFORCE, no negative push</td></tr>
+                <tr><th scope="row">REINFORCE</th><td>$-\operatorname{sg}[R]\,\ell_t$</td><td>$c = R$</td><td>Unbiased on-policy; sensitive to constant reward offsets, high variance</td></tr>
+                <tr><th scope="row">MC / TD / GAE</th><td>$-\operatorname{sg}[\hat{A}_t]\,\ell_t$ ($\gamma=1$)</td><td>$c = \hat{A}_t$</td><td>Unbiased at $\lambda=1$ (MC); $\lambda&lt;1$ carries action-dependent bootstrap error $\gamma e(s_{t+1})$</td></tr>
+                <tr><th scope="row">DPO</th><td>$-\log\sigma(\Delta_\theta)$</td><td>$\beta\sigma(-\Delta_\theta)\big(S(y_w)-S(y_l)\big)$</td><td>Closed-form offline pairwise contrast of KL-RL; no Critic/RM, fixed offline pairs</td></tr>
+                <tr><th scope="row">RLOO</th><td>$-\frac{1}{N}\operatorname{sg}[A_i^{\mathrm{loo}}]\sum_t \ell_{it}$</td><td>$c_{it} = A_i^{\mathrm{loo}} / N$</td><td>Strictly unbiased on-policy; inclusive group mean $B_i$ differs only by $\frac{N-1}{N}$</td></tr>
+                <tr><th scope="row">PPO</th><td>$-F(\rho_t, \hat{A}_t)$</td><td>$c_t = \hat{A}_t \rho_t m_t$</td><td>Biased trust region; one-sided gate drops gradient ($m_t = 0$) along $\operatorname{sign}(\hat{A}_t)$</td></tr>
+                <tr><th scope="row">GRPO</th><td>$-\frac{1}{N}\sum_i \frac{1}{T_i}\sum_t F(\rho_{it}, A_i)$</td><td>$c_{it} = \frac{A_i}{N T_i}\rho_{it} m_{it}$</td><td>Critic-free; introduces $\sigma_R$ difficulty scaling and $1/T_i$ length bias</td></tr>
+                <tr><th scope="row">Dr. GRPO</th><td>$-\frac{1}{N L_0}\sum_{i,t} F(\rho_{it}, B_i)$</td><td>$c_{it} = \frac{B_i}{N L_0}\rho_{it} m_{it}$</td><td>Constant denominator $N L_0$ removes length bias at $\rho_{it}=1$</td></tr>
+                <tr><th scope="row">DAPO</th><td>$-\frac{1}{D}\sum_{i,t} F^+(\rho_{it}, A_i)$</td><td>$c_{it} = \frac{A_i}{D}\rho_{it} m^+_{it}$</td><td>Batch active-token mean $D$ plus asymmetric <code>Clip-Higher</code> upper bound</td></tr>
+                <tr><th scope="row">GSPO</th><td>$-\frac{1}{N}\sum_i F(q_i, A_i)$</td><td>$c_{it} = \frac{A_i}{N T_i} q_i m_i$</td><td>Sequence geometric-mean ratio $q_i = (\prod_t \rho_{it})^{1/T_i}$; shared sequence gate</td></tr>
+                <tr><th scope="row">Exact IS</th><td>$-\operatorname{sg}[A\omega_a]\,\ell_a$ (or $-A\omega_a$)</td><td>$c_a = A\omega_a$</td><td>Locally unbiased ($\bar{h}_\mu = 0$); missing <code>sg</code> flips sign when $\pi_a &lt; e^{-1}$</td></tr>
+                <tr><th scope="row">TIS / MIS / CISPO</th><td>$-\operatorname{sg}[A w_a]\,\ell_a$</td><td>$c_a = A w_a$</td><td>TIS/CISPO keep capped gradient but break $\bar{h}_\mu = 0$; MIS drops outliers</td></tr>
+                <tr><th scope="row">SC</th><td>$-\operatorname{sg}[A]\big(\ell_a - \sum_v \operatorname{sg}[\mu_v]\ell_v\big)$</td><td>$A\big(g_a - \sum_v \mu_v g_v\big)$</td><td>$A(e_a - \mu)$ on logits; strictly eliminates constant reward-shift drift</td></tr>
+                <tr><th scope="row">Top-K TIS + SC</th><td>$-\operatorname{sg}[A]\big(\operatorname{sg}[w_a]\ell_a - \sum_{v \in H}\operatorname{sg}[d_v]\ell_v\big)$</td><td>$A\big(w_a g_a - \sum_{v \in H} d_v g_v\big)$</td><td>Logs top-$K$ sampler head with exact zero-mean tail folding; bounded &amp; shift-invariant</td></tr>
             </tbody>
         </table>
         </div>
 
-        <p>Every centering mechanism across this progression rests on one covariance identity<a class="cite" href="#ref-18">[18]</a>:</p>
+        <p>Table 2 compares ratio-limiting and trust-region rules across granularity, statistic, bounds, out-of-range action (<code>clip</code> keeps updating via a detached cap, <code>drop</code> zeroes the gradient), and sign dependence (<code>both</code> acts symmetrically, <code>ppo</code> gates one-sidedly along $\operatorname{sign}(A)$; extended from Marek et al.<a class="cite" href="#ref-19">[19]</a> and <code>verl</code><a class="cite" href="#ref-18">[18]</a> defaults):</p>
 
-        <div id="eq-55" class="eq-block">$$\nabla_\theta J(\theta) = \operatorname{Cov}_{\pi_\theta}\!\big(R,\; \nabla_\theta \log \pi_\theta\big). \tag{55}$$</div>
-
-        <p>True policy improvement resides exclusively in the covariance between return and score; action-independent offsets carry zero signal and contribute only variance on-policy or systematic drift off-policy. Under the MSE decomposition $\mathrm{MSE}(\bar{G}_M) = \|\mathrm{Bias}\|^2 + \mathrm{Var}/M$ (Eq. (10)), small-sample online RL historically traded controlled bias (such as GAE $\lambda &lt; 1$ or aggressive clipping) for large variance reductions. As modern asynchronous LLM RL scales concurrent rollout batches $M$ by orders of magnitude, sampling variance shrinks as $1/M$ while <strong>non-decaying bias $\|\mathrm{Bias}\|^2$</strong>, covering length normalization skew, missing <code>stop-gradient</code> bugs, rollout–trainer engine discrepancies, and TIS truncation drift $\bar{h}_\mu$, becomes the decisive ceiling on long-horizon convergence.</p>
+        <div class="table-wrap taxonomy-wrap">
+        <table class="taxonomy-table">
+            <thead>
+                <tr>
+                    <th>Method</th>
+                    <th class="tax-center">Level</th>
+                    <th class="tax-center">Stat</th>
+                    <th class="tax-center">Low</th>
+                    <th class="tax-center">High</th>
+                    <th class="tax-center">Outside</th>
+                    <th class="tax-center">Sign</th>
+                    <th>Implementation notes</th>
+                </tr>
+            </thead>
+            <tbody>
+                <tr>
+                    <th scope="row">Naive IS<span class="tax-sub">Williams, 1992 <a class="cite" href="#ref-1">[1]</a></span></th>
+                    <td class="tax-token">token</td>
+                    <td class="tax-ratio">ratio</td>
+                    <td class="tax-low-zero">0</td>
+                    <td class="tax-high">∞</td>
+                    <td class="tax-out-none">-</td>
+                    <td class="tax-sign-both">both</td>
+                    <td>Uncapped $\omega_t g_t$; satisfies $\bar{h}_\mu = 0$ (unbiased), unbounded variance when $\mu_t$ is small.</td>
+                </tr>
+                <tr>
+                    <th scope="row">TIS / CISPO<span class="tax-sub">Yao et al. <a class="cite" href="#ref-13">[13]</a>; MiniMax <a class="cite" href="#ref-14">[14]</a></span></th>
+                    <td class="tax-token">token</td>
+                    <td class="tax-ratio">ratio</td>
+                    <td class="tax-low-zero">0</td>
+                    <td class="tax-high">2.0</td>
+                    <td class="tax-out-clip">clip</td>
+                    <td class="tax-sign-both">both</td>
+                    <td>Detached cap multiplying $\ell_t$ keeps bounded updates past cap; breaks $\bar{h}_\mu = 0$.</td>
+                </tr>
+                <tr>
+                    <th scope="row">MIS (IcePop)<span class="tax-sub">Ling Team, 2025 <a class="cite" href="#ref-15">[15]</a></span></th>
+                    <td class="tax-token">token</td>
+                    <td class="tax-ratio">ratio</td>
+                    <td class="tax-low-pos">0.5</td>
+                    <td class="tax-high">5.0</td>
+                    <td class="tax-out-drop">drop</td>
+                    <td class="tax-sign-both">both</td>
+                    <td>Drops out-of-window MoE router-flip tokens; separate PPO between policy versions omitted.</td>
+                </tr>
+                <tr>
+                    <th scope="row">PPO / GRPO / Dr. GRPO<span class="tax-sub">Schulman <a class="cite" href="#ref-5">[5]</a>; Shao <a class="cite" href="#ref-8">[8]</a>; Liu <a class="cite" href="#ref-9">[9]</a></span></th>
+                    <td class="tax-token">token</td>
+                    <td class="tax-ratio">ratio</td>
+                    <td class="tax-low-pos">0.8</td>
+                    <td class="tax-high">1.2</td>
+                    <td class="tax-out-drop">drop</td>
+                    <td class="tax-sign-ppo">ppo</td>
+                    <td>Zeros gradient along $\operatorname{sign}(A)$; dual clipping at $3.0$ on $A&lt;0$ (<code>verl</code> default).</td>
+                </tr>
+                <tr>
+                    <th scope="row">DAPO<span class="tax-sub">Yu et al., 2025 <a class="cite" href="#ref-10">[10]</a></span></th>
+                    <td class="tax-token">token</td>
+                    <td class="tax-ratio">ratio</td>
+                    <td class="tax-low-pos">0.8</td>
+                    <td class="tax-high">1.28</td>
+                    <td class="tax-out-drop">drop</td>
+                    <td class="tax-sign-ppo">ppo</td>
+                    <td><code>Clip-Higher</code> upper bound, batch active-token mean; dynamic sampling &amp; overlong penalty omitted.</td>
+                </tr>
+                <tr>
+                    <th scope="row">GSPO<span class="tax-sub">Zheng et al., 2025 <a class="cite" href="#ref-11">[11]</a></span></th>
+                    <td class="tax-seq">seq</td>
+                    <td class="tax-ratio">ratio</td>
+                    <td class="tax-low-pos">0.9997</td>
+                    <td class="tax-high">1.0004</td>
+                    <td class="tax-out-drop">drop</td>
+                    <td class="tax-sign-ppo">ppo</td>
+                    <td>Geometric-mean sequence ratio $q_i$ shares one gate per response; dual clipping at $3.0$.</td>
+                </tr>
+                <tr>
+                    <th scope="row">TOPR<span class="tax-sub">Le Roux et al., 2025 <a class="cite" href="#ref-16">[16]</a></span></th>
+                    <td class="tax-seq">seq</td>
+                    <td class="tax-ratio">ratio</td>
+                    <td class="tax-low-zero">0</td>
+                    <td class="tax-high">1.0</td>
+                    <td class="tax-out-clip">clip</td>
+                    <td class="tax-sign-neg">neg</td>
+                    <td>Tapered IS caps negative-advantage trajectories on $[0, 1]$ without explicit KL penalty.</td>
+                </tr>
+                <tr>
+                    <th scope="row">DPPO<span class="tax-sub">Qi et al., 2026 <a class="cite" href="#ref-17">[17]</a></span></th>
+                    <td class="tax-token">token</td>
+                    <td class="tax-tv">tv</td>
+                    <td class="tax-low-zero">0</td>
+                    <td class="tax-high">0.2</td>
+                    <td class="tax-out-drop">drop</td>
+                    <td class="tax-sign-ppo">ppo</td>
+                    <td>No importance-ratio clipping; gates directly on vocabulary TV / KL divergence.</td>
+                </tr>
+                <tr>
+                    <th scope="row">TIS + Top-K SC<span class="tax-sub">Marek et al., 2026 <a class="cite" href="#ref-19">[19]</a></span></th>
+                    <td class="tax-token">token</td>
+                    <td class="tax-sc">ratio+sc</td>
+                    <td class="tax-low-zero">0</td>
+                    <td class="tax-high">2.0</td>
+                    <td class="tax-out-clip">clip</td>
+                    <td class="tax-sign-both">both</td>
+                    <td>Keeps capped updates while subtracting head correction $\sum_{v \in H} d_v g_v$ to restore shift invariance.</td>
+                </tr>
+            </tbody>
+        </table>
+        </div>
 
         <h2 id="citation">Citation<a class="anchor" href="#citation" aria-hidden="true">#</a></h2>
         <div class="citation">
-            <p>If you reference this derivation, its equations, or interactive visualizations, please cite:</p>
+            <p>If these notes are helpful in your work, you can cite them as:</p>
             <blockquote cite="https://www.falcary.com/blogs/rl-loss-gradients/">
-                <p>Chaoran Feng (2026). "Loss Functions and Policy Gradients in LLM Reinforcement Learning: From REINFORCE and PPO to GRPO, GSPO, and Score Centering". <em>Chaoran Feng's Blog</em>. https://www.falcary.com/blogs/rl-loss-gradients/</p>
+                <p>Chaoran Feng (2026). "Loss and Policy Gradient Derivations in LLM Reinforcement Learning". <em>Chaoran Feng's Blog</em>. https://www.falcary.com/blogs/rl-loss-gradients/</p>
             </blockquote>
             <pre><code>@article{feng2026rllossgradients,
-  title   = {Loss Functions and Policy Gradients in LLM Reinforcement Learning: From REINFORCE and PPO to GRPO, GSPO, and Score Centering},
+  title   = {Loss and Policy Gradient Derivations in LLM Reinforcement Learning},
   author  = {Feng, Chaoran},
   year    = {2026},
   month   = {December},
@@ -957,24 +886,30 @@ def sc_loss(logp, action, ids, mu_logp, mu_action_logp, adv, cap=None):
 
         <h2 id="references">References<a class="anchor" href="#references" aria-hidden="true">#</a></h2>
         <ol class="references">
-            <li id="ref-1" data-brief="Derives the trajectory policy gradient theorem (REINFORCE), reward-to-go causality reduction, and the unbiasedness of state-dependent baselines."><a href="https://spinningup.openai.com/en/latest/spinningup/rl_intro3.html" target="_blank" rel="noopener">Spinning Up in Deep RL: Intro to Policy Optimization</a>. Joshua Achiam, OpenAI, 2018.</li>
-            <li id="ref-2" data-brief="Connects Rejection Sampling Fine-Tuning (RFT) and policy-gradient RL in math reasoning, analyzing positive-only updates versus negative-advantage gradients."><a href="https://arxiv.org/abs/2505.18116" target="_blank" rel="noopener">Bridging Supervised Learning and Reinforcement Learning in Math Reasoning</a>. May 2025 (arXiv:2505.18116).</li>
-            <li id="ref-3" data-brief="Introduces Generalized Advantage Estimation (GAE) as an exponentially weighted average of multi-step TD estimators, trading off critic bias against Monte Carlo variance."><a href="https://arxiv.org/abs/1506.02438" target="_blank" rel="noopener">High-Dimensional Continuous Control Using Generalized Advantage Estimation</a>. John Schulman, Philipp Moritz, Sergey Levine, Michael Jordan, and Pieter Abbeel, ICLR 2016 (arXiv:1506.02438).</li>
-            <li id="ref-4" data-brief="Clarifies the distinction between true MDP termination and external time-limit truncation when bootstrapping next-state values and resetting advantage traces."><a href="https://gymnasium.farama.org/tutorials/gymnasium_basics/handling_time_limits/" target="_blank" rel="noopener">Gymnasium Documentation: Handling Time Limits</a>. Farama Foundation.</li>
-            <li id="ref-5" data-brief="Introduces the PPO clipped surrogate objective, gating off policy gradients once probability ratios move beyond the trust interval along the advantage direction."><a href="https://arxiv.org/abs/1707.06347" target="_blank" rel="noopener">Proximal Policy Optimization Algorithms</a>. John Schulman, Filip Wolski, Prafulla Dhariwal, Alec Radford, and Oleg Klimov, OpenAI, 2017 (arXiv:1707.06347).</li>
-            <li id="ref-6" data-brief="Proposes Group Relative Policy Optimization (GRPO), replacing the learned value critic with group-normalized prompt-relative rewards under token-level PPO clipping."><a href="https://arxiv.org/abs/2402.03300" target="_blank" rel="noopener">DeepSeekMath: Pushing the Limits of Mathematical Reasoning in Open Language Models</a>. Zhihong Shao et al., DeepSeek-AI, 2024 (arXiv:2402.03300).</li>
-            <li id="ref-7" data-brief="Revisits REINFORCE Leave-One-Out (RLOO) for LLM alignment, demonstrating unbiased, low-variance sequence-level policy updates without a learned value network."><a href="https://arxiv.org/abs/2402.14740" target="_blank" rel="noopener">Back to Basics: Revisiting REINFORCE Style Optimization for Learning from Human Feedback in LLMs</a>. Arash Ahmadian et al., Cohere, ACL 2024 (arXiv:2402.14740).</li>
-            <li id="ref-8" data-brief="Identifies response-length bias (1/T_i) and question-difficulty reweighting (1/σ_R) in standard GRPO, proposing the constant-denominator Dr. GRPO objective."><a href="https://arxiv.org/abs/2503.20783" target="_blank" rel="noopener">Understanding R1-Zero-Like Training: A Critical Perspective</a>. Zichen Liu et al., Sea AI Lab, March 2025 (arXiv:2503.20783).</li>
-            <li id="ref-9" data-brief="Presents DAPO for large-scale reasoning RL, combining asymmetric Clip-Higher bounds, dynamic prompt sampling, batch token-level loss normalization, and overlong reward shaping."><a href="https://arxiv.org/abs/2503.14476" target="_blank" rel="noopener">DAPO: An Open-Source LLM Reinforcement Learning System at Scale</a>. Qiying Yu et al., ByteDance Seed &amp; Tsinghua AIR, March 2025 (arXiv:2503.14476).</li>
-            <li id="ref-10" data-brief="Introduces Group Sequence Policy Optimization (GSPO) using length-normalized geometric-mean sequence ratios and the stop-gradient GSPO-token variant for stable long-horizon and MoE RL."><a href="https://arxiv.org/abs/2507.18071" target="_blank" rel="noopener">Group Sequence Policy Optimization</a>. Chujie Zheng et al., Qwen Team, July 2025 (arXiv:2507.18071; <a href="https://github.com/verl-project/verl/blob/main/verl/trainer/ppo/core_algos.py" target="_blank" rel="noopener">verl reference implementation</a>).</li>
-            <li id="ref-11" data-brief="Builds the asynchronous RL training system AReaL and analyzes off-policy staleness alongside inference-versus-trainer numerical rollout discrepancies."><a href="https://arxiv.org/abs/2505.24298" target="_blank" rel="noopener">AReaL: A Large-Scale Asynchronous Reinforcement Learning System for Language Reasoning</a>. Wei Fu et al., May 2025 (arXiv:2505.24298; see also <a href="https://verl.readthedocs.io/en/latest/algo/rollout_corr_math.html" target="_blank" rel="noopener">verl Rollout Correction Math</a>).</li>
-            <li id="ref-12" data-brief="Introduces CISPO for scaling RL on MiniMax-M1, multiplying log-probabilities by stop-gradient clipped ratios so rare pivotal reasoning tokens retain nonzero gradients."><a href="https://arxiv.org/abs/2506.13585" target="_blank" rel="noopener">MiniMax-M1: Scaling Test-Time Compute Efficiently with Lightning Attention</a>. MiniMax, June 2025 (arXiv:2506.13585).</li>
-            <li id="ref-13" data-brief="Identifies systematic off-policy gradient drift when truncated importance weights break zero-mean score expectations, proposing Score Centering and its memory-efficient Top-K tail-cancellation algorithm."><a href="https://arxiv.org/abs/2609.20807" target="_blank" rel="noopener">Score Centering Stabilizes Off-Policy Reinforcement Learning</a>. Martin Marek et al., September 2026 (arXiv:2609.20807; <a href="https://github.com/martin-marek/score-centering" target="_blank" rel="noopener">official code</a>).</li>
-            <li id="ref-14" data-brief="Converts deterministic Flow Matching ODE sampling into marginal-preserving stochastic SDE Gaussian transitions, enabling online GRPO ratio clipping on flow models."><a href="https://arxiv.org/abs/2505.05470" target="_blank" rel="noopener">Flow-GRPO: Training Flow Matching Models via Online RL</a>. Jie Liu et al., May 2025 (arXiv:2505.05470).</li>
-            <li id="ref-15" data-brief="Proposes DiffusionNFT, bypassing reverse-trajectory likelihood chains via forward-process re-noising and reward-weighted positive/negative dual-branch velocity regression."><a href="https://arxiv.org/abs/2509.16117" target="_blank" rel="noopener">DiffusionNFT: Online Diffusion Reinforcement with Forward Process</a>. Kaiwen Zheng et al., September 2025 (arXiv:2509.16117).</li>
-            <li id="ref-16" data-brief="Analyzes the forward-reverse velocity consistency gap in forward-process diffusion RL via conditional covariance decomposition, contrasting it with discrete-vocabulary Score Centering."><a href="https://arxiv.org/abs/2610.12572" target="_blank" rel="noopener">DiffusionART: Analyzing Forward-Reverse Consistency Forces in Diffusion RL</a>. October 2026 (arXiv:2610.12572; see also <a href="https://vanzll.github.io/blog/diffusion-rl/" target="_blank" rel="noopener">Diffusion RL Recipes</a>).</li>
-            <li id="ref-17" data-brief="Unifies reward baselines, prompt-group mean centering, and prefix-level token Score Centering under conditional covariance duality, proving why group centering does not subsume token-level SC."><a href="https://arxiv.org/abs/2610.22263" target="_blank" rel="noopener">Baselines and Score Centering in Policy Gradient Estimation</a>. Han and Hu, October 2026 (arXiv:2610.22263).</li>
-            <li id="ref-18" data-brief="Connects centering techniques and off-policy corrections in LLM RL post-training through the zero-mean score identity and covariance perspective."><a href="https://kinnari-notes.vercel.app/%E6%9D%82/score-centering" target="_blank" rel="noopener">Score Centering in LLM RL Post-Training</a>. Kinnariya, 2026.</li>
+            <li id="ref-1" data-brief="Derives trajectory policy gradients (REINFORCE), reward-to-go causality, and unbiased state baselines."><a href="https://spinningup.openai.com/en/latest/spinningup/rl_intro3.html" target="_blank" rel="noopener">Spinning Up in Deep RL: Intro to Policy Optimization</a>. Joshua Achiam, OpenAI, 2018 (see also Ronald J. Williams, <em>Simple Statistical Gradient-Following Algorithms for Connectionist Reinforcement Learning</em>, 1992).</li>
+            <li id="ref-2" data-brief="Compares Rejection Sampling Fine-Tuning (RFT) and policy-gradient RL in mathematical reasoning."><a href="https://arxiv.org/abs/2505.18116" target="_blank" rel="noopener">Bridging Supervised Learning and Reinforcement Learning in Math Reasoning</a>. May 2025 (arXiv:2505.18116).</li>
+            <li id="ref-3" data-brief="Introduces Generalized Advantage Estimation (GAE) via exponentially weighted multi-step TD residuals."><a href="https://arxiv.org/abs/1506.02438" target="_blank" rel="noopener">High-Dimensional Continuous Control Using Generalized Advantage Estimation</a>. John Schulman, Philipp Moritz, Sergey Levine, Michael Jordan, and Pieter Abbeel, ICLR 2016 (arXiv:1506.02438).</li>
+            <li id="ref-4" data-brief="Distinguishes true MDP termination from external time-limit truncation when bootstrapping values."><a href="https://gymnasium.farama.org/tutorials/gymnasium_basics/handling_time_limits/" target="_blank" rel="noopener">Gymnasium Documentation: Handling Time Limits</a>. Farama Foundation.</li>
+            <li id="ref-5" data-brief="Proposes the clipped surrogate objective and one-sided trust-region gate of Proximal Policy Optimization (PPO)."><a href="https://arxiv.org/abs/1707.06347" target="_blank" rel="noopener">Proximal Policy Optimization Algorithms</a>. John Schulman, Filip Wolski, Prafulla Dhariwal, Alec Radford, and Oleg Klimov, OpenAI, 2017 (arXiv:1707.06347).</li>
+            <li id="ref-6" data-brief="Derives the closed-form dual of KL-regularized RLHF, eliminating Critic and explicit Reward Model via offline preference optimization (DPO)."><a href="https://arxiv.org/abs/2305.18290" target="_blank" rel="noopener">Direct Preference Optimization: Your Language Model is Secretly a Reward Model</a>. Rafael Rafailov, Archit Sharma, Eric Mitchell, Stefano Ermon, Christopher D. Manning, and Chelsea Finn, NeurIPS 2023 (arXiv:2305.18290).</li>
+            <li id="ref-7" data-brief="Evaluates REINFORCE Leave-One-Out (RLOO) as an unbiased Critic-free baseline for LLM alignment."><a href="https://arxiv.org/abs/2402.14740" target="_blank" rel="noopener">Back to Basics: Revisiting REINFORCE Style Optimization for Learning from Human Feedback in LLMs</a>. Arash Ahmadian et al., Cohere, ACL 2024 (arXiv:2402.14740).</li>
+            <li id="ref-8" data-brief="Proposes Group Relative Policy Optimization (GRPO) with group-normalized outcome rewards."><a href="https://arxiv.org/abs/2402.03300" target="_blank" rel="noopener">DeepSeekMath: Pushing the Limits of Mathematical Reasoning in Open Language Models</a>. Zhihong Shao et al., DeepSeek-AI, 2024 (arXiv:2402.03300).</li>
+            <li id="ref-9" data-brief="Analyzes length and standard-deviation biases in GRPO and proposes constant-denominator Dr. GRPO."><a href="https://arxiv.org/abs/2503.20783" target="_blank" rel="noopener">Understanding R1-Zero-Like Training: A Critical Perspective</a>. Zichen Liu et al., Sea AI Lab, March 2025 (arXiv:2503.20783).</li>
+            <li id="ref-10" data-brief="Presents DAPO with asymmetric Clip-Higher bounds, dynamic sampling, and batch active-token normalization."><a href="https://arxiv.org/abs/2503.14476" target="_blank" rel="noopener">DAPO: An Open-Source LLM Reinforcement Learning System at Scale</a>. Qiying Yu et al., March 2025 (arXiv:2503.14476).</li>
+            <li id="ref-11" data-brief="Proposes Group Sequence Policy Optimization (GSPO) using length-normalized geometric-mean sequence ratios."><a href="https://arxiv.org/abs/2507.18071" target="_blank" rel="noopener">Group Sequence Policy Optimization</a>. Chujie Zheng et al., Qwen Team, July 2025 (arXiv:2507.18071).</li>
+            <li id="ref-12" data-brief="Analyzes policy staleness and asynchronous rollout importance correction in AReaL."><a href="https://arxiv.org/abs/2505.24298" target="_blank" rel="noopener">AReaL: A Large-Scale Asynchronous Reinforcement Learning System for Language Reasoning</a>. Wei Fu et al., May 2025 (arXiv:2505.24298).</li>
+            <li id="ref-13" data-brief="Exposes hidden off-policy mismatch between rollout inference engines and training backends, evaluating Truncated Importance Sampling (TIS)."><a href="https://fengyao.notion.site/off-policy-rl" target="_blank" rel="noopener">Your Efficient RL Framework Secretly Brings You Off-Policy RL Training</a>. Feng Yao, Liyuan Liu, Dinghuai Zhang, Chengyu Dong, Jingbo Shang, and Jianfeng Gao, August 2025.</li>
+            <li id="ref-14" data-brief="Introduces CISPO with stop-gradient clipped importance weights for scaling RL on MiniMax-M1."><a href="https://arxiv.org/abs/2506.13585" target="_blank" rel="noopener">MiniMax-M1: Scaling Test-Time Compute Efficiently with Lightning Attention</a>. MiniMax, June 2025 (arXiv:2506.13585).</li>
+            <li id="ref-15" data-brief="Introduces two-sided Masked Importance Sampling (IcePop) in trillion-parameter Ring-1T to filter router-flip mismatch outliers."><a href="https://arxiv.org/abs/2510.18855" target="_blank" rel="noopener">Every Step Evolves: Scaling Reinforcement Learning for Trillion-Scale Thinking Model</a>. Ling Team, October 2025 (arXiv:2510.18855).</li>
+            <li id="ref-16" data-brief="Proposes asymmetric Tapered Off-Policy REINFORCE (TOPR) to incorporate positive and negative off-policy trajectories without KL penalties."><a href="https://arxiv.org/abs/2503.14286" target="_blank" rel="noopener">Tapered Off-Policy REINFORCE: Stable and Efficient Reinforcement Learning for LLMs</a>. Nicolas Le Roux, Marc G. Bellemare et al., March 2025 (arXiv:2503.14286).</li>
+            <li id="ref-17" data-brief="Analyzes token-ratio clipping pathologies on large vocabularies and proposes Divergence PPO (DPPO) using TV/KL trust regions."><a href="https://arxiv.org/abs/2602.04879" target="_blank" rel="noopener">Rethinking the Trust Region in LLM Reinforcement Learning</a>. Penghui Qi, Xiangxin Zhou, Zichen Liu, Tianyu Pang, Chao Du, Min Lin, and Wee Sun Lee, ICML 2026 (arXiv:2602.04879).</li>
+            <li id="ref-18" data-brief="Presents the verl (HybridFlow) RLHF/RLVR system establishing dual-clip PPO and rollout-correction defaults."><a href="https://arxiv.org/abs/2409.19256" target="_blank" rel="noopener">HybridFlow: A Flexible and Efficient RLHF Framework</a>. Guangming Sheng et al., EuroSys 2025 (arXiv:2409.19256).</li>
+            <li id="ref-19" data-brief="Identifies off-policy truncation drift, proposes Score Centering with Top-K tail reconstruction, and formalizes the gating taxonomy."><a href="https://arxiv.org/abs/2609.20807" target="_blank" rel="noopener">Score Centering Stabilizes Off-Policy Reinforcement Learning</a>. Martin Marek et al., September 2026 (arXiv:2609.20807).</li>
+            <li id="ref-20" data-brief="Analyzes conditional covariance across reward baselines, prompt-group centering, and token-level Score Centering."><a href="https://arxiv.org/abs/2610.22263" target="_blank" rel="noopener">Baselines and Score Centering in Policy Gradient Estimation</a>. Han and Hu, October 2026 (arXiv:2610.22263).</li>
+            <li id="ref-21" data-brief="Converts deterministic Flow Matching ODEs into marginal-preserving reverse SDEs for online GRPO (Flow-GRPO)."><a href="https://arxiv.org/abs/2505.05470" target="_blank" rel="noopener">Flow-GRPO: Training Flow Matching Models via Online RL</a>. Jie Liu et al., May 2025 (arXiv:2505.05470).</li>
+            <li id="ref-22" data-brief="Proposes DiffusionNFT via forward-process re-noising and dual-branch velocity regression."><a href="https://arxiv.org/abs/2509.16117" target="_blank" rel="noopener">DiffusionNFT: Online Diffusion Reinforcement with Forward Process</a>. Kaiwen Zheng et al., September 2025 (arXiv:2509.16117).</li>
+            <li id="ref-23" data-brief="Analyzes forward-reverse velocity consistency residuals in forward-process diffusion RL."><a href="https://arxiv.org/abs/2610.12572" target="_blank" rel="noopener">DiffusionART: Analyzing Forward-Reverse Consistency Forces in Diffusion RL</a>. October 2026 (arXiv:2610.12572; <a href="https://vanzll.github.io/blog/diffusion-rl/" target="_blank" rel="noopener">Diffusion RL Recipes</a>).</li>
+            <li id="ref-24" data-brief="Connects centering techniques in LLM RL post-training through the zero-mean score identity."><a href="https://kinnari-notes.vercel.app/%E6%9D%82/score-centering" target="_blank" rel="noopener">Score Centering in LLM RL Post-Training</a>. Kinnariya, 2026.</li>
         </ol>
     </div>
 
@@ -1000,7 +935,6 @@ def sc_loss(logp, action, ids, mu_logp, mu_action_logp, adv, cap=None):
 
 <script src="../../assets/vendor/katex/katex.min.js"></script>
 <script src="../../assets/vendor/katex/contrib/auto-render.min.js"></script>
-<script src="../../assets/js/blog-post.js?v=20261222.1"></script>
-<script src="./rl-viz.js?v=20261222.1"></script>
+<script src="../../assets/js/blog-post.js?v=20261224.3"></script>
 </body>
 </html>
