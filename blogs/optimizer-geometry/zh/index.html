@@ -9,10 +9,10 @@
     <link rel="alternate" hreflang="en" href="https://www.falcary.com/blogs/optimizer-geometry/">
     <link rel="alternate" hreflang="zh-CN" href="https://www.falcary.com/blogs/optimizer-geometry/zh/">
     <link rel="alternate" hreflang="x-default" href="https://www.falcary.com/blogs/optimizer-geometry/">
-    <link rel="icon" type="image/png" sizes="192x192" href="../../../assets/imgs/favicon.png?v=20261129.2">
-    <link rel="icon" type="image/svg+xml" href="../../../assets/imgs/logo.svg?v=20261129.2">
-    <link rel="apple-touch-icon" href="../../../assets/imgs/favicon.png?v=20261129.2">
-    <script src="../../../assets/js/analytics-init.js?v=20260906" data-measurement-id="G-E3G650ZKVZ"></script>
+    <link rel="icon" type="image/png" sizes="192x192" href="../../../assets/imgs/favicon.png?v=20261224.3">
+    <link rel="icon" type="image/svg+xml" href="../../../assets/imgs/logo.svg?v=20261224.3">
+    <link rel="apple-touch-icon" href="../../../assets/imgs/favicon.png?v=20261224.3">
+    <script src="../../../assets/js/analytics-init.js?v=20261224.3" data-measurement-id="G-E3G650ZKVZ"></script>
     <meta property="og:type" content="article">
     <meta property="og:site_name" content="冯超然">
     <meta property="og:title" content="从 SGD 到 MuonH 与 NorMuon：大模型优化器的几何演进">
@@ -22,15 +22,15 @@
     <meta name="twitter:card" content="summary_large_image">
     <link rel="preload" href="../../../assets/fonts/inter-latin.woff2" as="font" type="font/woff2" crossorigin>
     <link rel="stylesheet" href="../../../assets/vendor/katex/katex.min.css">
-    <link rel="stylesheet" href="../../../assets/css/blog.css?v=20261222.1">
-    <script src="../../../assets/js/blog-theme.js?v=20261222.1"></script>
+    <link rel="stylesheet" href="../../../assets/css/blog.css?v=20261224.3">
+    <script src="../../../assets/js/blog-theme.js?v=20261224.3"></script>
 </head>
 <body>
 
 <header lang="en">
     <nav class="nav">
         <div class="logo">
-            <a href="../../"><img class="nav-mark" src="../../../assets/imgs/logo.svg?v=20261129.2" width="26" height="26" alt="">Chaoran Feng</a>
+            <a href="../../"><img class="nav-mark" src="../../../assets/imgs/logo.svg?v=20261224.3" width="26" height="26" alt="">Chaoran Feng</a>
         </div>
         <div class="nav-right">
             <ul class="menu">
@@ -46,14 +46,14 @@
 </header>
 
 <main class="main">
-<article class="paper">
+<article class="paper" data-sec-start="0">
     <header class="post-header">
         <div class="post-header-top">
             <div class="breadcrumbs" lang="en"><a href="../../../">Home</a>&nbsp;»&nbsp;<a href="../../">Posts</a></div>
             <div class="lang-switch" role="navigation" aria-label="Language" lang="en"><a href="../">EN</a><a href="./" class="active" aria-current="page">中文</a></div>
         </div>
         <span class="post-type type-deep-dive">深入探索</span>
-        <h1 class="post-title">从 SGD 到 MuonH 与 NorMuon：大模型优化器的几何演进</h1>
+        <h1 class="post-title">从 SGD 到 MuonH <span class="title-phrase">与 NorMuon：</span><span class="title-phrase">大模型优化器的几何演进</span></h1>
         <div class="post-meta">
             <span>2026 年 12 月 8 日</span>
             <span>26 分钟阅读</span>
@@ -198,9 +198,12 @@
 
         <div id="eq-7" class="eq-block">$$\operatorname{sign}(x) = \frac{x}{|x|} = x (x^2)^{-1/2} \tag{7}$$</div>
 
-        <p>把标量 $x$ 换成二维动量矩阵 $m_t \in \mathbb{R}^{m \times n}$（不满秩时负幂取伪逆），就得到矩阵符号函数的代数定义：</p>
+        <div class="thm thm-def" id="thm-msign">
+            <p class="thm-head"><span class="thm-label">定义 1</span>矩阵符号函数</p>
+            <p>把标量 $x$ 换成二维动量矩阵 $m_t \in \mathbb{R}^{m \times n}$（不满秩时负幂取伪逆），就得到矩阵符号函数的代数定义：</p>
 
-        <div id="eq-8" class="eq-block">$$\operatorname{msign}(m_t) = (m_t m_t^\top)^{-1/2} m_t = m_t (m_t^\top m_t)^{-1/2} \tag{8}$$</div>
+            <div id="eq-8" class="eq-block">$$\operatorname{msign}(m_t) = (m_t m_t^\top)^{-1/2} m_t = m_t (m_t^\top m_t)^{-1/2} \tag{8}$$</div>
+        </div>
 
         <p>它在几何上到底干了什么？对 $m_t$ 做紧奇异值分解（Compact SVD）$m_t = U \Sigma V^\top$，其中 $\Sigma = \operatorname{diag}(\sigma_1, \dots, \sigma_r)$ 是全部非零正奇异值，代入<a class="eq-ref" href="#eq-8">式 (8)</a> 一行就能化简出来：</p>
 
@@ -224,19 +227,25 @@
         </table>
         </div>
 
-        <p>换个更直观的几何角度问：如果只允许从一批“模长受控的标准矩阵”里挑一个离当前动量 $m_t$ 最近的作为更新方向，该怎么挑？在最小 Frobenius 距离下，这就是一个<strong>变分投影（Variational Projection）</strong>问题。以满秩方阵（$m = n$）为例，Signum 是在元素全为 $\pm 1$ 的超立方体顶点上找最近点，而 Muon 则是在正交群（长方阵下为列正交或行正交的 <strong>Stiefel 流形</strong>）上找最近点；两者恰好又分别等价于 $\ell_\infty$ 范数与谱范数下的最速下降方向：</p>
+        <p>换个更直观的几何角度问：如果只允许从一批“模长受控的标准矩阵”里挑一个离当前动量 $m_t$ 最近的作为更新方向，该怎么挑？在最小 Frobenius 距离下，这就是一个<strong>变分投影（Variational Projection）</strong>问题。</p>
+        <div class="thm" id="thm-nearest-point">
+            <p class="thm-head"><span class="thm-label">命题 1</span>符号函数是最近点投影</p>
+            <p>以满秩方阵（$m = n$）为例，Signum 是在元素全为 $\pm 1$ 的超立方体顶点上找最近点，而 Muon 则是在正交群（长方阵下为列正交或行正交的 <strong>Stiefel 流形</strong>）上找最近点；两者恰好又分别等价于 $\ell_\infty$ 范数与谱范数下的最速下降方向：</p>
 
-        <div id="eq-10" class="eq-block">$$\operatorname{sign}(m_t) = \arg\min_{O \in \{-1, 1\}^{n \times n}} \|m_t - O\|_F^2 \qquad \Longleftrightarrow \qquad \operatorname{msign}(m_t) = \arg\min_{O^\top O = I} \|m_t - O\|_F^2 \tag{10}$$</div>
+            <div id="eq-10" class="eq-block">$$\operatorname{sign}(m_t) = \arg\min_{O \in \{-1, 1\}^{n \times n}} \|m_t - O\|_F^2 \qquad \Longleftrightarrow \qquad \operatorname{msign}(m_t) = \arg\min_{O^\top O = I} \|m_t - O\|_F^2 \tag{10}$$</div>
+        </div>
 
-        <p>右半边的证明非常简单。先把 Frobenius 距离平方展开：</p>
+        <div class="proof">
+            <p>右半边的证明非常简单。先把 Frobenius 距离平方展开：</p>
 
-        <div id="eq-11" class="eq-block">$$\|m_t - O\|_F^2 = \|m_t\|_F^2 + \|O\|_F^2 - 2\langle m_t, O \rangle = \underbrace{\|m_t\|_F^2 + n}_{\text{与 } O \text{ 无关}} - \, 2\operatorname{Tr}(m_t O^\top) \tag{11}$$</div>
+            <div id="eq-11" class="eq-block">$$\|m_t - O\|_F^2 = \|m_t\|_F^2 + \|O\|_F^2 - 2\langle m_t, O \rangle = \underbrace{\|m_t\|_F^2 + n}_{\text{与 } O \text{ 无关}} - \, 2\operatorname{Tr}(m_t O^\top) \tag{11}$$</div>
 
-        <p>要让距离最小，只需让迹 $\operatorname{Tr}(m_t O^\top)$ 最大。代入 $m_t = U \Sigma V^\top$ 并用迹的轮换对称性 $\operatorname{Tr}(AB) = \operatorname{Tr}(BA)$：</p>
+            <p>要让距离最小，只需让迹 $\operatorname{Tr}(m_t O^\top)$ 最大。代入 $m_t = U \Sigma V^\top$ 并用迹的轮换对称性 $\operatorname{Tr}(AB) = \operatorname{Tr}(BA)$：</p>
 
-        <div id="eq-12" class="eq-block">$$\operatorname{Tr}(U \Sigma V^\top O^\top) = \operatorname{Tr}(\Sigma \, V^\top O^\top U) = \sum_{i=1}^n \sigma_i (V^\top O^\top U)_{i,i} \le \sum_{i=1}^n \sigma_i \tag{12}$$</div>
+            <div id="eq-12" class="eq-block">$$\operatorname{Tr}(U \Sigma V^\top O^\top) = \operatorname{Tr}(\Sigma \, V^\top O^\top U) = \sum_{i=1}^n \sigma_i (V^\top O^\top U)_{i,i} \le \sum_{i=1}^n \sigma_i \tag{12}$$</div>
 
-        <p>因为 $U, V, O$ 都是正交阵，乘积 $X := V^\top O^\top U$ 也是正交阵，对角元不可能超过 $1$。既然 $\sigma_i &gt; 0$，要取到等号上界，只能让每个对角元 $X_{i,i} = 1$；正交阵每行平方和为 $1$，对角元占满 $1$ 就迫使非对角元全为 $0$，于是 $V^\top O^\top U = I$，直接解出 $O = U V^\top$。</p>
+            <p>因为 $U, V, O$ 都是正交阵，乘积 $X := V^\top O^\top U$ 也是正交阵，对角元不可能超过 $1$。既然 $\sigma_i &gt; 0$，要取到等号上界，只能让每个对角元 $X_{i,i} = 1$；正交阵每行平方和为 $1$，对角元占满 $1$ 就迫使非对角元全为 $0$，于是 $V^\top O^\top U = I$，直接解出 $O = U V^\top$。</p>
+        </div>
 
         <h3 id="newton-schulz-iteration">五步 Newton-Schulz 多项式不动点迭代<a class="anchor" href="#newton-schulz-iteration" aria-hidden="true">#</a></h3>
 
@@ -503,7 +512,11 @@
             <figcaption>图 7：有效角学习率双向对齐实验。上：按步动态缩放无球面约束 MuonWD 的外部学习率（右图紫色倍率曲线）使其有效角速度对齐 MuonH 后，<code>MuonWD align H</code> 的训练 Loss 与 MuonH 全程贴合。下：反向将 MuonH 的每步角速度对齐回 MuonWD 后，<code>MuonH align WD</code> 的 Loss 同样退化贴合回 MuonWD。来源：Xiao et al. (2026)<a class="cite" href="#ref-17">[17]</a>。</figcaption>
         </figure>
 
-        <p>图 7 的双向重合把底牌亮得很清楚：<strong>Hyperball 并没有变出额外的免费正则化，它的核心功劳是砍掉了模长漂移与退火滞后这两个非线性干扰项，让外部 Learning Rate Schedule 1:1 忠实转化为球面有效角步长（$\Delta\phi_t \approx \eta_t$）</strong>。也正因如此，切到 MuonH / NorMuonH 之后，学习率退火形状变得更为敏感：在<a class="eq-ref" href="#eq-29">式 (29)</a> 下，充分拉长的<strong>线性退火（Linear Decay）或长 Cooldown</strong>（例如 <a href="../../marin/zh/">Marin 535B</a> 保留 5% 终点地板的退火曲线<a class="cite" href="#ref-3">[3]</a>，或该文提出的 <code>ELR-SD</code> 调度）明显优于短促陡降的 WSD 退火。</p>
+        <div class="thm thm-claim">
+            <p class="thm-head"><span class="thm-label">结论</span></p>
+            <p>图 7 的双向重合把底牌亮得很清楚：<strong>Hyperball 并没有变出额外的免费正则化，它的核心功劳是砍掉了模长漂移与退火滞后这两个非线性干扰项，让外部 Learning Rate Schedule 1:1 忠实转化为球面有效角步长（$\Delta\phi_t \approx \eta_t$）</strong>。</p>
+        </div>
+        <p>也正因如此，切到 MuonH / NorMuonH 之后，学习率退火形状变得更为敏感：在<a class="eq-ref" href="#eq-29">式 (29)</a> 下，充分拉长的<strong>线性退火（Linear Decay）或长 Cooldown</strong>（例如 <a href="../../marin/zh/">Marin 535B</a> 保留 5% 终点地板的退火曲线<a class="cite" href="#ref-3">[3]</a>，或该文提出的 <code>ELR-SD</code> 调度）明显优于短促陡降的 WSD 退火。</p>
 
         <h3 id="distributed-infra-challenges">FSDP2 分片亲和性、转置陷阱与实战约束<a class="anchor" href="#distributed-infra-challenges" aria-hidden="true">#</a></h3>
 
@@ -575,7 +588,7 @@
             <li><a href="../../?tag=LLM%20Systems">LLM Systems</a></li>
         </ul>
         <nav class="paginav">
-            <a class="prev" href="../../rl-loss-gradients/zh/"><span class="title">« Prev post</span>Loss Functions and Policy Gradients in LLM Reinforcement Learning: From REINFORCE and PPO to GRPO, GSPO, and Score Centering</a>
+            <a class="prev" href="../../rl-loss-gradients/zh/"><span class="title">« 上一篇</span>LLM 强化学习的损失与梯度推导</a>
             <a class="next" href="../../qk-norm-geometry/zh/"><span class="title">Next post »</span>The Geometry of QK Normalization: From Softmax Stability to Hyperspheres and Linear Attention</a>
         </nav>
     </footer>
@@ -588,7 +601,7 @@
 
 <script src="../../../assets/vendor/katex/katex.min.js"></script>
 <script src="../../../assets/vendor/katex/contrib/auto-render.min.js"></script>
-<script src="../../../assets/js/blog-post.js?v=20261222.1"></script>
-<script src="../opt-viz.js?v=20261208.14"></script>
+<script src="../../../assets/js/blog-post.js?v=20261224.3"></script>
+<script src="../opt-viz.js?v=20261224.3"></script>
 </body>
 </html>

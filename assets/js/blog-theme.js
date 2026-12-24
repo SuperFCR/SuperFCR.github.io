@@ -60,6 +60,10 @@
         media.addListener(onMediaChange);
     }
 
+    // Paper is white: print the light palette whatever theme is on screen.
+    window.addEventListener('beforeprint', () => { root.dataset.theme = 'light'; });
+    window.addEventListener('afterprint', () => applyTheme(resolveTheme()));
+
     window.addEventListener('storage', (event) => {
         if (event.key !== null && event.key !== KEY) return;
         applyTheme(resolveTheme());

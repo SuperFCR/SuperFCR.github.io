@@ -9,10 +9,10 @@
     <link rel="alternate" hreflang="en" href="https://www.falcary.com/blogs/qk-norm-geometry/">
     <link rel="alternate" hreflang="zh-CN" href="https://www.falcary.com/blogs/qk-norm-geometry/zh/">
     <link rel="alternate" hreflang="x-default" href="https://www.falcary.com/blogs/qk-norm-geometry/">
-    <link rel="icon" type="image/png" sizes="192x192" href="../../assets/imgs/favicon.png?v=20261129.2">
-    <link rel="icon" type="image/svg+xml" href="../../assets/imgs/logo.svg?v=20261129.2">
-    <link rel="apple-touch-icon" href="../../assets/imgs/favicon.png?v=20261129.2">
-    <script src="../../assets/js/analytics-init.js?v=20260906" data-measurement-id="G-E3G650ZKVZ"></script>
+    <link rel="icon" type="image/png" sizes="192x192" href="../../assets/imgs/favicon.png?v=20261224.3">
+    <link rel="icon" type="image/svg+xml" href="../../assets/imgs/logo.svg?v=20261224.3">
+    <link rel="apple-touch-icon" href="../../assets/imgs/favicon.png?v=20261224.3">
+    <script src="../../assets/js/analytics-init.js?v=20261224.3" data-measurement-id="G-E3G650ZKVZ"></script>
     <meta property="og:type" content="article">
     <meta property="og:site_name" content="Chaoran Feng">
     <meta property="og:title" content="The Geometry of QK Normalization: From Softmax Stability to Hyperspheres and Linear Attention">
@@ -22,15 +22,15 @@
     <meta name="twitter:card" content="summary_large_image">
     <link rel="preload" href="../../assets/fonts/inter-latin.woff2" as="font" type="font/woff2" crossorigin>
     <link rel="stylesheet" href="../../assets/vendor/katex/katex.min.css">
-    <link rel="stylesheet" href="../../assets/css/blog.css?v=20261222.1">
-    <script src="../../assets/js/blog-theme.js?v=20261222.1"></script>
+    <link rel="stylesheet" href="../../assets/css/blog.css?v=20261224.3">
+    <script src="../../assets/js/blog-theme.js?v=20261224.3"></script>
 </head>
 <body>
 
 <header>
     <nav class="nav">
         <div class="logo">
-            <a href="../"><img class="nav-mark" src="../../assets/imgs/logo.svg?v=20261129.2" width="26" height="26" alt="">Chaoran Feng</a>
+            <a href="../"><img class="nav-mark" src="../../assets/imgs/logo.svg?v=20261224.3" width="26" height="26" alt="">Chaoran Feng</a>
         </div>
         <div class="nav-right">
             <ul class="menu">
@@ -264,11 +264,15 @@
 
         $$\boldsymbol{S}_t = \big(\boldsymbol{I} - \beta_t \boldsymbol{k}_t \boldsymbol{k}_t^\top\big) \boldsymbol{D}_t \boldsymbol{S}_{t-1} + \beta_t \boldsymbol{k}_t \boldsymbol{v}_t^\top \tag{17}$$
 
-        <p>Inspect the eigenstructure of the core transition operator $\boldsymbol{M}_t = \boldsymbol{I} - \beta_t \boldsymbol{k}_t \boldsymbol{k}_t^\top$ by decomposing any vector $\boldsymbol{u} \in \mathbb{R}^{d_k}$ along $\boldsymbol{k}_t$ and its orthogonal complement $\boldsymbol{k}_t^\perp$:</p>
+        <div class="thm" id="thm-delta-spectrum">
+            <p class="thm-head"><span class="thm-label">Proposition 1</span>Spectrum of the delta transition operator</p>
+            <p>Inspect the eigenstructure of the core transition operator $\boldsymbol{M}_t = \boldsymbol{I} - \beta_t \boldsymbol{k}_t \boldsymbol{k}_t^\top$ by decomposing any vector $\boldsymbol{u} \in \mathbb{R}^{d_k}$ along $\boldsymbol{k}_t$ and its orthogonal complement $\boldsymbol{k}_t^\perp$:</p>
 
-        $$\boldsymbol{M}_t \boldsymbol{k}_t = \big(1 - \beta_t \|\boldsymbol{k}_t\|_2^2\big)\,\boldsymbol{k}_t, \qquad \boldsymbol{M}_t \boldsymbol{u} = \boldsymbol{u} \quad (\forall\, \boldsymbol{u} \perp \boldsymbol{k}_t) \tag{18}$$
+            $$\boldsymbol{M}_t \boldsymbol{k}_t = \big(1 - \beta_t \|\boldsymbol{k}_t\|_2^2\big)\,\boldsymbol{k}_t, \qquad \boldsymbol{M}_t \boldsymbol{u} = \boldsymbol{u} \quad (\forall\, \boldsymbol{u} \perp \boldsymbol{k}_t) \tag{18}$$
 
-        <p>Thus $\boldsymbol{M}_t$ has $d_k - 1$ eigenvalues identically equal to $1$ on $\boldsymbol{k}_t^\perp$, and a single non-trivial eigenvalue $\lambda = 1 - \beta_t \|\boldsymbol{k}_t\|_2^2$ along $\boldsymbol{k}_t$. Preventing exponential growth across long recurrent products $\prod_t \boldsymbol{M}_t$ requires keeping the spectral radius $|\lambda| \le 1$, which leads directly to <strong>$\|\boldsymbol{k}_t\|_2 = 1$</strong>. Once keys are unit-normalized, the gate $\beta_t \in [0, 2]$ maps onto three clear geometric regimes:</p>
+            <p>Thus $\boldsymbol{M}_t$ has $d_k - 1$ eigenvalues identically equal to $1$ on $\boldsymbol{k}_t^\perp$, and a single non-trivial eigenvalue $\lambda = 1 - \beta_t \|\boldsymbol{k}_t\|_2^2$ along $\boldsymbol{k}_t$.</p>
+        </div>
+        <p>Preventing exponential growth across long recurrent products $\prod_t \boldsymbol{M}_t$ requires keeping the spectral radius $|\lambda| \le 1$, which leads directly to <strong>$\|\boldsymbol{k}_t\|_2 = 1$</strong>. Once keys are unit-normalized, the gate $\beta_t \in [0, 2]$ maps onto three clear geometric regimes:</p>
 
         <ul>
             <li><strong>$\beta_t \in (0, 1)$ (partial decay):</strong> attenuates existing memory along $\boldsymbol{k}_t$ while leaving the orthogonal subspace $\boldsymbol{k}_t^\perp$ untouched.</li>
@@ -388,7 +392,7 @@
 
 <script src="../../assets/vendor/katex/katex.min.js"></script>
 <script src="../../assets/vendor/katex/contrib/auto-render.min.js"></script>
-<script src="../../assets/js/blog-post.js?v=20261222.1"></script>
-<script src="./ngpt-viz.js?v=20261208.14"></script>
+<script src="../../assets/js/blog-post.js?v=20261224.3"></script>
+<script src="./ngpt-viz.js?v=20261224.3"></script>
 </body>
 </html>

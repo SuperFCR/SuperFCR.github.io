@@ -92,10 +92,6 @@
     }
 }
 
-.post-content figure.pk-arch-fig figcaption {
-    text-align: center;
-}
-
 .pk-shell.is-expanded {
     position: fixed;
     inset: 0;

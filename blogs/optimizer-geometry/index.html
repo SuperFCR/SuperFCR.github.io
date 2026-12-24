@@ -9,10 +9,10 @@
     <link rel="alternate" hreflang="en" href="https://www.falcary.com/blogs/optimizer-geometry/">
     <link rel="alternate" hreflang="zh-CN" href="https://www.falcary.com/blogs/optimizer-geometry/zh/">
     <link rel="alternate" hreflang="x-default" href="https://www.falcary.com/blogs/optimizer-geometry/">
-    <link rel="icon" type="image/png" sizes="192x192" href="../../assets/imgs/favicon.png?v=20261129.2">
-    <link rel="icon" type="image/svg+xml" href="../../assets/imgs/logo.svg?v=20261129.2">
-    <link rel="apple-touch-icon" href="../../assets/imgs/favicon.png?v=20261129.2">
-    <script src="../../assets/js/analytics-init.js?v=20260906" data-measurement-id="G-E3G650ZKVZ"></script>
+    <link rel="icon" type="image/png" sizes="192x192" href="../../assets/imgs/favicon.png?v=20261224.3">
+    <link rel="icon" type="image/svg+xml" href="../../assets/imgs/logo.svg?v=20261224.3">
+    <link rel="apple-touch-icon" href="../../assets/imgs/favicon.png?v=20261224.3">
+    <script src="../../assets/js/analytics-init.js?v=20261224.3" data-measurement-id="G-E3G650ZKVZ"></script>
     <meta property="og:type" content="article">
     <meta property="og:site_name" content="Chaoran Feng">
     <meta property="og:title" content="From SGD to MuonH and NorMuon: The Geometric Evolution of LLM Optimizers">
@@ -22,15 +22,15 @@
     <meta name="twitter:card" content="summary_large_image">
     <link rel="preload" href="../../assets/fonts/inter-latin.woff2" as="font" type="font/woff2" crossorigin>
     <link rel="stylesheet" href="../../assets/vendor/katex/katex.min.css">
-    <link rel="stylesheet" href="../../assets/css/blog.css?v=20261222.1">
-    <script src="../../assets/js/blog-theme.js?v=20261222.1"></script>
+    <link rel="stylesheet" href="../../assets/css/blog.css?v=20261224.3">
+    <script src="../../assets/js/blog-theme.js?v=20261224.3"></script>
 </head>
 <body>
 
 <header>
     <nav class="nav">
         <div class="logo">
-            <a href="../"><img class="nav-mark" src="../../assets/imgs/logo.svg?v=20261129.2" width="26" height="26" alt="">Chaoran Feng</a>
+            <a href="../"><img class="nav-mark" src="../../assets/imgs/logo.svg?v=20261224.3" width="26" height="26" alt="">Chaoran Feng</a>
         </div>
         <div class="nav-right">
             <ul class="menu">
@@ -46,7 +46,7 @@
 </header>
 
 <main class="main">
-<article class="paper">
+<article class="paper" data-sec-start="0">
     <header class="post-header">
         <div class="post-header-top">
             <div class="breadcrumbs"><a href="../../">Home</a>&nbsp;»&nbsp;<a href="../">Posts</a></div>
@@ -198,9 +198,12 @@
 
         <div id="eq-7" class="eq-block">$$\operatorname{sign}(x) = \frac{x}{|x|} = x (x^2)^{-1/2} \tag{7}$$</div>
 
-        <p>Replacing scalar $x$ with a 2D momentum matrix $m_t \in \mathbb{R}^{m \times n}$ (taking the Moore–Penrose pseudoinverse on null spaces) gives the matrix sign function:</p>
+        <div class="thm thm-def" id="thm-msign">
+            <p class="thm-head"><span class="thm-label">Definition 1</span>Matrix sign function</p>
+            <p>Replacing scalar $x$ with a 2D momentum matrix $m_t \in \mathbb{R}^{m \times n}$ (taking the Moore–Penrose pseudoinverse on null spaces) gives the matrix sign function:</p>
 
-        <div id="eq-8" class="eq-block">$$\operatorname{msign}(m_t) = (m_t m_t^\top)^{-1/2} m_t = m_t (m_t^\top m_t)^{-1/2} \tag{8}$$</div>
+            <div id="eq-8" class="eq-block">$$\operatorname{msign}(m_t) = (m_t m_t^\top)^{-1/2} m_t = m_t (m_t^\top m_t)^{-1/2} \tag{8}$$</div>
+        </div>
 
         <p>To see what this does geometrically, substitute the compact SVD $m_t = U \Sigma V^\top$ with positive singular values $\Sigma = \operatorname{diag}(\sigma_1, \dots, \sigma_r)$ into <a class="eq-ref" href="#eq-8">Eq. (8)</a>:</p>
 
@@ -224,19 +227,25 @@
         </table>
         </div>
 
-        <p>We can phrase the same idea through a simple geometric question: if we must pick a "standardized matrix" closest to the current momentum $m_t$ in Frobenius distance, which one wins? Under this <strong>variational projection</strong> view (written below for full-rank square matrices $m = n$; rectangular matrices generalize to the semi-orthogonal <strong>Stiefel manifold</strong>), Signum picks the nearest hypercube vertex in $\{-1, +1\}^{n \times n}$, whereas Muon picks the nearest orthogonal matrix—corresponding to steepest descent under the $\ell_\infty$ and spectral norm balls, respectively:</p>
+        <p>We can phrase the same idea through a simple geometric question: if we must pick a "standardized matrix" closest to the current momentum $m_t$ in Frobenius distance, which one wins?</p>
+        <div class="thm" id="thm-nearest-point">
+            <p class="thm-head"><span class="thm-label">Proposition 1</span>Sign functions are nearest-point projections</p>
+            <p>Under this <strong>variational projection</strong> view (written below for full-rank square matrices $m = n$; rectangular matrices generalize to the semi-orthogonal <strong>Stiefel manifold</strong>), Signum picks the nearest hypercube vertex in $\{-1, +1\}^{n \times n}$, whereas Muon picks the nearest orthogonal matrix—corresponding to steepest descent under the $\ell_\infty$ and spectral norm balls, respectively:</p>
 
-        <div id="eq-10" class="eq-block">$$\operatorname{sign}(m_t) = \arg\min_{O \in \{-1, 1\}^{n \times n}} \|m_t - O\|_F^2 \qquad \Longleftrightarrow \qquad \operatorname{msign}(m_t) = \arg\min_{O^\top O = I} \|m_t - O\|_F^2 \tag{10}$$</div>
+            <div id="eq-10" class="eq-block">$$\operatorname{sign}(m_t) = \arg\min_{O \in \{-1, 1\}^{n \times n}} \|m_t - O\|_F^2 \qquad \Longleftrightarrow \qquad \operatorname{msign}(m_t) = \arg\min_{O^\top O = I} \|m_t - O\|_F^2 \tag{10}$$</div>
+        </div>
 
-        <p>Proving the right-hand identity takes three short steps. First expand the squared Frobenius distance:</p>
+        <div class="proof">
+            <p>Proving the right-hand identity takes three short steps. First expand the squared Frobenius distance:</p>
 
-        <div id="eq-11" class="eq-block">$$\|m_t - O\|_F^2 = \|m_t\|_F^2 + \|O\|_F^2 - 2\langle m_t, O \rangle = \underbrace{\|m_t\|_F^2 + n}_{\text{independent of } O} - \, 2\operatorname{Tr}(m_t O^\top) \tag{11}$$</div>
+            <div id="eq-11" class="eq-block">$$\|m_t - O\|_F^2 = \|m_t\|_F^2 + \|O\|_F^2 - 2\langle m_t, O \rangle = \underbrace{\|m_t\|_F^2 + n}_{\text{independent of } O} - \, 2\operatorname{Tr}(m_t O^\top) \tag{11}$$</div>
 
-        <p>Minimizing distance reduces to maximizing $\operatorname{Tr}(m_t O^\top)$. Substitute $m_t = U \Sigma V^\top$ and rotate the trace via $\operatorname{Tr}(AB) = \operatorname{Tr}(BA)$:</p>
+            <p>Minimizing distance reduces to maximizing $\operatorname{Tr}(m_t O^\top)$. Substitute $m_t = U \Sigma V^\top$ and rotate the trace via $\operatorname{Tr}(AB) = \operatorname{Tr}(BA)$:</p>
 
-        <div id="eq-12" class="eq-block">$$\operatorname{Tr}(U \Sigma V^\top O^\top) = \operatorname{Tr}(\Sigma \, V^\top O^\top U) = \sum_{i=1}^n \sigma_i (V^\top O^\top U)_{i,i} \le \sum_{i=1}^n \sigma_i \tag{12}$$</div>
+            <div id="eq-12" class="eq-block">$$\operatorname{Tr}(U \Sigma V^\top O^\top) = \operatorname{Tr}(\Sigma \, V^\top O^\top U) = \sum_{i=1}^n \sigma_i (V^\top O^\top U)_{i,i} \le \sum_{i=1}^n \sigma_i \tag{12}$$</div>
 
-        <p>Because $U, V, O$ are orthogonal, their product $X := V^\top O^\top U$ is orthogonal as well, so no diagonal entry can exceed $1$. Since $\sigma_i &gt; 0$, equality holds if and only if every $X_{i,i} = 1$; unit row norms then force all off-diagonal entries to zero, giving $V^\top O^\top U = I$ and therefore $O = U V^\top$.</p>
+            <p>Because $U, V, O$ are orthogonal, their product $X := V^\top O^\top U$ is orthogonal as well, so no diagonal entry can exceed $1$. Since $\sigma_i &gt; 0$, equality holds if and only if every $X_{i,i} = 1$; unit row norms then force all off-diagonal entries to zero, giving $V^\top O^\top U = I$ and therefore $O = U V^\top$.</p>
+        </div>
 
         <h3 id="newton-schulz-iteration">Five-Step Newton-Schulz Polynomial Iteration<a class="anchor" href="#newton-schulz-iteration" aria-hidden="true">#</a></h3>
 
@@ -503,7 +512,11 @@
             <figcaption>Fig. 7. Bidirectional angular effective-LR matching. Top: dynamically rescaling unconstrained MuonWD's external learning rate (right, purple factor) to match MuonH's per-step angular displacement makes <code>MuonWD align H</code> track MuonH's loss curve almost identically. Bottom: matching MuonH back to MuonWD's angular trajectory likewise collapses <code>MuonH align WD</code> onto MuonWD. Source: Xiao et al. (2026)<a class="cite" href="#ref-17">[17]</a>.</figcaption>
         </figure>
 
-        <p>Fig. 7 settles the mechanism directly: <strong>Hyperball does not conjure free regularization; its value lies in removing weight-norm drift and annealing relaxation lag so that the external schedule maps linearly onto spherical angular velocity ($\Delta\phi_t \approx \eta_t$)</strong>. Because $\eta_t$ now drives rotation directly under <a class="eq-ref" href="#eq-29">Eq. (29)</a>, cooldown shape matters more visibly: gradual <strong>linear learning-rate decay or extended cooldowns</strong> (such as <a href="../marin/">Marin 535B</a>'s 5% terminal floor<a class="cite" href="#ref-3">[3]</a> or Xiao et al.'s <code>ELR-SD</code> schedule) consistently outperform abrupt short-cooldown WSD schedules.</p>
+        <div class="thm thm-claim">
+            <p class="thm-head"><span class="thm-label">Conclusion</span></p>
+            <p>Fig. 7 settles the mechanism directly: <strong>Hyperball does not conjure free regularization; its value lies in removing weight-norm drift and annealing relaxation lag so that the external schedule maps linearly onto spherical angular velocity ($\Delta\phi_t \approx \eta_t$)</strong>.</p>
+        </div>
+        <p>Because $\eta_t$ now drives rotation directly under <a class="eq-ref" href="#eq-29">Eq. (29)</a>, cooldown shape matters more visibly: gradual <strong>linear learning-rate decay or extended cooldowns</strong> (such as <a href="../marin/">Marin 535B</a>'s 5% terminal floor<a class="cite" href="#ref-3">[3]</a> or Xiao et al.'s <code>ELR-SD</code> schedule) consistently outperform abrupt short-cooldown WSD schedules.</p>
 
         <h3 id="distributed-infra-challenges">FSDP2 Sharding Affinity, Transpose Pitfalls, and Guardrails<a class="anchor" href="#distributed-infra-challenges" aria-hidden="true">#</a></h3>
 
@@ -575,7 +588,7 @@
             <li><a href="../?tag=LLM%20Systems">LLM Systems</a></li>
         </ul>
         <nav class="paginav">
-            <a class="prev" href="../rl-loss-gradients/"><span class="title">« Prev post</span>Loss Functions and Policy Gradients in LLM Reinforcement Learning: From REINFORCE and PPO to GRPO, GSPO, and Score Centering</a>
+            <a class="prev" href="../rl-loss-gradients/"><span class="title">« Prev</span>Loss and Policy Gradient Derivations in LLM Reinforcement Learning</a>
             <a class="next" href="../qk-norm-geometry/"><span class="title">Next post »</span>The Geometry of QK Normalization: From Softmax Stability to Hyperspheres and Linear Attention</a>
         </nav>
     </footer>
@@ -588,7 +601,7 @@
 
 <script src="../../assets/vendor/katex/katex.min.js"></script>
 <script src="../../assets/vendor/katex/contrib/auto-render.min.js"></script>
-<script src="../../assets/js/blog-post.js?v=20261222.1"></script>
-<script src="./opt-viz.js?v=20261208.14"></script>
+<script src="../../assets/js/blog-post.js?v=20261224.3"></script>
+<script src="./opt-viz.js?v=20261224.3"></script>
 </body>
 </html>

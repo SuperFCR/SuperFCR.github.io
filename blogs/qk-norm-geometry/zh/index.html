@@ -9,10 +9,10 @@
     <link rel="alternate" hreflang="en" href="https://www.falcary.com/blogs/qk-norm-geometry/">
     <link rel="alternate" hreflang="zh-CN" href="https://www.falcary.com/blogs/qk-norm-geometry/zh/">
     <link rel="alternate" hreflang="x-default" href="https://www.falcary.com/blogs/qk-norm-geometry/">
-    <link rel="icon" type="image/png" sizes="192x192" href="../../../assets/imgs/favicon.png?v=20261129.2">
-    <link rel="icon" type="image/svg+xml" href="../../../assets/imgs/logo.svg?v=20261129.2">
-    <link rel="apple-touch-icon" href="../../../assets/imgs/favicon.png?v=20261129.2">
-    <script src="../../../assets/js/analytics-init.js?v=20260906" data-measurement-id="G-E3G650ZKVZ"></script>
+    <link rel="icon" type="image/png" sizes="192x192" href="../../../assets/imgs/favicon.png?v=20261224.3">
+    <link rel="icon" type="image/svg+xml" href="../../../assets/imgs/logo.svg?v=20261224.3">
+    <link rel="apple-touch-icon" href="../../../assets/imgs/favicon.png?v=20261224.3">
+    <script src="../../../assets/js/analytics-init.js?v=20261224.3" data-measurement-id="G-E3G650ZKVZ"></script>
     <meta property="og:type" content="article">
     <meta property="og:site_name" content="冯超然">
     <meta property="og:title" content="QK 归一化的几何演进：从 Softmax 稳定、超球面流形到 Linear Attention">
@@ -22,15 +22,15 @@
     <meta name="twitter:card" content="summary_large_image">
     <link rel="preload" href="../../../assets/fonts/inter-latin.woff2" as="font" type="font/woff2" crossorigin>
     <link rel="stylesheet" href="../../../assets/vendor/katex/katex.min.css">
-    <link rel="stylesheet" href="../../../assets/css/blog.css?v=20261222.1">
-    <script src="../../../assets/js/blog-theme.js?v=20261222.1"></script>
+    <link rel="stylesheet" href="../../../assets/css/blog.css?v=20261224.3">
+    <script src="../../../assets/js/blog-theme.js?v=20261224.3"></script>
 </head>
 <body>
 
 <header lang="en">
     <nav class="nav">
         <div class="logo">
-            <a href="../../"><img class="nav-mark" src="../../../assets/imgs/logo.svg?v=20261129.2" width="26" height="26" alt="">Chaoran Feng</a>
+            <a href="../../"><img class="nav-mark" src="../../../assets/imgs/logo.svg?v=20261224.3" width="26" height="26" alt="">Chaoran Feng</a>
         </div>
         <div class="nav-right">
             <ul class="menu">
@@ -53,7 +53,7 @@
             <div class="lang-switch" role="navigation" aria-label="Language" lang="en"><a href="../">EN</a><a href="./" class="active" aria-current="page">中文</a></div>
         </div>
         <span class="post-type type-deep-dive">深入探索</span>
-        <h1 class="post-title">QK 归一化的几何演进：从 Softmax 稳定、超球面流形到 Linear Attention</h1>
+        <h1 class="post-title">QK 归一化的几何演进：从 Softmax <span class="title-phrase">稳定、</span><span class="title-phrase">超球面流形</span><span class="title-phrase">到 Linear Attention</span></h1>
         <div class="post-meta">
             <span>2026 年 11 月 27 日</span>
             <span>12 分钟阅读</span>
@@ -264,11 +264,15 @@
 
         $$\boldsymbol{S}_t = \big(\boldsymbol{I} - \beta_t \boldsymbol{k}_t \boldsymbol{k}_t^\top\big) \boldsymbol{D}_t \boldsymbol{S}_{t-1} + \beta_t \boldsymbol{k}_t \boldsymbol{v}_t^\top \tag{17}$$
 
-        <p>用线性代数拆解核心状态转移算子 $\boldsymbol{M}_t = \boldsymbol{I} - \beta_t \boldsymbol{k}_t \boldsymbol{k}_t^\top$ 的特征谱。任取向量 $\boldsymbol{u} \in \mathbb{R}^{d_k}$，分解到 $\boldsymbol{k}_t$ 方向及其正交补空间 $\boldsymbol{k}_t^\perp$ 上：</p>
+        <div class="thm" id="thm-delta-spectrum">
+            <p class="thm-head"><span class="thm-label">命题 1</span>Delta 转移算子的特征谱</p>
+            <p>用线性代数拆解核心状态转移算子 $\boldsymbol{M}_t = \boldsymbol{I} - \beta_t \boldsymbol{k}_t \boldsymbol{k}_t^\top$ 的特征谱。任取向量 $\boldsymbol{u} \in \mathbb{R}^{d_k}$，分解到 $\boldsymbol{k}_t$ 方向及其正交补空间 $\boldsymbol{k}_t^\perp$ 上：</p>
 
-        $$\boldsymbol{M}_t \boldsymbol{k}_t = \big(1 - \beta_t \|\boldsymbol{k}_t\|_2^2\big)\,\boldsymbol{k}_t, \qquad \boldsymbol{M}_t \boldsymbol{u} = \boldsymbol{u} \quad (\forall\, \boldsymbol{u} \perp \boldsymbol{k}_t) \tag{18}$$
+            $$\boldsymbol{M}_t \boldsymbol{k}_t = \big(1 - \beta_t \|\boldsymbol{k}_t\|_2^2\big)\,\boldsymbol{k}_t, \qquad \boldsymbol{M}_t \boldsymbol{u} = \boldsymbol{u} \quad (\forall\, \boldsymbol{u} \perp \boldsymbol{k}_t) \tag{18}$$
 
-        <p>可以看到，$\boldsymbol{M}_t$ 有 $d_k - 1$ 个特征值恒为 1，唯一非平凡的特征值是沿着 $\boldsymbol{k}_t$ 方向的 $\lambda = 1 - \beta_t \|\boldsymbol{k}_t\|_2^2$。要在数万步的长序列连乘 $\prod_t \boldsymbol{M}_t$ 中避免状态指数增长，必须把谱半径限制在 $|\lambda| \le 1$ 以内——这也直接给出了 <strong>$\|\boldsymbol{k}_t\|_2 = 1$</strong> 的条件。一旦满足单位模长，门控 $\beta_t \in [0, 2]$ 就对应三种清晰的几何变换：</p>
+            <p>可以看到，$\boldsymbol{M}_t$ 有 $d_k - 1$ 个特征值恒为 1，唯一非平凡的特征值是沿着 $\boldsymbol{k}_t$ 方向的 $\lambda = 1 - \beta_t \|\boldsymbol{k}_t\|_2^2$。</p>
+        </div>
+        <p>要在数万步的长序列连乘 $\prod_t \boldsymbol{M}_t$ 中避免状态指数增长，必须把谱半径限制在 $|\lambda| \le 1$ 以内——这也直接给出了 <strong>$\|\boldsymbol{k}_t\|_2 = 1$</strong> 的条件。一旦满足单位模长，门控 $\beta_t \in [0, 2]$ 就对应三种清晰的几何变换：</p>
 
         <ul>
             <li><strong>$\beta_t \in (0, 1)$（部分衰减）：</strong>沿 $\boldsymbol{k}_t$ 方向对旧记忆做按比例衰减，正交方向 $\boldsymbol{k}_t^\perp$ 保持原样。</li>
@@ -388,7 +392,7 @@
 
 <script src="../../../assets/vendor/katex/katex.min.js"></script>
 <script src="../../../assets/vendor/katex/contrib/auto-render.min.js"></script>
-<script src="../../../assets/js/blog-post.js?v=20261222.1"></script>
-<script src="../ngpt-viz.js?v=20261208.14"></script>
+<script src="../../../assets/js/blog-post.js?v=20261224.3"></script>
+<script src="../ngpt-viz.js?v=20261224.3"></script>
 </body>
 </html>
