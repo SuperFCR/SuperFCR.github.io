@@ -41,6 +41,7 @@
     --on-primary: #faf9f6;
     --code-bg: rgba(20, 25, 35, 0.045);
     --pre-bg: #1b1e24;
+    --pre-border: transparent;
     --pre-fg: #e7e5e0;
     --figure-bg: #ffffff;
     color-scheme: light;
@@ -68,6 +69,7 @@
     --on-primary: #141416;
     --code-bg: rgba(255, 255, 255, 0.065);
     --pre-bg: #0e0e11;
+    --pre-border: var(--border-strong); /* the panel is barely darker than the page */
     --pre-fg: #e5e3de;
     --figure-bg: #f4f3ef;
     color-scheme: dark;
@@ -421,10 +423,14 @@ body > header.is-scrolled {
 
 /* ---------- article (centered monograph spine on paper canvas, no modal card box) ---------- */
 .paper {
-    /* Keep prose centered. Wide objects borrow equal space on both sides. */
-    --outset: clamp(0px, 50vw - 340px - var(--gutter) - 9px, 100px);
+    /* One centred reading column. Prose, code, tables, statements and folds share its edges.
+       Figures, and anything else that does not fit, widen equally on both sides up to --wide. */
+    --wide: 880px;
+    --side: var(--gutter);
+    --measure: min(740px, 100vw - 2 * var(--side));
+    --outset: clamp(0px, 50vw - var(--measure) / 2 - var(--gutter) - 9px, (var(--wide) - var(--measure)) / 2);
     --block-gap: clamp(24px, 3vw, 34px);
-    max-width: 680px;
+    max-width: var(--measure);
     margin: 0 auto;
     padding: 0;
 }
@@ -513,19 +519,25 @@ body > header.is-scrolled {
 .toc a { color: var(--secondary); transition: color 0.15s ease; }
 .toc a:hover { color: var(--heading); }
 
-/* Desktop 3-column symmetric monograph layout: quiet left TOC + dead-center 680px prose + open right margin */
+@media (min-width: 768px) {
+    .paper { --side: 44px; } /* room for the hanging section numbers */
+}
+
+/* Desktop 3-column symmetric monograph layout: quiet left TOC + dead-center prose + open right margin */
 @media (min-width: 1160px) {
     .main:has(.paper) {
         max-width: 1440px;
     }
     .paper {
-        /* Reserve the TOC and a gap between it and the widest object. */
+        /* On a narrower desktop the column gives way before the TOC does. */
         --toc-width: 204px;
-        --outset: clamp(16px, 50vw - 340px - var(--gutter) - var(--toc-width) - 26px, 100px);
+        --toc-gap: 36px;
+        --measure: clamp(680px, 100vw - 2 * (var(--gutter) + var(--toc-width) + var(--toc-gap)), 740px);
+        --outset: clamp(16px, 50vw - var(--measure) / 2 - var(--gutter) - var(--toc-width) - 26px, (var(--wide) - var(--measure)) / 2);
         max-width: none;
         display: grid;
-        grid-template-columns: minmax(0, 1fr) 680px minmax(0, 1fr);
-        column-gap: 36px;
+        grid-template-columns: minmax(0, 1fr) var(--measure) minmax(0, 1fr);
+        column-gap: var(--toc-gap);
         align-items: start;
     }
     .post-header { grid-column: 2; grid-row: 1; min-width: 0; }
@@ -606,13 +618,14 @@ body > header.is-scrolled {
 
 /* ---------- article prose ---------- */
 .post-content {
-    font-size: 1.03rem;
-    line-height: 1.88;
+    /* Type follows the column, so a line holds the same number of characters at every width. */
+    font-size: max(1.03rem, var(--measure) / 42.3);
+    line-height: 1.82;
     color: var(--content);
     overflow-wrap: break-word;
 }
 html[lang="zh-CN"] .post-content { letter-spacing: 0.014em; }
-html[lang="en"] .post-content { line-height: 1.75; }
+html[lang="en"] .post-content { line-height: 1.72; }
 h1, h2, h3, .post-content thead th {
     text-wrap: balance;
     line-break: strict;
@@ -645,7 +658,7 @@ h1, h2, h3, .post-content thead th {
     padding-top: clamp(21px, 2.6vw, 30px);
     border-top: 1px solid var(--border);
     font-family: var(--serif);
-    font-size: 1.66rem;
+    font-size: 1.74rem;
     font-weight: 400;
     line-height: 1.3;
     letter-spacing: -0.015em;
@@ -653,7 +666,7 @@ h1, h2, h3, .post-content thead th {
 .post-content h2:first-child { margin-top: 0; padding-top: 0; border-top: 0; }
 .post-content h3 {
     margin: 1.9em 0 0.68em;
-    font-size: 1.12rem;
+    font-size: 1.19rem;
     font-weight: 600;
     line-height: 1.4;
     letter-spacing: -0.01em;
@@ -697,7 +710,7 @@ html[lang="zh-CN"] .post-content blockquote { font-style: normal; }
     background: var(--surface);
     border-left: 2.5px solid var(--primary);
     border-radius: 0 var(--radius) var(--radius) 0;
-    font-size: 0.95rem;
+    font-size: 0.96em;
 }
 .callout.callout-warn { border-left-color: #9a4a0c; }
 :root[data-theme="dark"] .callout.callout-warn { border-left-color: #e3a764; }
@@ -723,14 +736,12 @@ html[lang="zh-CN"] .post-content blockquote { font-style: normal; }
 }
 .post-content :not(pre) > code { line-height: 1.4; }
 .post-content .inline-tail { overflow-wrap: break-word; }
-.post-content > :is(figure, .table-wrap, .code-block) {
-    margin-block: var(--block-gap);
-    margin-inline: calc(-1 * var(--outset));
-}
+.post-content > :is(figure, .table-wrap, .code-block) { margin-block: var(--block-gap); }
+.post-content > :is(figure, .is-wide) { margin-inline: calc(-1 * var(--outset)); }
 /* A short caption centres under its figure; a longer one reads as a left-aligned paragraph. */
 .post-content figure figcaption {
     width: fit-content;
-    max-width: min(680px, 100%);
+    max-width: min(var(--measure), 100%);
     margin-inline: auto;
     text-align: left;
 }
@@ -742,8 +753,9 @@ html[lang="zh-CN"] .post-content blockquote { font-style: normal; }
     letter-spacing: normal;
     overflow-x: auto;
     background: var(--pre-bg);
+    border: 1px solid var(--pre-border);
     border-radius: var(--radius);
-    font-size: 0.84rem;
+    font-size: 0.875rem;
     line-height: 1.55;
 }
 .post-content pre code {
@@ -833,7 +845,7 @@ html[lang="zh-CN"] .post-content blockquote { font-style: normal; }
 @container article-table (max-width: 780px) {
     .post-content th, .post-content td { padding: 11px 10px; }
 }
-@container article-table (max-width: 680px) {
+@container article-table (max-width: 640px) {
     .post-content tbody td:first-child { max-width: 13rem; }
     .post-content table:has(thead th:nth-child(3)) { min-width: 32rem; }
     .post-content table:has(thead th:nth-child(4)) { min-width: 40rem; }
@@ -876,7 +888,7 @@ html[lang="zh-CN"] .post-content blockquote { font-style: normal; }
 .post-content figure img.is-zoomable:hover { border-color: var(--border-strong); }
 .post-content figcaption {
     margin-top: 13px;
-    font-size: 0.86rem;
+    font-size: 0.88rem;
     line-height: 1.6;
     color: var(--secondary);
 }
@@ -2972,7 +2984,7 @@ a.cite-card-title:hover {
     padding: 12px 16px;
     border-radius: 9px;
     color: var(--heading);
-    font-size: 0.95rem;
+    font-size: 0.96em;
     font-weight: 600;
     line-height: 1.5;
     list-style: none;
@@ -3187,7 +3199,7 @@ html[lang="zh-CN"] .fold-proof > summary::before { content: '证明'; }
 /* The gap sits inside the number, so both sides still grow equally and the formula stays centred. */
 .is-numbered > .katex-tag::before { content: ''; display: inline-block; width: 1em; }
 
-/* Equations wider than the column borrow the figure outset (class set by blog-post.js). */
+/* Equations wider than the column widen like figures (class set by blog-post.js). */
 .post-content .katex-display.is-wide { margin-inline: calc(-1 * var(--outset)); }
 
 @media (max-width: 1159px) {
@@ -3215,7 +3227,8 @@ html[lang="zh-CN"] .fold-proof > summary::before { content: '证明'; }
     body > header, .post-header-top, .toc, .post-footer, .footer, .anchor, .copy-btn,
     .story-controls, .ngpt-controls { display: none !important; }
     .main { padding: 0; }
-    .paper { --outset: 0px; }
+    .paper { --side: 0px; --outset: 0px; }
+    .post-content { font-size: 11pt; }
     .post-content pre { border: 1px solid var(--border-strong); white-space: pre-wrap; }
     .table-wrap, .post-content .katex-display { overflow: visible; }
     .post-content :is(h2, h3, .thm-head) { break-after: avoid; }
@@ -3228,8 +3241,8 @@ html[lang="zh-CN"] .fold-proof > summary::before { content: '证明'; }
     padding: 2px 0 2px 14px;
     border-left: 2.5px solid var(--primary);
     color: var(--secondary);
-    font-size: 0.98rem;
-    line-height: 1.58;
+    font-size: 0.97em;
+    line-height: 1.62;
 }
 
 /* Color-coded RL ratio / gating taxonomy table */

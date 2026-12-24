@@ -795,8 +795,8 @@
         });
     }
 
-    // 8e. Fit wide equations: use the figure outset, then shrink by up to 10%. Fade the cut edge of
-    //     whatever still scrolls sideways.
+    // 8e. Code, tables and equations sit in the reading column and widen like figures only when they
+    //     do not fit; equations may also shrink by up to 10%. Fade the cut edge of what still scrolls.
     if (content && typeof ResizeObserver === 'function') {
         const wide = Array.from(content.querySelectorAll('.table-wrap, .katex-display'));
         const markCut = (els) => {
@@ -814,8 +814,10 @@
         const equations = wide.filter((el) => el.matches('.katex-display'));
         const inColumn = new Set(equations.filter((el) =>
             !el.closest('li, td, figure, blockquote, .callout, .fold, .thm')));
+        const blocks = Array.from(content.querySelectorAll(':scope > .code-block > pre, :scope > .table-wrap'));
+        for (const el of blocks) inColumn.add(el);
         let fitted = [];
-        const fitEquations = () => {
+        const fitWide = () => {
             for (const el of fitted) {
                 el.classList.remove('is-wide');
                 el.style.removeProperty('--fit');
@@ -825,16 +827,17 @@
             ruler.style.cssText = 'position:absolute;width:var(--outset)';
             content.append(ruler);
             const outset = ruler.offsetWidth;
-            const sizes = equations.map((el) => [el, el.scrollWidth, el.clientWidth]);
+            const sizes = [...equations, ...blocks].map((el) => [el, el.scrollWidth, el.clientWidth]);
             ruler.remove();
             fitted = [];
             for (const [el, need, have] of sizes) {
                 if (need - have <= 1) continue;
                 const room = have + (inColumn.has(el) ? outset * 2 : 0);
                 const fit = room / need - 0.004;
-                el.classList.toggle('is-wide', room > have);
-                if (fit < 1 && fit >= 0.9) el.style.setProperty('--fit', fit.toFixed(3));
-                fitted.push(el);
+                const box = el.closest('.code-block') || el;
+                box.classList.toggle('is-wide', room > have);
+                if (box.matches('.katex-display') && fit < 1 && fit >= 0.9) box.style.setProperty('--fit', fit.toFixed(3));
+                fitted.push(box);
             }
             window.requestAnimationFrame(() => markCut(wide));
         };
@@ -843,11 +846,11 @@
         new ResizeObserver(() => {
             if (content.clientWidth === columnWidth) return;
             columnWidth = content.clientWidth;
-            if (document.fonts.status !== 'loading') fitEquations();
+            if (document.fonts.status !== 'loading') fitWide();
         }).observe(content);
-        document.fonts.addEventListener('loadingdone', fitEquations);
+        document.fonts.addEventListener('loadingdone', fitWide);
         // Equations in a closed fold have no size until it opens.
-        content.addEventListener('toggle', (event) => { if (event.target.matches('.fold')) fitEquations(); }, true);
+        content.addEventListener('toggle', (event) => { if (event.target.matches('.fold')) fitWide(); }, true);
     }
 
     // 9. Inline citation hover cards & direct source access
