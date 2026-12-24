@@ -75,6 +75,7 @@
             --text-main: #333;
             --text-sec: #666;
 
+            --nav-h: 60px;
             --radius: 12px;
             --shadow-card: 0 4px 12px rgba(0,0,0,0.05);
             --shadow-hover: 0 12px 24px -6px rgba(32, 84, 136, 0.15), 0 0 0 1px rgba(32, 84, 136, 0.1);
@@ -104,11 +105,9 @@
             box-sizing: border-box;
         }
 
-        html,
-        body {
-            max-width: 100%;
-            overflow-x: hidden;
-        }
+        /* clip, not hidden: a scroll container here would stop the top bar from sticking. */
+        html { overflow-x: clip; }
+        section[id] { scroll-margin-top: calc(var(--nav-h) + 20px); }
 
         body {
             font-family: Georgia, 'Times New Roman', serif;
@@ -120,7 +119,7 @@
             background-attachment: fixed;
             color: var(--text-main);
             margin: 0;
-            padding: 40px 0;
+            padding: 0 0 40px;
             line-height: 1.6;
         }
 
@@ -145,7 +144,7 @@
             position: relative;
             width: min(1020px, calc(100% - 32px));
             max-width: 1020px;
-            margin: 0 auto;
+            margin: 6px auto 0;
             background: var(--bg-paper);
             padding: 44px 60px;
             border-radius: 8px; 
@@ -153,14 +152,78 @@
             border: 1px solid #e1e4e8;
         }
 
-        .page-topbar {
-            position: absolute;
-            top: 14px;
-            right: 18px;
-            z-index: 20;
+        /* Top bar: same height, width and frosted look as the blog header. */
+        .site-nav {
+            position: sticky;
+            top: 0;
+            z-index: 40;
+            border-bottom: 1px solid transparent;
+            transition: background-color 0.2s ease, border-color 0.2s ease, box-shadow 0.2s ease;
+        }
+        .site-nav.is-scrolled {
+            border-bottom-color: rgba(20, 25, 35, 0.08);
+            background: rgba(255, 255, 255, 0.8);
+            -webkit-backdrop-filter: saturate(180%) blur(18px);
+            backdrop-filter: saturate(180%) blur(18px);
+            box-shadow: 0 4px 20px rgba(20, 25, 35, 0.05);
+        }
+        .site-nav-inner {
+            display: flex;
+            align-items: center;
+            gap: 24px;
+            width: min(1020px, calc(100% - 32px));
+            height: var(--nav-h);
+            margin: 0 auto;
+        }
+        .site-nav a:not(.language-option) {
+            border-bottom: 0;
+            background: none;
+        }
+        .site-brand {
+            display: inline-flex;
+            align-items: center;
+            gap: 9px;
+            margin-right: auto;
+            color: var(--accent);
+            font-size: 1.1rem;
+            white-space: nowrap;
+        }
+        .site-brand img { display: block; border-radius: 4px; }
+        /* The name joins the logo once the large heading has scrolled away. */
+        .site-brand-name {
+            opacity: 0;
+            transform: translateY(4px);
+            transition: opacity 0.2s ease, transform 0.2s ease;
+        }
+        .site-nav.shows-name .site-brand-name { opacity: 1; transform: none; }
+        .site-links {
+            display: flex;
+            align-items: center;
+            gap: 22px;
+            font-family: 'Inter', 'PingFang SC', 'Microsoft YaHei', sans-serif;
+            font-size: 0.9rem;
+            font-weight: 500;
+        }
+        .site-links a {
+            padding: 6px 0;
+            color: #475569;
+            white-space: nowrap;
+        }
+        .site-links a:hover { color: var(--primary); }
+        .site-links a[aria-current] {
+            color: var(--accent);
+            box-shadow: inset 0 -1.5px 0 currentColor;
+        }
+        .site-tools {
             display: flex;
             align-items: center;
             gap: 8px;
+        }
+        a:focus-visible,
+        button:focus-visible {
+            outline: 2px solid var(--primary);
+            outline-offset: 3px;
+            border-radius: 4px;
         }
         .theme-toggle {
             display: inline-grid;
@@ -245,7 +308,7 @@
             font-size: 2.8rem;
             font-weight: normal;
             color: var(--accent);
-            margin-bottom: 10px;
+            margin: 0 0 10px;
             letter-spacing: -0.5px;
             line-height: 1.1;
         }
@@ -414,12 +477,7 @@
             letter-spacing: normal;
             text-align: left;
             text-wrap: pretty;
-            transition: all 0.3s;
             margin-top: 10px;
-        }
-        .bio-text-box:hover {
-            border-color: #dbeafe;
-            box-shadow: 0 4px 12px rgba(0,0,0,0.03);
         }
         .bio-email {
             font-family: inherit;
@@ -469,8 +527,9 @@
             border-radius: 7px;
             background: #fff;
             color: var(--primary);
-            font-family: inherit;
-            font-size: 0.92rem;
+            font-family: 'Inter', sans-serif;
+            font-size: 0.86rem;
+            font-weight: 500;
             line-height: 1.4;
             cursor: pointer;
             transition: color 0.2s ease, background-color 0.2s ease, border-color 0.2s ease;
@@ -520,16 +579,9 @@
             border: 1px solid #eaecf0;
             border-radius: var(--radius);
             position: relative;
-            transition: border-color 0.38s ease, box-shadow 0.38s ease, background-color 0.38s ease, transform 0.38s ease;
             align-items: stretch; 
         }
 
-        .paper-card:hover {
-            border-color: rgba(32, 84, 136, 0.32); 
-            transform: translateY(-1px);  
-            box-shadow: 0 10px 22px -12px rgba(32, 84, 136, 0.24), 0 0 0 1px rgba(32, 84, 136, 0.05);
-            background: #fbfdff; 
-        }
 
         .paper-img {
             width: 220px;
@@ -538,13 +590,16 @@
             background: #fff;
             border-radius: 6px;
             border: 1px solid #f0f0f0;
-            flex-shrink: 0;
-            transition: border-color 0.38s ease, filter 0.38s ease;
+            transition: border-color 0.2s ease;
         }
-        .paper-card:hover .paper-img {
-            border-color: #dbe3ef;
-            filter: saturate(1.02);
+        .paper-figure {
+            flex: 0 0 auto;
+            align-self: flex-start;
+            border-bottom: 0 !important;
+            line-height: 0;
         }
+        .paper-figure:hover { background: none; }
+        a.paper-figure:hover .paper-img { border-color: var(--primary); }
 
         .paper-content { 
             flex: 1; 
@@ -567,10 +622,11 @@
             border-bottom: none !important;
             transition: color 0.2s;
         }
-        .paper-card:hover .paper-title { color: var(--primary); }
+        a.paper-title:hover,
+        .paper-card:has(a.paper-figure:hover) .paper-title { background: none; color: var(--primary); }
 
         .paper-authors { font-size: 0.95rem; color: var(--text-sec); margin-bottom: 6px; }
-        .paper-desc { font-size: 0.9rem; color: #b91c1c; font-style: italic; margin-bottom: 12px; text-wrap: pretty; }
+        .paper-desc { font-size: 0.93rem; color: #374151; margin-bottom: 12px; line-height: 1.55; text-wrap: pretty; }
 
         .tag-row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
         .badge {
@@ -639,7 +695,7 @@
         .blog-type.type-tutorial    { --type: #146c50; }
         .blog-type.type-paper-notes { --type: #6237a0; }
         .blog-type.type-tool        { --type: #0e6b74; }
-        .blog-date { color: #94a3b8; font-size: 0.75rem; white-space: nowrap; }
+        .blog-date { color: #64748b; font-size: 0.75rem; white-space: nowrap; }
         .blog-card-title {
             display: -webkit-box;
             -webkit-box-orient: vertical;
@@ -652,6 +708,7 @@
             text-wrap: pretty;
         }
         .blog-card:hover .blog-card-title { color: var(--primary); }
+        .paper-more { margin: 16px 0 0; text-align: center; }
         .blog-more {
             margin: 10px 0 0;
             font-family: 'Inter', sans-serif;
@@ -664,11 +721,8 @@
             margin-bottom: 8px;
             font-size: 1rem;
             align-items: baseline;
-            transition: transform 0.2s;
         }
         .news-item:last-child { margin-bottom: 0; }
-        .news-item:hover { transform: translateX(4px); }
-        
         .news-date {
             font-family: 'Inter', monospace;
             background: #f1f5f9;
@@ -721,23 +775,6 @@
             background: var(--primary);
             box-shadow: 0 0 0 4px rgba(32, 84, 136, 0.09);
             flex: 0 0 auto;
-            transform-origin: center;
-            animation: research-pulse 2.8s ease-in-out infinite;
-        }
-        .research-topic:nth-child(2)::before { animation-delay: 0.45s; }
-        .research-topic:nth-child(3)::before { animation-delay: 0.9s; }
-
-        @keyframes research-pulse {
-            0%, 100% {
-                opacity: 0.72;
-                transform: scale(0.92);
-                box-shadow: 0 0 0 3px rgba(32, 84, 136, 0.09);
-            }
-            50% {
-                opacity: 1;
-                transform: scale(1.12);
-                box-shadow: 0 0 0 7px rgba(32, 84, 136, 0);
-            }
         }
 
         .education-list {
@@ -760,7 +797,6 @@
             border-radius: 10px;
             background: linear-gradient(110deg, #f7faff 0%, #ffffff 62%);
             box-shadow: 0 1px 2px rgba(15, 23, 42, 0.025);
-            transition: transform 0.2s ease, border-color 0.2s ease, box-shadow 0.2s ease;
         }
         .education-item::before {
             content: '';
@@ -768,11 +804,6 @@
             inset: 0 auto 0 0;
             width: 4px;
             background: linear-gradient(180deg, var(--primary), #6b8fb5);
-        }
-        .education-item:hover {
-            transform: translateX(3px);
-            border-color: #cfdeed;
-            box-shadow: 0 5px 14px rgba(32, 84, 136, 0.07);
         }
         .education-period {
             display: inline-flex;
@@ -834,7 +865,6 @@
             border-radius: 10px;
             background: linear-gradient(110deg, #fffaf1 0%, #ffffff 58%);
             box-shadow: 0 1px 2px rgba(15, 23, 42, 0.025);
-            transition: transform 0.2s ease, border-color 0.2s ease, box-shadow 0.2s ease;
         }
         .award-item::before {
             content: '';
@@ -842,11 +872,6 @@
             inset: 0 auto 0 0;
             width: 4px;
             background: linear-gradient(180deg, #d49a2f, #efc66d);
-        }
-        .award-item:hover {
-            transform: translateX(3px);
-            border-color: #e5d5b5;
-            box-shadow: 0 5px 14px rgba(142, 102, 30, 0.07);
         }
         .award-date {
             display: inline-flex;
@@ -885,15 +910,8 @@
             border: 1px solid #eaecf0;
             border-radius: var(--radius);
             padding: 12px 14px;
-            transition: all 0.25s ease;
         }
 
-        .experience-card:hover {
-            border-color: var(--primary);
-            transform: translateY(-2px);
-            box-shadow: var(--shadow-card);
-            background: #fafcff;
-        }
 
         .experience-logo {
             width: 54px;
@@ -949,7 +967,7 @@
 
         .section-note {
             margin: 0 0 10px;
-            color: #777;
+            color: #64748b;
             font-family: 'Inter', sans-serif;
             font-size: 0.9rem;
             line-height: 1.35;
@@ -1009,6 +1027,14 @@
             border-color: #262932;
             box-shadow: 0 10px 40px rgba(0, 0, 0, 0.45);
         }
+        :root[data-theme="dark"] .site-nav.is-scrolled {
+            border-bottom-color: rgba(255, 255, 255, 0.09);
+            background: rgba(19, 20, 24, 0.78);
+            box-shadow: 0 6px 24px rgba(0, 0, 0, 0.34);
+        }
+        :root[data-theme="dark"] .site-links a { color: #a7adb8; }
+        :root[data-theme="dark"] .site-links a:hover { color: var(--primary); }
+        :root[data-theme="dark"] .site-links a[aria-current] { color: var(--accent); }
         :root[data-theme="dark"] .theme-toggle,
         :root[data-theme="dark"] .language-switcher {
             border-color: #2c313c;
@@ -1095,10 +1121,6 @@
             border-color: #2a2e38;
             color: #d4d2cc;
         }
-        :root[data-theme="dark"] .bio-text-box:hover {
-            border-color: rgba(130, 173, 217, 0.35);
-            box-shadow: 0 6px 16px rgba(0, 0, 0, 0.28);
-        }
         :root[data-theme="dark"] h2 {
             border-bottom-color: #262932;
         }
@@ -1120,10 +1142,6 @@
         }
         :root[data-theme="dark"] .education-item::before {
             background: linear-gradient(180deg, #82add9, #4a6f96);
-        }
-        :root[data-theme="dark"] .education-item:hover {
-            border-color: #3a475c;
-            box-shadow: 0 6px 16px rgba(0, 0, 0, 0.34);
         }
         :root[data-theme="dark"] .education-period {
             border-color: #313d4f;
@@ -1163,23 +1181,15 @@
             background: #1b1d22;
             border-color: #272a33;
         }
-        :root[data-theme="dark"] .paper-card:hover {
-            border-color: rgba(130, 173, 217, 0.38);
-            background: #20232a;
-            box-shadow: 0 12px 24px -12px rgba(0, 0, 0, 0.6), 0 0 0 1px rgba(130, 173, 217, 0.10);
-        }
         :root[data-theme="dark"] .paper-img {
             background: #f4f3ef;
             border-color: #2f333e;
-        }
-        :root[data-theme="dark"] .paper-card:hover .paper-img {
-            border-color: #475569;
         }
         :root[data-theme="dark"] .paper-title {
             color: #efede8;
         }
         :root[data-theme="dark"] .paper-desc {
-            color: #f08a8a;
+            color: #c3c7cf;
         }
         :root[data-theme="dark"] .badge-venue {
             background: #273447;
@@ -1217,10 +1227,6 @@
             background: #1b1d22;
             border-color: #272a33;
         }
-        :root[data-theme="dark"] .experience-card:hover {
-            border-color: var(--primary);
-            background: #20232a;
-        }
         :root[data-theme="dark"] .experience-logo {
             border-color: #2f333e;
             background: #f4f3ef;
@@ -1243,10 +1249,6 @@
         }
         :root[data-theme="dark"] .award-item::before {
             background: linear-gradient(180deg, #d49a2f, #9c7222);
-        }
-        :root[data-theme="dark"] .award-item:hover {
-            border-color: #54472c;
-            box-shadow: 0 6px 16px rgba(0, 0, 0, 0.34);
         }
         :root[data-theme="dark"] .award-date {
             border-color: #4f4228;
@@ -1273,8 +1275,7 @@
             border-radius: 6px;
         }
 
-        html[lang="zh-CN"] .role-info,
-        html[lang="zh-CN"] .paper-desc {
+        html[lang="zh-CN"] .role-info {
             font-style: normal;
         }
         html[lang="zh-CN"] .bio-text-box,
@@ -1303,18 +1304,15 @@
                 max-width: 100%;
                 min-height: 100vh;
                 margin: 0;
-                padding: 28px 18px;
+                padding: 14px 18px 28px;
                 border: 0;
                 border-radius: 0;
             }
-            .page-topbar {
-                position: static;
-                display: flex;
-                justify-content: flex-end;
-                align-items: center;
-                gap: 8px;
-                margin: -10px 0 8px;
-            }
+            :root { --nav-h: 54px; }
+            .site-nav { background: var(--bg-paper); }
+            .site-nav-inner { gap: 14px; width: calc(100% - 36px); }
+            .site-brand-name, .site-links .is-wide-only { display: none; }
+            .site-links { gap: 16px; font-size: 0.88rem; }
             .header-top {
                 flex-direction: column-reverse;
                 align-items: flex-start;
@@ -1385,6 +1383,7 @@
             .blog-grid { grid-template-columns: 1fr; gap: 12px; }
             .social-icon svg { width: 16px; height: 16px; }
             .paper-card { flex-direction: column-reverse; }
+            .paper-figure { width: 100%; }
             .paper-img { width: 100%; height: auto; }
             .education-item {
                 grid-template-columns: 1fr;
@@ -1488,6 +1487,20 @@
             }
         }
 
+        @media (max-width: 379px) {
+            .site-nav-inner { gap: 10px; }
+            .site-links { gap: 12px; }
+            .site-tools { gap: 6px; }
+        }
+        @media (max-width: 339px) {
+            .site-brand { display: none; }
+            .site-links { margin-right: auto; }
+        }
+
+        @media (prefers-reduced-motion: no-preference) {
+            html { scroll-behavior: smooth; }
+        }
+
         @media (prefers-reduced-motion: reduce) {
             *, *::before, *::after {
                 animation-duration: 0.001ms !important;
@@ -1496,12 +1509,9 @@
                 transition-duration: 0.001ms !important;
             }
 
-            .paper-card:hover,
-            .paper-card:hover .paper-img,
-            .news-item:hover,
             .social-icon:hover,
             .social-icon[aria-expanded="true"],
-            .experience-card:hover {
+            .blog-card:hover {
                 transform: none !important;
             }
         }
@@ -1510,26 +1520,38 @@
 
 <body>
 
-<div class="container">
-
-    <div class="page-topbar">
-        <button id="theme-toggle" class="theme-toggle" type="button" title="切换浅色/深色模式" aria-label="切换浅色/深色模式" aria-pressed="false">
-            <svg class="moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
-            <svg class="sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="5"/><path d="M12 1v2M12 21v2M4.22 4.22l1.42 1.42M18.36 18.36l1.42 1.42M1 12h2M21 12h2M4.22 19.78l1.42-1.42M18.36 5.64l1.42-1.42"/></svg>
-        </button>
-        <nav class="language-switcher" aria-label="语言切换">
-            <a href="./index.html" hreflang="en" lang="en" class="language-option" data-analytics-event="language_switch" data-analytics-channel="en">EN</a>
-            <a href="./zh/index.html" hreflang="zh-CN" lang="zh-CN" class="language-option is-active" aria-current="page" data-analytics-event="language_switch" data-analytics-channel="zh-CN">中文</a>
+<header class="site-nav">
+    <div class="site-nav-inner">
+        <a class="site-brand" href="zh/#top" data-page-link aria-label="回到顶部"><img src="assets/imgs/logo.svg?v=20261121.4" width="22" height="22" alt=""><span class="site-brand-name">Chaoran Feng</span></a>
+        <nav class="site-links" aria-label="页内导航">
+            <a href="zh/#research-papers" data-page-link>论文</a>
+            <a href="zh/#projects" data-page-link>项目</a>
+            <a href="zh/#experience" data-page-link class="is-wide-only">经历</a>
+            <a href="./blogs/" data-analytics-event="profile_link_click" data-analytics-channel="blog">博客</a>
         </nav>
+        <div class="site-tools">
+            <button id="theme-toggle" class="theme-toggle" type="button" title="切换浅色/深色模式" aria-label="切换浅色/深色模式" aria-pressed="false">
+                <svg class="moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
+                <svg class="sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="5"/><path d="M12 1v2M12 21v2M4.22 4.22l1.42 1.42M18.36 18.36l1.42 1.42M1 12h2M21 12h2M4.22 19.78l1.42-1.42M18.36 5.64l1.42-1.42"/></svg>
+            </button>
+            <nav class="language-switcher" aria-label="语言切换">
+                <a href="./" hreflang="en" lang="en" class="language-option" data-analytics-event="language_switch" data-analytics-channel="en">EN</a>
+                <a href="./zh/" hreflang="zh-CN" lang="zh-CN" class="language-option is-active" aria-current="page" data-analytics-event="language_switch" data-analytics-channel="zh-CN">中文</a>
+            </nav>
+        </div>
     </div>
+</header>
+
+<div class="container">
+<main>
 
     <!-- Header -->
     <header>
         <div class="header-top">
             <div class="header-info">
-                <div class="name-title">
+                <h1 class="name-title">
                     <span class="name-chinese name-chinese-primary">冯超然</span><span class="name-english-secondary" lang="en">（Chaoran Feng）</span>
-                </div>
+                </h1>
                 <div class="role-info">
                     <span class="role-title">博士研究生</span><span class="role-divider" aria-hidden="true">|</span><span class="role-school">北京大学·信息工程学院</span><span class="role-university">北京大学</span>
                 </div>
@@ -1543,7 +1565,8 @@
                         中国深圳
                     </span>
                     <span class="location-time-divider" aria-hidden="true">•</span>
-                    <span class="location-time-item">
+                    <span class="location-time-item" title="当地时间">
+                        <span class="social-label">当地时间</span>
                         <svg class="location-time-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
                             <circle cx="12" cy="12" r="9"></circle>
                             <path d="M12 7v5l3 2"></path>
@@ -1582,7 +1605,7 @@
     <!-- Research Interests -->
     <section class="research-section">
         <h2 data-section-id="research">🔬 研究方向</h2>
-        <p class="research-intro">我就读于北京大学信息工程学院（硕博连读），博士阶段在 <a href="https://github.com/DAGroup-PKU">DAGroup</a> 师从<a href="https://zhoudaquan.github.io/homepage.io/index.html">周大权教授</a>，硕士阶段在 <a href="https://yuanli2333.github.io/">YuanGroup</a> 师从<a href="https://yuanli2333.github.io/">袁粒教授</a>与<a href="https://scholar.google.com/citations?user=fn6hJx0AAAAJ&amp;hl=en">田永鸿教授</a>。我的研究立足于三维视觉、视频与多模态生成及世界模型，通过奖励建模与后训练 RL 提升几何与物理一致性；在此基础上，正进一步探索以可验证环境反馈驱动的 Agentic AI，涵盖 Coding Agents 以及面向数字与物理交互的 CUA/RUA：</p>
+        <p class="research-intro">我就读于北京大学信息工程学院（硕博连读），博士阶段在 <a target="_blank" rel="noopener noreferrer" href="https://github.com/DAGroup-PKU">DAGroup</a> 师从<a target="_blank" rel="noopener noreferrer" href="https://zhoudaquan.github.io/homepage.io/index.html">周大权教授</a>，硕士阶段在 <a target="_blank" rel="noopener noreferrer" href="https://yuanli2333.github.io/">YuanGroup</a> 师从<a target="_blank" rel="noopener noreferrer" href="https://yuanli2333.github.io/">袁粒教授</a>与<a target="_blank" rel="noopener noreferrer" href="https://scholar.google.com/citations?user=fn6hJx0AAAAJ&amp;hl=en">田永鸿教授</a>。我的研究立足于三维视觉、视频与多模态生成及世界模型，通过奖励建模与后训练 RL 提升几何与物理一致性；在此基础上，正进一步探索以可验证环境反馈驱动的 Agentic AI，涵盖 Coding Agents 以及面向数字与物理交互的 CUA/RUA：</p>
         <ul class="research-topics">
             <li class="research-topic">Coding Agents 与 CUA/RUA</li>
             <li class="research-topic">后训练 RL 与奖励建模</li>
@@ -1597,14 +1620,14 @@
             <li class="education-item">
                 <span class="education-period">2024–2029</span>
                 <span class="education-detail">
-                    <span class="education-main"><strong>博士研究生（硕博连读）</strong>，计算机科学与技术专业，信息工程学院，<a href="https://www.pku.edu.cn/">北京大学</a>。</span>
-                    <span class="education-note">博士导师：<a href="https://zhoudaquan.github.io/homepage.io/index.html">周大权教授</a>；硕士导师：<a href="https://yuanli2333.github.io/">袁粒教授</a>、<a href="https://scholar.google.com/citations?user=fn6hJx0AAAAJ&hl=en">田永鸿教授</a>。</span>
+                    <span class="education-main"><strong>博士研究生（硕博连读）</strong>，计算机科学与技术专业，信息工程学院，<a target="_blank" rel="noopener noreferrer" href="https://www.pku.edu.cn/">北京大学</a>。</span>
+                    <span class="education-note">博士导师：<a target="_blank" rel="noopener noreferrer" href="https://zhoudaquan.github.io/homepage.io/index.html">周大权教授</a>；硕士导师：<a target="_blank" rel="noopener noreferrer" href="https://yuanli2333.github.io/">袁粒教授</a>、<a target="_blank" rel="noopener noreferrer" href="https://scholar.google.com/citations?user=fn6hJx0AAAAJ&hl=en">田永鸿教授</a>。</span>
                 </span>
             </li>
             <li class="education-item">
                 <span class="education-period">2020–2024</span>
                 <span class="education-detail">
-                    <span class="education-main"><strong>工学学士</strong>，人工智能专业，未来技术学院，<a href="https://www.dlut.edu.cn/">大连理工大学</a>。</span>
+                    <span class="education-main"><strong>工学学士</strong>，人工智能专业，未来技术学院，<a target="_blank" rel="noopener noreferrer" href="https://www.dlut.edu.cn/">大连理工大学</a>。</span>
                 </span>
             </li>
         </ul>
@@ -1619,7 +1642,7 @@
                 <span class="news-date">[2026-07]</span>
                 <span>
                     🔥 
-                    我们发布了面向具身智能的大规模 MoE 视频基础模型 <a href="https://arxiv.org/abs/2607.07675">LingBot-Video</a>，并通过后训练奖励与强化学习进行对齐。
+                    我们发布了面向具身智能的大规模 MoE 视频基础模型 <a target="_blank" rel="noopener noreferrer" href="https://arxiv.org/abs/2607.07675">LingBot-Video</a>，并通过后训练奖励与强化学习进行对齐。
                 </span>
             </li>
             <li class="news-item">
@@ -1633,42 +1656,42 @@
                 <span class="news-date">[2025-11]</span>
                 <span>
                     
-                    两篇论文被 <i>AAAI 2026</i> 接收：<a href="https://arxiv.org/abs/2503.23162">NeuralGS</a> 与 <a href="https://arxiv.org/abs/2412.15321">Next Patch Prediction</a>。
+                    两篇论文被 <i>AAAI 2026</i> 接收：<a target="_blank" rel="noopener noreferrer" href="https://arxiv.org/abs/2503.23162">NeuralGS</a> 与 <a target="_blank" rel="noopener noreferrer" href="https://arxiv.org/abs/2412.15321">Next Patch Prediction</a>。
                 </span>
             </li>
             <li class="news-item">
                 <span class="news-date">[2025-09]</span>
                 <span>
                     
-                    论文 <a href="https://arxiv.org/abs/2505.15287">GS2E</a> 被 <i>NeurIPS 2025</i> 接收。
+                    论文 <a target="_blank" rel="noopener noreferrer" href="https://arxiv.org/abs/2505.15287">GS2E</a> 被 <i>NeurIPS 2025</i> 接收。
                 </span>
             </li>
             <li class="news-item">
                 <span class="news-date">[2025-07]</span>
                 <span>
                     
-                    论文 <a href="https://arxiv.org/abs/2508.09912">E-4DGS</a> 被 <i>ACM MM 2025</i> 接收。
+                    论文 <a target="_blank" rel="noopener noreferrer" href="https://arxiv.org/abs/2508.09912">E-4DGS</a> 被 <i>ACM MM 2025</i> 接收。
                 </span>
             </li>
             <li class="news-item">
                 <span class="news-date">[2025-06]</span>
                 <span>
                     
-                    两篇论文被 <i>ICCV 2025</i> 接收：<a href="https://arxiv.org/abs/2405.20224">EvaGaussians</a> 与 <a href="https://iccv.thecvf.com/virtual/2025/poster/2554">Tune-Your-Style</a>。
+                    两篇论文被 <i>ICCV 2025</i> 接收：<a target="_blank" rel="noopener noreferrer" href="https://arxiv.org/abs/2405.20224">EvaGaussians</a> 与 <a target="_blank" rel="noopener noreferrer" href="https://iccv.thecvf.com/virtual/2025/poster/2554">Tune-Your-Style</a>。
                 </span>
             </li>
             <li class="news-item">
                 <span class="news-date">[2025-03]</span>
                 <span>
                     🔥 
-                    我们发布了 <a href="https://arxiv.org/abs/2503.23162">NeuralGS</a>，通过多个轻量 MLP 的神经场表征紧凑编码三维高斯属性。
+                    我们发布了 <a target="_blank" rel="noopener noreferrer" href="https://arxiv.org/abs/2503.23162">NeuralGS</a>，通过多个轻量 MLP 的神经场表征紧凑编码三维高斯属性。
                 </span>
             </li>
             <li class="news-item">
                 <span class="news-date">[2025-01]</span>
                 <span>
                     🔥 
-                    我们发布了 <a href="https://arxiv.org/abs/2501.02807">AE-NeRF</a>，面向位姿噪声与大尺度无界场景中的事件流三维重建。
+                    我们发布了 <a target="_blank" rel="noopener noreferrer" href="https://arxiv.org/abs/2501.02807">AE-NeRF</a>，面向位姿噪声与大尺度无界场景中的事件流三维重建。
                 </span>
             </li>
             <li class="news-item">
@@ -1682,7 +1705,7 @@
                 <span class="news-date">[2024-05]</span>
                 <span>
                     🔥 
-                    我们发布了 <a href="https://arxiv.org/abs/2405.20224">EvaGaussians</a>，首次利用稀疏 RGB 帧与事件流重建清晰静态三维场景。
+                    我们发布了 <a target="_blank" rel="noopener noreferrer" href="https://arxiv.org/abs/2405.20224">EvaGaussians</a>，首次利用稀疏 RGB 帧与事件流重建清晰静态三维场景。
                 </span>
             </li>
         </ul>
@@ -1722,7 +1745,7 @@
             <div class="project-group" data-research-area="multimodal_generation" role="group" aria-label="多模态生成">
                 <div class="paper-card" data-content-id="style_grpo" data-research-area="multimodal_generation" data-selected="true">
                     <div class="paper-content">
-                        <a href="./assets/files/StyleGRPO.pdf" class="paper-title" data-resource-type="Paper">🎨 Style-GRPO: Semantic-Aware Preference Optimization for Image Style Transfer Guided by Reward Modeling</a>
+                        <a href="./assets/files/StyleGRPO.pdf" class="paper-title" target="_blank" rel="noopener noreferrer" data-resource-type="Paper">🎨 Style-GRPO: Semantic-Aware Preference Optimization for Image Style Transfer Guided by Reward Modeling</a>
                         <div class="paper-authors"><u><b>Chaoran Feng<sup>*,#</sup></b></u>, Jianbin Zhao*, Miao Yu*, Yingtao Li, Zhenyu Tang, Wangbo Yu, Yian Zhao, Xiaomin Li, Li Yuan†, Yonghong Tian†</div>
                         <div class="paper-desc">一种由奖励建模引导、基于语义感知偏好优化的图像风格迁移框架。</div>
                         <div class="tag-row">
@@ -1732,11 +1755,11 @@
                             </a>
                         </div>
                     </div>
-                    <img class="paper-img" src="./assets/thumbs/Pipeline_stylegrpo-7b8fa6068e.webp" width="880" height="313" alt="项目示意图" loading="lazy">
+                    <a class="paper-figure" href="./assets/files/StyleGRPO.pdf" target="_blank" rel="noopener noreferrer" tabindex="-1" aria-hidden="true" data-resource-type="Paper"><img class="paper-img" src="./assets/thumbs/Pipeline_stylegrpo-7b8fa6068e.webp" width="880" height="313" alt="" loading="lazy"></a>
                 </div>
                 <div class="paper-card" data-content-id="enhancing_spatial_understanding_in_image_generation_via_reward_modeling" data-research-area="multimodal_generation" data-selected="true">
                     <div class="paper-content">
-                        <a href="https://arxiv.org/abs/2602.24233" class="paper-title" data-resource-type="Paper">👹 Enhancing Spatial Understanding in Image Generation via Reward Modeling</a>
+                        <a href="https://arxiv.org/abs/2602.24233" class="paper-title" target="_blank" rel="noopener noreferrer" data-resource-type="Paper">👹 Enhancing Spatial Understanding in Image Generation via Reward Modeling</a>
                         <div class="paper-authors">Zhenyu Tang*, <u><b>Chaoran Feng<sup>*</sup></b></u>, Yufan Deng, Jie Wu, Xiaojie Li, Rui Wang, Yunpeng Chen, Daquan Zhou</div>
                         <div class="paper-desc">一种通过奖励建模增强图像生成空间理解能力的框架。</div>
                         <div class="tag-row">
@@ -1752,11 +1775,11 @@
                             </a>
                         </div>
                     </div>
-                    <img class="paper-img" src="./assets/thumbs/Pipeline_spatialt2i-7785a446cf.webp" width="880" height="473" alt="项目示意图" loading="lazy">
+                    <a class="paper-figure" href="https://arxiv.org/abs/2602.24233" target="_blank" rel="noopener noreferrer" tabindex="-1" aria-hidden="true" data-resource-type="Paper"><img class="paper-img" src="./assets/thumbs/Pipeline_spatialt2i-7785a446cf.webp" width="880" height="473" alt="" loading="lazy"></a>
                 </div>
                 <div class="paper-card" data-content-id="wise" data-research-area="multimodal_generation" data-selected="false">
                     <div class="paper-content">
-                        <a href="https://arxiv.org/abs/2503.07265" class="paper-title" data-resource-type="Paper">🍟 WISE: A World Knowledge-Informed Semantic Evaluation for Text-to-Image Generation</a>
+                        <a href="https://arxiv.org/abs/2503.07265" class="paper-title" target="_blank" rel="noopener noreferrer" data-resource-type="Paper">🍟 WISE: A World Knowledge-Informed Semantic Evaluation for Text-to-Image Generation</a>
                         <div class="paper-authors">Yuwei Niu, Munan Ning, Mengren Zheng, Weiyang Jin, Bin Lin, Peng Jin, Jiaqi Liao, <u><b>Chaoran Feng</b></u>, Fanqing Meng, Kunpeng Ning, Bin Zhu, Li Yuan</div>
                         <div class="paper-desc">首个面向文生图模型世界知识语义理解的评测基准，包含 1,000 条提示词，覆盖文化常识、时空推理与自然科学。</div>
                         <div class="tag-row">
@@ -1769,13 +1792,13 @@
                             </a>
                         </div>
                     </div>
-                    <img class="paper-img" src="./assets/thumbs/Pipeline_wise-ae1a7d7338.webp" width="880" height="495" alt="项目示意图" loading="lazy">
+                    <a class="paper-figure" href="https://arxiv.org/abs/2503.07265" target="_blank" rel="noopener noreferrer" tabindex="-1" aria-hidden="true" data-resource-type="Paper"><img class="paper-img" src="./assets/thumbs/Pipeline_wise-ae1a7d7338.webp" width="880" height="495" alt="" loading="lazy"></a>
                 </div>
             </div>
             <div class="project-group" data-research-area="3d_vision" role="group" aria-label="Physical AI">
                 <div class="paper-card" data-content-id="worldcrafter" data-research-area="3d_vision" data-selected="true">
                     <div class="paper-content">
-                        <a href="https://arxiv.org/abs/2609.24984" class="paper-title" data-resource-type="Paper">🌍 WorldCrafter: Consistent Video World Model with Implicit 3D-aware Memory</a>
+                        <a href="https://arxiv.org/abs/2609.24984" class="paper-title" target="_blank" rel="noopener noreferrer" data-resource-type="Paper">🌍 WorldCrafter: Consistent Video World Model with Implicit 3D-aware Memory</a>
                         <div class="paper-authors">Wangbo Yu*, Kunhao Liu*, Wenbo Hu†, Shenghai Yuan, <u><b>Chaoran Feng</b></u>, Haiyang Zhou, Yukun Huang, Yiran Wang, Wang Zhao, Yingmin Luo, Ying Shan</div>
                         <div class="paper-desc">一种具有可按相机视角查询的隐式三维记忆的视频世界模型，可从单张图像或文本提示出发，在相机控制下持续探索场景，并保持跨视角与长时序一致性。</div>
                         <div class="tag-row">
@@ -1794,11 +1817,11 @@
                             </a>
                         </div>
                     </div>
-                    <img class="paper-img" src="./assets/thumbs/Pipeline_worldcrafter-d9e07ebe0b.webp" width="880" height="495" alt="项目示意图" loading="lazy">
+                    <a class="paper-figure" href="https://arxiv.org/abs/2609.24984" target="_blank" rel="noopener noreferrer" tabindex="-1" aria-hidden="true" data-resource-type="Paper"><img class="paper-img" src="./assets/thumbs/Pipeline_worldcrafter-d9e07ebe0b.webp" width="880" height="495" alt="" loading="lazy"></a>
                 </div>
                 <div class="paper-card" data-content-id="ea3d" data-research-area="3d_vision" data-selected="true">
                     <div class="paper-content">
-                        <a href="https://proceedings.iclr.cc/paper_files/paper/2026/hash/959f70ee50044bed305e48e3484005a7-Abstract-Conference.html" class="paper-title" data-resource-type="Paper">👾 EA3D: Event-Augmented 3D Diffusion for Generalizable Novel View Synthesis</a>
+                        <a href="https://proceedings.iclr.cc/paper_files/paper/2026/hash/959f70ee50044bed305e48e3484005a7-Abstract-Conference.html" class="paper-title" target="_blank" rel="noopener noreferrer" data-resource-type="Paper">👾 EA3D: Event-Augmented 3D Diffusion for Generalizable Novel View Synthesis</a>
                         <div class="paper-authors">Wangbo Yu*, <u><b>Chaoran Feng<sup>*</sup></b></u>, Jianing Li, Aofan Zhang, Zhenyu Tang, Mingyi Guo, Wei Zhang, Zhengyu Ma, Li Yuan†, Yonghong Tian†</div>
                         <div class="paper-desc">一种事件增强的三维扩散框架，可根据事件流与稀疏 RGB 输入实现具有泛化能力的新视角合成。</div>
                         <div class="tag-row">
@@ -1808,11 +1831,11 @@
                             </a>
                         </div>
                     </div>
-                    <img class="paper-img" src="./assets/thumbs/Pipeline_ea3d-7b235469cb.webp" width="880" height="424" alt="项目示意图" loading="lazy">
+                    <a class="paper-figure" href="https://proceedings.iclr.cc/paper_files/paper/2026/hash/959f70ee50044bed305e48e3484005a7-Abstract-Conference.html" target="_blank" rel="noopener noreferrer" tabindex="-1" aria-hidden="true" data-resource-type="Paper"><img class="paper-img" src="./assets/thumbs/Pipeline_ea3d-7b235469cb.webp" width="880" height="424" alt="" loading="lazy"></a>
                 </div>
                 <div class="paper-card" data-content-id="deblurnvs" data-research-area="3d_vision" data-selected="false">
                     <div class="paper-content">
-                        <a href="https://arxiv.org/abs/2606.01315" class="paper-title" data-resource-type="Paper">🌫️ DeblurNVS: Geometric Latent Diffusion for Novel View Synthesis from Sparse Motion-Blurred Images</a>
+                        <a href="https://arxiv.org/abs/2606.01315" class="paper-title" target="_blank" rel="noopener noreferrer" data-resource-type="Paper">🌫️ DeblurNVS: Geometric Latent Diffusion for Novel View Synthesis from Sparse Motion-Blurred Images</a>
                         <div class="paper-authors">Changyue Shi, Wangbo Yu, <u><b>Chaoran Feng</b></u>, Li Yuan†</div>
                         <div class="paper-desc">一种几何潜空间扩散框架，无需逐场景优化，即可从稀疏运动模糊图像直接合成高保真新视角。</div>
                         <div class="tag-row">
@@ -1825,11 +1848,11 @@
                             </a>
                         </div>
                     </div>
-                    <img class="paper-img" src="./assets/thumbs/Pipeline_deblurnvs-95aaf19683.webp" width="880" height="363" alt="项目示意图" loading="lazy">
+                    <a class="paper-figure" href="https://arxiv.org/abs/2606.01315" target="_blank" rel="noopener noreferrer" tabindex="-1" aria-hidden="true" data-resource-type="Paper"><img class="paper-img" src="./assets/thumbs/Pipeline_deblurnvs-95aaf19683.webp" width="880" height="363" alt="" loading="lazy"></a>
                 </div>
                 <div class="paper-card" data-content-id="breaking_the_vicious_cycle" data-research-area="3d_vision" data-selected="true">
                     <div class="paper-content">
-                        <a href="https://arxiv.org/abs/2512.10369" class="paper-title" data-resource-type="Paper">🍿 Breaking the Vicious Cycle: Coherent 3D Gaussian Splatting from Sparse and Motion-Blurred Views</a>
+                        <a href="https://arxiv.org/abs/2512.10369" class="paper-title" target="_blank" rel="noopener noreferrer" data-resource-type="Paper">🍿 Breaking the Vicious Cycle: Coherent 3D Gaussian Splatting from Sparse and Motion-Blurred Views</a>
                         <div class="paper-authors"><u><b>Chaoran Feng</b></u>, Zhankuo Xu, Yingtao Li, Jianbin Zhao, Jiashu Yang, Wangbo Yu, Li Yuan†, Yonghong Tian†</div>
                         <div class="paper-desc">面向稀疏运动模糊视图的连贯三维高斯重建框架，将物理感知去模糊先验与扩散驱动的几何补全相结合。</div>
                         <div class="tag-row">
@@ -1842,11 +1865,11 @@
                             </a>
                         </div>
                     </div>
-                    <img class="paper-img" src="./assets/thumbs/Pipeline_coherentgs-7d6cd1aad4.webp" width="880" height="338" alt="项目示意图" loading="lazy">
+                    <a class="paper-figure" href="https://arxiv.org/abs/2512.10369" target="_blank" rel="noopener noreferrer" tabindex="-1" aria-hidden="true" data-resource-type="Paper"><img class="paper-img" src="./assets/thumbs/Pipeline_coherentgs-7d6cd1aad4.webp" width="880" height="338" alt="" loading="lazy"></a>
                 </div>
                 <div class="paper-card" data-content-id="tune_your_style" data-research-area="3d_vision" data-selected="false">
                     <div class="paper-content">
-                        <a href="https://iccv.thecvf.com/virtual/2025/poster/2554" class="paper-title" data-resource-type="Paper">🎨 Tune-Your-Style: Intensity-tunable 3D Style Transfer with Gaussian Splatting</a>
+                        <a href="https://iccv.thecvf.com/virtual/2025/poster/2554" class="paper-title" target="_blank" rel="noopener noreferrer" data-resource-type="Paper">🎨 Tune-Your-Style: Intensity-tunable 3D Style Transfer with Gaussian Splatting</a>
                         <div class="paper-authors">Yian Zhao, Rushi Ye, Ruochong Zheng, Zesen Cheng, <u><b>Chaoran Feng</b></u>, Jiashu Yang, Pengchong Qiao, Chang Liu, Jie Chen†</div>
                         <div class="paper-desc">一种基于三维高斯泼溅、支持强度调节的三维风格迁移框架。</div>
                         <div class="tag-row">
@@ -1856,11 +1879,11 @@
                             </a>
                         </div>
                     </div>
-                    <img class="paper-img" src="./assets/thumbs/Pipeline_tune_your_style-5d796fd1d8.webp" width="880" height="310" alt="项目示意图" loading="lazy">
+                    <a class="paper-figure" href="https://iccv.thecvf.com/virtual/2025/poster/2554" target="_blank" rel="noopener noreferrer" tabindex="-1" aria-hidden="true" data-resource-type="Paper"><img class="paper-img" src="./assets/thumbs/Pipeline_tune_your_style-5d796fd1d8.webp" width="880" height="310" alt="" loading="lazy"></a>
                 </div>
                 <div class="paper-card" data-content-id="cycle3d" data-research-area="3d_vision" data-selected="false">
                     <div class="paper-content">
-                        <a href="https://arxiv.org/abs/2407.19548" class="paper-title" data-resource-type="Paper">🔥 Cycle3D: High-quality and Consistent Image-to-3D Generation via Generation-Reconstruction Cycle</a>
+                        <a href="https://arxiv.org/abs/2407.19548" class="paper-title" target="_blank" rel="noopener noreferrer" data-resource-type="Paper">🔥 Cycle3D: High-quality and Consistent Image-to-3D Generation via Generation-Reconstruction Cycle</a>
                         <div class="paper-authors">Zhenyu Tang*, Junwu Zhang*, Xinhua Cheng, Wangbo Yu, <u><b>Chaoran Feng</b></u>, Yatian Pang, Bin Lin, Li Yuan†</div>
                         <div class="paper-desc">通过生成—重建循环统一扩散过程，实现高质量且一致的图生三维生成。</div>
                         <div class="tag-row">
@@ -1873,11 +1896,11 @@
                             </a>
                         </div>
                     </div>
-                    <img class="paper-img" src="./assets/thumbs/Pipeline_cycle3d-914b3624b6.webp" width="880" height="409" alt="项目示意图" loading="lazy">
+                    <a class="paper-figure" href="https://arxiv.org/abs/2407.19548" target="_blank" rel="noopener noreferrer" tabindex="-1" aria-hidden="true" data-resource-type="Paper"><img class="paper-img" src="./assets/thumbs/Pipeline_cycle3d-914b3624b6.webp" width="880" height="409" alt="" loading="lazy"></a>
                 </div>
                 <div class="paper-card" data-content-id="neuralgs" data-research-area="3d_vision" data-selected="false">
                     <div class="paper-content">
-                        <a href="https://arxiv.org/abs/2503.23162" class="paper-title" data-resource-type="Paper">🌀 NeuralGS: Bridging Neural Fields and 3D Gaussian Splatting for Compact 3D Representations</a>
+                        <a href="https://arxiv.org/abs/2503.23162" class="paper-title" target="_blank" rel="noopener noreferrer" data-resource-type="Paper">🌀 NeuralGS: Bridging Neural Fields and 3D Gaussian Splatting for Compact 3D Representations</a>
                         <div class="paper-authors">Zhenyu Tang*, <u><b>Chaoran Feng<sup>*</sup></b></u>, Xinhua Cheng, Wangbo Yu, Junwu Zhang, Yuan Liu†, Xiaoxiao Long, Wenping Wang, Li Yuan†</div>
                         <div class="paper-desc">使用神经场与轻量 MLP 紧凑编码三维高斯，适用于大规模场景表达。</div>
                         <div class="tag-row">
@@ -1890,11 +1913,11 @@
                             </a>
                         </div>
                     </div>
-                    <img class="paper-img" src="./assets/thumbs/Pipeline_neuralgs-59f25cd31f.webp" width="880" height="424" alt="项目示意图" loading="lazy">
+                    <a class="paper-figure" href="https://arxiv.org/abs/2503.23162" target="_blank" rel="noopener noreferrer" tabindex="-1" aria-hidden="true" data-resource-type="Paper"><img class="paper-img" src="./assets/thumbs/Pipeline_neuralgs-59f25cd31f.webp" width="880" height="424" alt="" loading="lazy"></a>
                 </div>
                 <div class="paper-card" data-content-id="nofa" data-research-area="3d_vision" data-selected="false">
                     <div class="paper-content">
-                        <a href="https://ieeexplore.ieee.org/document/11223960" class="paper-title" data-resource-type="Paper">👤 NOFA++: Tuning-free NeRF-based One-shot Facial Avatar Reconstruction</a>
+                        <a href="https://ieeexplore.ieee.org/document/11223960" class="paper-title" target="_blank" rel="noopener noreferrer" data-resource-type="Paper">👤 NOFA++: Tuning-free NeRF-based One-shot Facial Avatar Reconstruction</a>
                         <div class="paper-authors">Wangbo Yu, <u><b>Chaoran Feng</b></u>, Li Yuan†, Yonghong Tian†</div>
                         <div class="paper-desc">无需微调的单图 NeRF 人脸化身重建方法，可实现高保真重建与动态驱动。</div>
                         <div class="tag-row">
@@ -1904,13 +1927,13 @@
                             </a>
                         </div>
                     </div>
-                    <img class="paper-img" src="./assets/thumbs/Pipeline_nofa__-7eef9cead4.webp" width="880" height="419" alt="项目示意图" loading="lazy">
+                    <a class="paper-figure" href="https://ieeexplore.ieee.org/document/11223960" target="_blank" rel="noopener noreferrer" tabindex="-1" aria-hidden="true" data-resource-type="Paper"><img class="paper-img" src="./assets/thumbs/Pipeline_nofa__-7eef9cead4.webp" width="880" height="419" alt="" loading="lazy"></a>
                 </div>
             </div>
             <div class="project-group" data-research-area="neuromorphic_vision" role="group" aria-label="神经形态视觉">
                 <div class="paper-card" data-content-id="gs2e" data-research-area="neuromorphic_vision" data-selected="false">
                     <div class="paper-content">
-                        <a href="https://arxiv.org/abs/2505.15287" class="paper-title" data-resource-type="Paper">🍡 GS2E: Gaussian Splatting is an Effective Data Generator for Event Stream Generation</a>
+                        <a href="https://arxiv.org/abs/2505.15287" class="paper-title" target="_blank" rel="noopener noreferrer" data-resource-type="Paper">🍡 GS2E: Gaussian Splatting is an Effective Data Generator for Event Stream Generation</a>
                         <div class="paper-authors">Yuchen Li*, <u><b>Chaoran Feng<sup>*,#</sup></b></u>, Zhenyu Tang, Kaiyuan Deng, Wangbo Yu, Yonghong Tian†, Li Yuan†</div>
                         <div class="paper-desc">面向事件流生成的大规模数据集与新型仿真管线，以三维高斯泼溅作为高效数据生成器。</div>
                         <div class="tag-row">
@@ -1926,11 +1949,11 @@
                             </a>
                         </div>
                     </div>
-                    <img class="paper-img" src="./assets/thumbs/Pipeline_gs2e-eab85d372b.webp" width="880" height="473" alt="项目示意图" loading="lazy">
+                    <a class="paper-figure" href="https://arxiv.org/abs/2505.15287" target="_blank" rel="noopener noreferrer" tabindex="-1" aria-hidden="true" data-resource-type="Paper"><img class="paper-img" src="./assets/thumbs/Pipeline_gs2e-eab85d372b.webp" width="880" height="473" alt="" loading="lazy"></a>
                 </div>
                 <div class="paper-card" data-content-id="e_4dgs" data-research-area="neuromorphic_vision" data-selected="false">
                     <div class="paper-content">
-                        <a href="https://arxiv.org/abs/2508.09912" class="paper-title" data-resource-type="Paper">🎈 E-4DGS: High-Fidelity Dynamic Reconstruction from the Multi-view Event Cameras</a>
+                        <a href="https://arxiv.org/abs/2508.09912" class="paper-title" target="_blank" rel="noopener noreferrer" data-resource-type="Paper">🎈 E-4DGS: High-Fidelity Dynamic Reconstruction from the Multi-view Event Cameras</a>
                         <div class="paper-authors"><u><b>Chaoran Feng</b></u>, Zhenyu Tang, Wangbo Yu, Yatian Pang, Yian Zhao, Jianbin Zhao, Li Yuan†, Yonghong Tian†</div>
                         <div class="paper-desc">一种利用多视角事件相机重建高速运动场景的高保真动态三维重建框架。</div>
                         <div class="tag-row">
@@ -1940,11 +1963,11 @@
                             </a>
                         </div>
                     </div>
-                    <img class="paper-img" src="./assets/thumbs/Pipeline_e_4dgs-03bc6ab6b0.webp" width="880" height="346" alt="项目示意图" loading="lazy">
+                    <a class="paper-figure" href="https://arxiv.org/abs/2508.09912" target="_blank" rel="noopener noreferrer" tabindex="-1" aria-hidden="true" data-resource-type="Paper"><img class="paper-img" src="./assets/thumbs/Pipeline_e_4dgs-03bc6ab6b0.webp" width="880" height="346" alt="" loading="lazy"></a>
                 </div>
                 <div class="paper-card" data-content-id="evagaussians" data-research-area="neuromorphic_vision" data-selected="false">
                     <div class="paper-content">
-                        <a href="https://arxiv.org/abs/2405.20224" class="paper-title" data-resource-type="Paper">✨ EvaGaussians: Event Assisted Gaussian Splatting from Blurry Images</a>
+                        <a href="https://arxiv.org/abs/2405.20224" class="paper-title" target="_blank" rel="noopener noreferrer" data-resource-type="Paper">✨ EvaGaussians: Event Assisted Gaussian Splatting from Blurry Images</a>
                         <div class="paper-authors">Wangbo Yu*, <u><b>Chaoran Feng<sup>*</sup></b></u>, Jiye Tang, Jiashu Yang, Zhenyu Tang, Xu Jia, Yuchao Yang, Li Yuan†, Yonghong Tian†</div>
                         <div class="paper-desc">一种面向位姿噪声与动态场景、由事件辅助的运动模糊图像三维重建方法。</div>
                         <div class="tag-row">
@@ -1957,11 +1980,11 @@
                             </a>
                         </div>
                     </div>
-                    <img class="paper-img" src="./assets/thumbs/Pipeline_evagaussian-c12bf8b733.webp" width="880" height="524" alt="项目示意图" loading="lazy">
+                    <a class="paper-figure" href="https://arxiv.org/abs/2405.20224" target="_blank" rel="noopener noreferrer" tabindex="-1" aria-hidden="true" data-resource-type="Paper"><img class="paper-img" src="./assets/thumbs/Pipeline_evagaussian-c12bf8b733.webp" width="880" height="524" alt="" loading="lazy"></a>
                 </div>
                 <div class="paper-card" data-content-id="ae_nerf" data-research-area="neuromorphic_vision" data-selected="false">
                     <div class="paper-content">
-                        <a href="https://arxiv.org/abs/2501.02807" class="paper-title" data-resource-type="Paper">⚡ AE-NeRF: Augmenting Event-Based Neural Radiance Fields for Non-ideal Conditions and Larger Scenes</a>
+                        <a href="https://arxiv.org/abs/2501.02807" class="paper-title" target="_blank" rel="noopener noreferrer" data-resource-type="Paper">⚡ AE-NeRF: Augmenting Event-Based Neural Radiance Fields for Non-ideal Conditions and Larger Scenes</a>
                         <div class="paper-authors"><u><b>Chaoran Feng</b></u>, Wangbo Yu, Xinhua Cheng, Zhenyu Tang, Junwu Zhang, Li Yuan†, Yonghong Tian†</div>
                         <div class="paper-desc">一种适用于位姿噪声和大尺度无界场景的事件流神经辐射场三维重建方法。</div>
                         <div class="tag-row">
@@ -1971,13 +1994,13 @@
                             </a>
                         </div>
                     </div>
-                    <img class="paper-img" src="./assets/thumbs/Pipeline_ae_nerf-255d156407.webp" width="880" height="396" alt="项目示意图" loading="lazy">
+                    <a class="paper-figure" href="https://arxiv.org/abs/2501.02807" target="_blank" rel="noopener noreferrer" tabindex="-1" aria-hidden="true" data-resource-type="Paper"><img class="paper-img" src="./assets/thumbs/Pipeline_ae_nerf-255d156407.webp" width="880" height="396" alt="" loading="lazy"></a>
                 </div>
             </div>
             <div class="project-group" data-research-area="survey" role="group" aria-label="综述">
                 <div class="paper-card" data-content-id="generative_renderers_survey" data-research-area="survey" data-selected="false">
                     <div class="paper-content">
-                        <a href="https://arxiv.org/abs/2612.02428" class="paper-title" data-resource-type="Paper">🎬 Video Models as Generative Renderers: Foundations, Interfaces, Systems, and Beyond</a>
+                        <a href="https://arxiv.org/abs/2612.02428" class="paper-title" target="_blank" rel="noopener noreferrer" data-resource-type="Paper">🎬 Video Models as Generative Renderers: Foundations, Interfaces, Systems, and Beyond</a>
                         <div class="paper-authors">Xinye Li<sup>#</sup>, Liuzhou Zhang, Te Sun, ..., <u><b>Chaoran Feng</b></u>, ..., Linfeng Zhang, Wai Lam</div>
                         <div class="paper-desc">一篇 82 页综述，将视频生成系统归纳为沿 Tier 0–3 Specification Ladder 的条件生成式渲染，梳理 340 余篇工作与 72 个代表性系统。</div>
                         <div class="tag-row">
@@ -1993,10 +2016,11 @@
                             </a>
                         </div>
                     </div>
-                    <img class="paper-img" src="./assets/thumbs/Pipeline_generative_renderers-d59f31ee29.webp" width="880" height="451" alt="项目示意图" loading="lazy">
+                    <a class="paper-figure" href="https://arxiv.org/abs/2612.02428" target="_blank" rel="noopener noreferrer" tabindex="-1" aria-hidden="true" data-resource-type="Paper"><img class="paper-img" src="./assets/thumbs/Pipeline_generative_renderers-d59f31ee29.webp" width="880" height="451" alt="" loading="lazy"></a>
                 </div>
             </div>
         </div>
+        <p class="paper-more" hidden><button class="paper-filter" type="button">查看全部 16 篇论文</button></p>
 
     </section>
 
@@ -2006,7 +2030,7 @@
         <h2 data-section-id="project_showcase">🛠️ 项目</h2>
         <div class="paper-card" data-content-id="researchboost_agent" data-research-area="agentic_ai" data-selected="false">
             <div class="paper-content">
-                <a href="https://ai4ai-for-anything.github.io/#research" class="paper-title" data-resource-type="Project Page">🚀 ResearchBoost-Agent: Autonomous AI Training Acceleration Verified by a Frozen Judge</a>
+                <a href="https://ai4ai-for-anything.github.io/#research" class="paper-title" target="_blank" rel="noopener noreferrer" data-resource-type="Project Page">🚀 ResearchBoost-Agent: Autonomous AI Training Acceleration Verified by a Frozen Judge</a>
                 <div class="paper-authors">ResearchBoost Team</div>
                 <div class="paper-desc">北京大学 DAGroup 开源的自主训练加速智能体，在冻结评测机制约束下自动完成性能剖析、代码优化与等价性验证，已在 7 个领域的 27 个项目中实现最高 9.59× 加速。参与算法设计与 <a href="https://github.com/SuperFCR/Faster-VGGT" target="_blank" rel="noopener noreferrer">Faster-VGGT</a> 验证（VGGT-1B 微调实现 2.19× 加速并降低 31.7% 峰值显存，纯无损模式达 1.86× 加速）。</div>
                 <div class="tag-row">
@@ -2023,11 +2047,11 @@
                     </a>
                 </div>
             </div>
-            <img class="paper-img" src="./assets/thumbs/Pipeline_researchboost_agent-ab2205b187.webp" width="880" height="468" alt="项目示意图" loading="lazy">
+            <a class="paper-figure" href="https://ai4ai-for-anything.github.io/#research" target="_blank" rel="noopener noreferrer" tabindex="-1" aria-hidden="true" data-resource-type="Project Page"><img class="paper-img" src="./assets/thumbs/Pipeline_researchboost_agent-ab2205b187.webp" width="880" height="468" alt="" loading="lazy"></a>
         </div>
         <div class="paper-card" data-content-id="lingbot_video" data-research-area="multimodal_generation" data-selected="false">
             <div class="paper-content">
-                <a href="https://arxiv.org/abs/2607.07675" class="paper-title" data-resource-type="Paper">🤖 LingBot-Video: Scaling Mixture-of-Experts Video Pretraining for Embodied Intelligence</a>
+                <a href="https://arxiv.org/abs/2607.07675" class="paper-title" target="_blank" rel="noopener noreferrer" data-resource-type="Paper">🤖 LingBot-Video: Scaling Mixture-of-Experts Video Pretraining for Embodied Intelligence</a>
                 <div class="paper-authors">Shuailei Ma, Jiaqi Liao, Xinyang Wang, Jingjing Wang, <u><b>Chaoran Feng</b></u>, Zijing Hu, Chong Bao, Zichen Xi, Yuqi Gan, Weisen Wang, Yanhong Zeng, Qin Zhao, Zifan Shi, Wei Wu, Hao Ouyang, Qiuyu Wang, Shangzhan Zhang, Jiahao Shao, Yipengjing Sun, Liangxiao Hu, Lunke Pan, Nan Xue, Kecheng Zheng, Yinghao Xu, Xing Zhu, Yujun Shen, Ka Leong Cheng</div>
                 <div class="paper-desc">面向具身智能的 DiT-MoE 视频预训练范式；主要负责后训练奖励设计，以及针对物理合理性与任务完成度对齐的强化学习框架。</div>
                 <div class="tag-row">
@@ -2044,11 +2068,11 @@
                     </a>
                 </div>
             </div>
-            <img class="paper-img" src="./assets/thumbs/Pipeline_lingbot_video-ec4d78b777.webp" width="880" height="499" alt="项目示意图" loading="lazy">
+            <a class="paper-figure" href="https://arxiv.org/abs/2607.07675" target="_blank" rel="noopener noreferrer" tabindex="-1" aria-hidden="true" data-resource-type="Paper"><img class="paper-img" src="./assets/thumbs/Pipeline_lingbot_video-ec4d78b777.webp" width="880" height="499" alt="" loading="lazy"></a>
         </div>
         <div class="paper-card" data-content-id="uniworld_view" data-research-area="multimodal_generation" data-selected="false">
             <div class="paper-content">
-                <a href="https://arxiv.org/abs/2608.04701" class="paper-title" data-resource-type="Paper">🌐 UniWorld-View: Large-Baseline View Synthesis via Video Diffusion Models</a>
+                <a href="https://arxiv.org/abs/2608.04701" class="paper-title" target="_blank" rel="noopener noreferrer" data-resource-type="Paper">🌐 UniWorld-View: Large-Baseline View Synthesis via Video Diffusion Models</a>
                 <div class="paper-authors">Haiyang Zhou, Wangbo Yu, <u><b>Chaoran Feng</b></u>, Xunyu Zhou, Yonghong Tian, Li Yuan</div>
                 <div class="paper-desc">一个面向单目图像或视频、支持大基线可控新视角合成的统一视觉世界模型；将遮挡感知的三维点云引导与视频扩散相结合，实现精准相机控制与几何一致的内容生成。</div>
                 <div class="tag-row">
@@ -2065,7 +2089,7 @@
                     </a>
                 </div>
             </div>
-            <img class="paper-img" src="./assets/thumbs/Pipeline_uniworld_view-a79152ac6e.webp" width="880" height="326" alt="项目示意图" loading="lazy">
+            <a class="paper-figure" href="https://arxiv.org/abs/2608.04701" target="_blank" rel="noopener noreferrer" tabindex="-1" aria-hidden="true" data-resource-type="Paper"><img class="paper-img" src="./assets/thumbs/Pipeline_uniworld_view-a79152ac6e.webp" width="880" height="326" alt="" loading="lazy"></a>
         </div>
     </section>
 
@@ -2105,20 +2129,20 @@
         <div class="blog-grid">
             <a class="blog-card" href="blogs/rl-loss-gradients/zh/" data-analytics-event="blog_post_click" data-analytics-channel="rl-loss-gradients">
                 <span class="blog-card-body">
-                    <span class="blog-card-meta"><span class="blog-type type-deep-dive">Deep Dive</span><time class="blog-date" datetime="2026-12-22">2026年12月22日</time></span>
-                    <span class="blog-card-title">Loss and Policy Gradient Derivations in LLM Reinforcement Learning</span>
+                    <span class="blog-card-meta"><span class="blog-type type-deep-dive">深入探索</span><time class="blog-date" datetime="2026-12-22">2026年12月22日</time></span>
+                    <span class="blog-card-title">LLM 强化学习的损失与梯度推导</span>
                 </span>
             </a>
             <a class="blog-card" href="blogs/optimizer-geometry/zh/" data-analytics-event="blog_post_click" data-analytics-channel="optimizer-geometry">
                 <span class="blog-card-body">
-                    <span class="blog-card-meta"><span class="blog-type type-deep-dive">Deep Dive</span><time class="blog-date" datetime="2026-12-08">2026年12月8日</time></span>
-                    <span class="blog-card-title">From SGD to MuonH and NorMuon: The Geometric Evolution of LLM Optimizers</span>
+                    <span class="blog-card-meta"><span class="blog-type type-deep-dive">深入探索</span><time class="blog-date" datetime="2026-12-08">2026年12月8日</time></span>
+                    <span class="blog-card-title">从 SGD 到 MuonH 与 NorMuon：大模型优化器的几何演进</span>
                 </span>
             </a>
             <a class="blog-card" href="blogs/qk-norm-geometry/zh/" data-analytics-event="blog_post_click" data-analytics-channel="qk-norm-geometry">
                 <span class="blog-card-body">
-                    <span class="blog-card-meta"><span class="blog-type type-deep-dive">Deep Dive</span><time class="blog-date" datetime="2026-11-27">2026年11月27日</time></span>
-                    <span class="blog-card-title">The Geometry of QK Normalization: From Softmax Stability to Hyperspheres and Linear Attention</span>
+                    <span class="blog-card-meta"><span class="blog-type type-deep-dive">深入探索</span><time class="blog-date" datetime="2026-11-27">2026年11月27日</time></span>
+                    <span class="blog-card-title">QK 归一化的几何演进：从 Softmax 稳定、超球面流形到 Linear Attention</span>
                 </span>
             </a>
         </div>
@@ -2177,6 +2201,8 @@
         </ul>
     </section>
 
+</main>
+
     <footer id="footer" class="page-footer">
         <div class="footer-copy">
             &copy; 2026 <strong>Chaoran Feng</strong>，版权所有。
@@ -2188,7 +2214,7 @@
 
 </div>
 
-<script src="assets/js/analytics.js?v=20261025-selected"></script>
+<script src="assets/js/analytics.js?v=20261224"></script>
 <script>
 (() => {
     const localTime = document.getElementById('local-time');
@@ -2211,6 +2237,45 @@
             console.warn('Unable to display local time:', error);
         }
     }
+
+    // Links within the page. <base> on the Chinese page would resolve a bare "#id" to the English
+    // one, so give each link the address of the page that is actually open.
+    const nav = document.querySelector('.site-nav');
+    const pageLinks = Array.from(nav.querySelectorAll('[data-page-link]'));
+    for (const link of pageLinks) link.href = `${location.pathname}${location.search}${new URL(link.href).hash}`;
+    const heading = document.querySelector('.name-title');
+    const sections = Array.from(document.querySelectorAll('main > section'));
+    let currentSection = '';
+    const updateNav = () => {
+        const edge = nav.offsetHeight;
+        nav.classList.toggle('shows-name', heading.getBoundingClientRect().bottom < edge);
+        const reached = sections.filter((section) => section.getClientRects().length
+            && section.getBoundingClientRect().top <= edge + 80).pop();
+        currentSection = reached?.id || '';
+        for (const link of pageLinks) {
+            if (currentSection && link.hash === `#${currentSection}`) link.setAttribute('aria-current', 'true');
+            else link.removeAttribute('aria-current');
+        }
+    };
+    let navFrame = 0;
+    const queueNav = () => { navFrame ||= requestAnimationFrame(() => { navFrame = 0; updateNav(); }); };
+    window.addEventListener('scroll', queueNav, { passive: true });
+    window.addEventListener('resize', queueNav, { passive: true });
+    updateNav();
+    // Smooth scrolling helps across a few screens. Past that, go straight there, as in the blog.
+    const skipSmoothIfFar = (distance) => {
+        if (Math.abs(distance) <= window.innerHeight * 3) return;
+        document.documentElement.style.scrollBehavior = 'auto';
+        window.setTimeout(() => { document.documentElement.style.scrollBehavior = ''; }, 200);
+    };
+    for (const link of pageLinks) link.addEventListener('click', () => {
+        const target = document.getElementById(link.hash.slice(1));
+        skipSmoothIfFar(target ? target.getBoundingClientRect().top : window.scrollY);
+    });
+    // Switching language keeps the reader in the same section.
+    nav.querySelectorAll('.language-option').forEach((option) => option.addEventListener('click', () => {
+        option.hash = currentSection;
+    }));
 
     // Hide the visitor tracker cleanly if the external service is unreachable or blocked.
     document.querySelectorAll('img[data-visitor-map]').forEach((img) => {
@@ -2262,6 +2327,7 @@
     const cards = Array.from(results.querySelectorAll('.paper-card'));
     const groups = Array.from(results.querySelectorAll('.project-group'));
     const status = document.querySelector('.filter-status');
+    const more = document.querySelector('.paper-more');
     const filterBar = filters.closest('.paper-filter-bar');
     const mobileFilters = window.matchMedia('(max-width: 768px)');
     const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
@@ -2306,6 +2372,7 @@
         });
         buttons.forEach((item) => item.setAttribute('aria-pressed', String(item === button)));
         if (status) status.textContent = `${count} ${status.dataset.resultLabel}`;
+        more.hidden = area !== 'selected' || count === cards.length;
 
         if (trackSelection) window.homepageAnalytics?.track('select_content', {
             content_type: 'research_area',
@@ -2317,6 +2384,14 @@
     buttons.forEach((button) => {
         button.addEventListener('click', () => selectFilter(button));
         button.addEventListener('focus', () => revealFilter(button, false));
+    });
+    more.addEventListener('click', () => {
+        const all = buttons.find((button) => button.dataset.paperFilter === 'all');
+        selectFilter(all);
+        const section = document.getElementById('research-papers');
+        skipSmoothIfFar(section.getBoundingClientRect().top);
+        section.scrollIntoView();
+        all.focus({ preventScroll: true });
     });
     filters.addEventListener('scroll', updateFilterEdges, { passive: true });
     window.addEventListener('resize', () => {

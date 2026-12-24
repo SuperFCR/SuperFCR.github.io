@@ -34,14 +34,14 @@
             track('profile_link_click', parameters);
             // Emitted here only; do not also derive this event in GA Admin.
             if (parameters.channel === 'cv') track('cv_click', parameters);
-        } else if (link.matches('.paper-title, .badge-link')) {
+        } else if (link.matches('.paper-title, .paper-figure, .badge-link')) {
             const card = link.closest('.paper-card');
             if (!card?.dataset.contentId) return;
             track('select_content', {
                 ...projectParameters(card),
                 content_type: 'paper_resource',
                 resource_type: normalize(link.dataset.resourceType || 'link'),
-                link_position: link.classList.contains('paper-title') ? 'title' : 'badge'
+                link_position: link.classList.contains('badge-link') ? 'badge' : link.classList.contains('paper-title') ? 'title' : 'figure'
             });
         }
     };

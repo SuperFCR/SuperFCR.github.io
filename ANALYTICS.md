@@ -13,7 +13,7 @@ All events carry `page_language` (`en` or `zh-CN`). The Google tag also receives
 | cv_click | channel=cv, link_position=header | CV link click, emitted once in code; never additionally derive it in GA Admin |
 | language_switch | channel, from_language, to_language | Click to a different page language only |
 | select_content | content_type=research_area, content_id, research_area | Explicitly select a research filter; IDs use `selected`, `all`, or a research area |
-| select_content | content_type=paper_resource, content_id, research_area, resource_type, link_position=title/badge | Valid project resource click |
+| select_content | content_type=paper_resource, content_id, research_area, resource_type, link_position=title/figure/badge | Valid project resource click |
 | project_impression | content_type=paper_resource, content_id, research_area | At least 50% of the project title visible continuously for 1 second while the tab is visible and the project is included by the active filter; once per project per page instance |
 | section_view | section_id | At least 50% of the section heading visible continuously for 1 second in the foreground; once per section per page instance |
 
