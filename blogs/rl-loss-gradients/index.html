@@ -126,7 +126,7 @@
 
         <h2 id="notation">Notation and the Skeleton of One Update<a class="anchor" href="#notation" aria-hidden="true">#</a></h2>
 
-        <p>Only four universal symbols are fixed upfront; quantities local to a single method (such as $\gamma, \lambda$ in GAE, old-policy ratios $\rho_t$ in PPO, rollout engine probabilities $\mu$, and top-$K$ heads $H$) are defined in the section that introduces them.</p>
+        <p>Only four universal symbols are fixed upfront; quantities local to a single method (such as $\gamma, \lambda$ in GAE, old-policy ratios $\rho_t$ in PPO, rollout engine probabilities $\mu$, and top-$K$ heads $\mathcal{K}$) are defined in the section that introduces them.</p>
 
         <div class="table-wrap">
         <table>
@@ -170,14 +170,14 @@
 
         <p>The equality $\mathbb{E}_{\pi_\theta}[-\nabla_\theta \mathcal{L}_{\mathrm{RF}}] = \nabla_\theta J$ holds only for the gradient; the forward scalar $\mathcal{L}_{\mathrm{RF}}$ is not an estimate of $-J(\theta)$.</p>
 
-        <p>This immediately explains why fine-tuning on a model’s own filtered correct outputs works—as in STaR, Yuan et al.’s Rejection-Sampling Fine-Tuning (RFT), or DeepSeek-R1’s 600K rejection-sampled reasoning traces. Give reward $1$ to correct answers and $0$ to wrong ones. On a batch of $M$ completions with $K_+ &gt; 0$ correct answers (without length averaging), $R_i = 0$ zeroes out every wrong sample<a class="cite" href="#ref-2">[2]</a>:</p>
+        <p>This immediately explains why fine-tuning on a model’s own filtered correct outputs works—as in STaR, Yuan et al.’s Rejection-Sampling Fine-Tuning (RFT), or DeepSeek-R1’s 600K rejection-sampled reasoning traces. Give reward $1$ to correct answers and $0$ to wrong ones. On a batch of $M$ completions with $M_+ &gt; 0$ correct answers (without length averaging), $R_i = 0$ zeroes out every wrong sample<a class="cite" href="#ref-2">[2]</a>:</p>
 
         $$\begin{aligned}
-        \mathcal{L}_{\mathrm{RFT}} &= -\frac{1}{K_+}\sum_{i : R_i = 1}\sum_t \ell_{it}, \\[5pt]
-        \nabla_\theta \mathcal{L}_{\mathrm{RF}}^{\mathrm{batch}} &= -\frac{1}{M}\sum_{i=1}^{M} R_i S_i = \frac{K_+}{M}\,\nabla_\theta \mathcal{L}_{\mathrm{RFT}}.
+        \mathcal{L}_{\mathrm{RFT}} &= -\frac{1}{M_+}\sum_{i : R_i = 1}\sum_t \ell_{it}, \\[5pt]
+        \nabla_\theta \mathcal{L}_{\mathrm{RF}}^{\mathrm{batch}} &= -\frac{1}{M}\sum_{i=1}^{M} R_i S_i = \frac{M_+}{M}\,\nabla_\theta \mathcal{L}_{\mathrm{RFT}}.
         \end{aligned}$$
 
-        <p>With $\{0, 1\}$ rewards, SFT on passing completions has the exact same batch gradient direction as unbaselined REINFORCE, scaled by the inverse pass rate $M/K_+$. Its two flaws sit in the same formula: first, every correct answer is pushed up equally whether 7 of 8 or 1 of 8 succeeded, while wrong answers get weight $0$ and never push probability mass away from recurring mistakes; second, shifting the reward encoding from $\{0, 1\}$ to $\{+1, +2\}$ causes even wrong answers to be pushed up on single batches.</p>
+        <p>With $\{0, 1\}$ rewards, SFT on passing completions has the exact same batch gradient direction as unbaselined REINFORCE, scaled by the inverse pass rate $M/M_+$. Its two flaws sit in the same formula: first, every correct answer is pushed up equally whether 7 of 8 or 1 of 8 succeeded, while wrong answers get weight $0$ and never push probability mass away from recurring mistakes; second, shifting the reward encoding from $\{0, 1\}$ to $\{+1, +2\}$ causes even wrong answers to be pushed up on single batches.</p>
 
         <h3 id="baseline-and-covariance">Why a Baseline Can Be Subtracted<a class="anchor" href="#baseline-and-covariance" aria-hidden="true">#</a></h3>
 
@@ -186,7 +186,7 @@
         <div class="thm" id="thm-baseline">
             <p class="thm-head"><span class="thm-label">Proposition 1</span>Zero-mean score and on-policy baseline invariance</p>
             <p>At any prefix $s$ (with vocabulary $\mathcal{V}$) and for any state function $b(s)$ independent of the sampled action $a$, the score has zero mean under $\pi$ and subtracting $b(s)$ leaves the expected policy gradient unchanged:</p>
-            $$\mathbb{E}_{a \sim \pi}[g_a \mid s] = 0, \qquad \mathbb{E}_{a \sim \pi}\big[(Y - b(s))\,g_a \mid s\big] = \mathbb{E}_{a \sim \pi}[Y g_a \mid s].$$
+            $$\mathbb{E}_{a \sim \pi}[g_a \mid s] = 0, \qquad \mathbb{E}_{a \sim \pi}\big[(G - b(s))\,g_a \mid s\big] = \mathbb{E}_{a \sim \pi}[G g_a \mid s].$$
         </div>
         <div class="proof">
             <p>Probabilities sum to $1$, so exchanging summation and differentiation yields $\sum_{v \in \mathcal{V}} \pi_v \nabla_\theta \log \pi_v = \nabla_\theta \sum_{v \in \mathcal{V}} \pi_v = \nabla_\theta 1 = 0$: the gradient pushing one token up is balanced identically by the gradients pushing all other tokens down. On the final-layer logits $z$ ($\pi = \operatorname{softmax}(z)$) with one-hot vector $e_a$, $\nabla_z \ell_a = e_a - \pi$, whose expectation under $\pi$ is $\sum_a \pi_a (e_a - \pi) = \pi - \pi = 0$.</p>
@@ -195,17 +195,17 @@
         <p>Any baseline $b(s)$ that reads only the prefix $s$—without peeking at which action $a$ was sampled—therefore drops out in expectation:</p>
 
         $$\begin{aligned}
-        \mathcal{L}_b &= -\operatorname{sg}[Y - b(s)]\,\ell_a, \\[4pt]
-        \mathbb{E}_\pi[-\nabla_\theta \mathcal{L}_b \mid s] &= \mathbb{E}_\pi[Y g_a \mid s] - b(s)\underbrace{\mathbb{E}_\pi[g_a \mid s]}_{0} = \operatorname{Cov}_\pi(Y, g_a \mid s).
+        \mathcal{L}_b &= -\operatorname{sg}[G - b(s)]\,\ell_a, \\[4pt]
+        \mathbb{E}_\pi[-\nabla_\theta \mathcal{L}_b \mid s] &= \mathbb{E}_\pi[G g_a \mid s] - b(s)\underbrace{\mathbb{E}_\pi[g_a \mid s]}_{0} = \operatorname{Cov}_\pi(G, g_a \mid s).
         \end{aligned}$$
 
-        <p>Policy gradients never depended on the absolute level of reward—only on the <strong>covariance between return $Y$ and score $g_a$</strong>. Adding $10$ points to every action’s return under on-policy sampling changes the expected gradient by zero while adding a zero-mean, high-variance kick $10 g_a$ to every single-sample update. Subtracting the mean baseline strips off that offset noise.</p>
+        <p>Policy gradients never depended on the absolute level of reward—only on the <strong>covariance between return $G$ and score $g_a$</strong>. Adding $10$ points to every action’s return under on-policy sampling changes the expected gradient by zero while adding a zero-mean, high-variance kick $10 g_a$ to every single-sample update. Subtracting the mean baseline strips off that offset noise.</p>
 
         <h3 id="minimum-variance-baseline">Why the Minimum-Variance Baseline Differs from V(s)<a class="anchor" href="#minimum-variance-baseline" aria-hidden="true">#</a></h3>
 
-        <p>Is the state’s expected return $V(s) = \mathbb{E}_\pi[Y \mid s]$ the baseline that minimizes the variance of $(Y - b)g_a$? Differentiating the second moment $F(b) = \mathbb{E}_\pi[(Y - b)^2 \|g_a\|^2]$ with respect to $b$ and setting it to zero gives a baseline weighted by the <strong>squared score norm $\|g_a\|^2$</strong>:</p>
+        <p>Is the state’s expected return $V(s) = \mathbb{E}_\pi[G \mid s]$ the baseline that minimizes the variance of $(G - b)g_a$? Differentiating the second moment $\mathbb{E}_\pi[(G - b)^2 \|g_a\|^2]$ with respect to $b$ and setting it to zero gives a baseline weighted by the <strong>squared score norm $\|g_a\|^2$</strong>:</p>
 
-        $$b^\star(s) = \frac{\mathbb{E}_\pi\!\left[Y \|g_a\|^2\right]}{\mathbb{E}_\pi\!\left[\|g_a\|^2\right]} = V(s) + \frac{\operatorname{Cov}_\pi\!\left(Y, \|g_a\|^2\right)}{\mathbb{E}_\pi\!\left[\|g_a\|^2\right]}.$$
+        $$b^\star(s) = \frac{\mathbb{E}_\pi\!\left[G \|g_a\|^2\right]}{\mathbb{E}_\pi\!\left[\|g_a\|^2\right]} = V(s) + \frac{\operatorname{Cov}_\pi\!\left(G, \|g_a\|^2\right)}{\mathbb{E}_\pi\!\left[\|g_a\|^2\right]}.$$
 
         <p>Under softmax, $\|e_a - \pi\|^2 = (1 - \pi_a)^2 + \sum_{v \ne a}\pi_v^2$: rare tokens produce much larger score norms when sampled than common tokens. $V(s)$ weights outcomes by frequency $\pi_a$, whereas $b^\star(s)$ leans toward rare tokens to cushion their large gradient spikes.</p>
 
@@ -252,7 +252,7 @@
 
         <p>The Critic updates via one-step semi-gradient regression toward the detached bootstrap label ($v = V_\psi(s_t)$):</p>
 
-        $$Y_t^{\mathrm{TD}} = \operatorname{sg}\!\left[r_t + \gamma (1 - d_t) V_{t+1}\right], \qquad \mathcal{L}_V = \tfrac{1}{2}\big(v - Y_t^{\mathrm{TD}}\big)^2, \qquad \nabla_\psi \mathcal{L}_V = \big(v - Y_t^{\mathrm{TD}}\big)\nabla_\psi v.$$
+        $$\hat{G}_t^{\mathrm{TD}} = \operatorname{sg}\!\left[r_t + \gamma (1 - d_t) V_{t+1}\right], \qquad \mathcal{L}_V = \tfrac{1}{2}\big(v - \hat{G}_t^{\mathrm{TD}}\big)^2, \qquad \nabla_\psi \mathcal{L}_V = \big(v - \hat{G}_t^{\mathrm{TD}}\big)\nabla_\psi v.$$
 
         <h3 id="gae-geometric-weighting">Geometric Multi-Step Weighting in GAE<a class="anchor" href="#gae-geometric-weighting" aria-hidden="true">#</a></h3>
 
@@ -317,7 +317,7 @@ def gae(reward, value, terminated, boundary, gamma=1.0, lam=0.95):
         <p>Proximal Policy Optimization (PPO)<a class="cite" href="#ref-5">[5]</a> sets lower and upper bounds $l = 1 - \epsilon_-$ and $u = 1 + \epsilon_+$ ($\epsilon = 0.2$ in symmetric PPO) and takes the pessimistic lower bound $\min$:</p>
 
         $$\begin{aligned}
-        F(\rho, A) &= \min\!\big\{\rho A,\; \operatorname{clip}(\rho, l, u)\,A\big\} = \begin{cases}
+        J^{\mathrm{clip}}(\rho, A) &= \min\!\big\{\rho A,\; \operatorname{clip}(\rho, l, u)\,A\big\} = \begin{cases}
         A \min(\rho, u), & A \ge 0, \\
         A \max(\rho, l), & A &lt; 0,
         \end{cases} \\[6pt]
@@ -328,7 +328,7 @@ def gae(reward, value, terminated, boundary, gamma=1.0, lam=0.95):
         \end{aligned}$$
 
         $$\begin{aligned}
-        \mathcal{L}_{\mathrm{PPO}}^{\mathrm{actor}} &= -F(\rho, A), \\[4pt]
+        \mathcal{L}_{\mathrm{PPO}}^{\mathrm{actor}} &= -J^{\mathrm{clip}}(\rho, A), \\[4pt]
         -\nabla_\theta \mathcal{L}_{\mathrm{PPO}}^{\mathrm{actor}} &= A \rho\, m(\rho, A; l, u)\, g_a.
         \end{aligned}$$
 
@@ -353,16 +353,16 @@ def gae(reward, value, terminated, boundary, gamma=1.0, lam=0.95):
                 <p>At $\rho = 3.0, A = +1$, PPO stops updating completely ($c = 0$), whereas TIS keeps pushing the token at capped weight $+2.0$.</p>
         </details>
 
-        <p>To prevent the policy from exploiting a learned reward model, RLHF adds a KL penalty toward a reference policy $\pi_{\mathrm{ref}}$ (usually the SFT checkpoint) alongside an entropy bonus $H$. Differentiating full-vocabulary KL and entropy at a fixed prefix cancels constant terms via $\sum_v \pi_v g_v = 0$:</p>
+        <p>To prevent the policy from exploiting a learned reward model, RLHF adds a KL penalty toward a reference policy $\pi_{\mathrm{ref}}$ (usually the SFT checkpoint) alongside an entropy bonus $\mathcal{H}$. Differentiating full-vocabulary KL and entropy at a fixed prefix cancels constant terms via $\sum_v \pi_v g_v = 0$:</p>
 
         $$\begin{gathered}
         \begin{aligned}
-        K &= \sum_{v \in \mathcal{V}} \pi_v \log \frac{\pi_v}{\pi_{\mathrm{ref},v}}, &
-        \nabla_\theta K &= \sum_{v \in \mathcal{V}} \pi_v \log \frac{\pi_v}{\pi_{\mathrm{ref},v}}\, g_v, \\[6pt]
-        H &= -\sum_{v \in \mathcal{V}} \pi_v \log \pi_v, &
-        \nabla_\theta H &= -\sum_{v \in \mathcal{V}} \pi_v \log \pi_v\, g_v,
+        D_{\mathrm{KL}} &= \sum_{v \in \mathcal{V}} \pi_v \log \frac{\pi_v}{\pi_{\mathrm{ref},v}}, &
+        \nabla_\theta D_{\mathrm{KL}} &= \sum_{v \in \mathcal{V}} \pi_v \log \frac{\pi_v}{\pi_{\mathrm{ref},v}}\, g_v, \\[6pt]
+        \mathcal{H} &= -\sum_{v \in \mathcal{V}} \pi_v \log \pi_v, &
+        \nabla_\theta \mathcal{H} &= -\sum_{v \in \mathcal{V}} \pi_v \log \pi_v\, g_v,
         \end{aligned} \\[6pt]
-        \mathcal{L}_{\mathrm{RLHF}} = \big\langle -F + c_V \mathcal{L}_V - c_H H + \beta K \big\rangle.
+        \mathcal{L}_{\mathrm{RLHF}} = \big\langle -J^{\mathrm{clip}} + c_V \mathcal{L}_V - c_{\mathcal{H}} \mathcal{H} + \beta D_{\mathrm{KL}} \big\rangle.
         \end{gathered}$$
 
         <p>InstructGPT charges $-\beta \log(\pi_{\mathrm{old}}/\pi_{\mathrm{ref}})$ inside each token’s step reward before running GAE, whereas DeepSeek-Math / GRPO differentiates a direct KL term in the loss—the first folds future KL penalties into current scalar advantages, while the second pulls only the current token’s distribution toward $\pi_{\mathrm{ref}}$.</p>
@@ -400,18 +400,18 @@ def gae(reward, value, terminated, boundary, gamma=1.0, lam=0.95):
         -\nabla_\theta \mathcal{L}_{\mathrm{RLOO}} = \frac{1}{N}\sum_{i=1}^{N} A_i^{\mathrm{loo}} S_i.
         \end{gathered}$$
 
-        <p>Because the other $N - 1$ completions are sampled independently of $y_i$, $b_{-i}$ is constant with respect to $y_i$, so $\mathbb{E}_\pi[S_i \mid x] = 0$ makes RLOO strictly unbiased for every $N \ge 2$. Including $R_i$ inside the full group mean $\bar{R} = \frac{1}{N}\sum_{j=1}^N R_j$ ($B_i = R_i - \bar{R}$) differs only by a fixed factor:</p>
+        <p>Because the other $N - 1$ completions are sampled independently of $y_i$, $b_{-i}$ is constant with respect to $y_i$, so $\mathbb{E}_\pi[S_i \mid x] = 0$ makes RLOO strictly unbiased for every $N \ge 2$. Including $R_i$ inside the full group mean $\bar{R} = \frac{1}{N}\sum_{j=1}^N R_j$ ($\tilde{A}_i = R_i - \bar{R}$) differs only by a fixed factor:</p>
 
-        $$B_i = R_i - \frac{R_i + (N - 1)b_{-i}}{N} = \frac{N - 1}{N}\,A_i^{\mathrm{loo}}, \qquad \nabla_\theta \mathcal{L}_{\mathrm{group}} = \frac{N - 1}{N}\,\nabla_\theta \mathcal{L}_{\mathrm{RLOO}}.$$
+        $$\tilde{A}_i = R_i - \frac{R_i + (N - 1)b_{-i}}{N} = \frac{N - 1}{N}\,A_i^{\mathrm{loo}}, \qquad \nabla_\theta \mathcal{L}_{\mathrm{group}} = \frac{N - 1}{N}\,\nabla_\theta \mathcal{L}_{\mathrm{RLOO}}.$$
 
         <p>At fixed group size $N$ ($7/8$ when $N = 8$), inclusive group centering never tilts the expected gradient direction. Bias enters from the two denominators divided next.</p>
 
         <h3 id="grpo-drgrpo-dapo">Three Denominators: GRPO, Dr. GRPO, and DAPO<a class="anchor" href="#grpo-drgrpo-dapo" aria-hidden="true">#</a></h3>
 
-        <p>DeepSeek-Math’s Group Relative Policy Optimization (GRPO)<a class="cite" href="#ref-8">[8]</a> divides $B_i = R_i - \bar{R}$ by group standard deviation $\sigma_R$ ($A_i = \frac{B_i}{\sigma_R + \eta}$), broadcasts $A_i$ to every token of completion $i$ with token-level PPO clipping, and <strong>averages first by each completion’s own length $T_i$ and then across the $N$ completions</strong>:</p>
+        <p>DeepSeek-Math’s Group Relative Policy Optimization (GRPO)<a class="cite" href="#ref-8">[8]</a> divides $\tilde{A}_i = R_i - \bar{R}$ by group standard deviation $\sigma_R$ ($A_i = \frac{\tilde{A}_i}{\sigma_R + \eta}$), broadcasts $A_i$ to every token of completion $i$ with token-level PPO clipping, and <strong>averages first by each completion’s own length $T_i$ and then across the $N$ completions</strong>:</p>
 
         $$\begin{aligned}
-        \mathcal{L}_{\mathrm{GRPO}} &= -\frac{1}{N}\sum_{i=1}^{N} \frac{1}{T_i}\sum_{t=0}^{T_i - 1} F(\rho_{it}, A_i), \\[6pt]
+        \mathcal{L}_{\mathrm{GRPO}} &= -\frac{1}{N}\sum_{i=1}^{N} \frac{1}{T_i}\sum_{t=0}^{T_i - 1} J^{\mathrm{clip}}(\rho_{it}, A_i), \\[6pt]
         -\nabla_\theta \mathcal{L}_{\mathrm{GRPO}} &= \frac{1}{N}\sum_{i=1}^{N} \sum_{t=0}^{T_i - 1}
         \underbrace{\frac{R_i - \bar{R}}{(\sigma_R + \eta)\,T_i}}_{\text{difficulty \&amp; length}}
         \;\cdot\;\underbrace{\rho_{it}\,m(\rho_{it}, A_i; l, u)}_{\text{ratio \&amp; gate}}\;g_{it}.
@@ -421,15 +421,15 @@ def gae(reward, value, terminated, boundary, gamma=1.0, lam=0.95):
 
         <p>Two follow-ups target those denominators directly. Dr. GRPO (<em>GRPO Done Right</em>)<a class="cite" href="#ref-9">[9]</a> drops $\sigma_R$ and replaces $T_i$ with a fixed length constant $L_0$ (such as the generation budget), restoring unbiased group-centered scaling at $\rho_{it} = 1$:</p>
 
-        $$\mathcal{L}_{\mathrm{Dr}} = -\frac{1}{N L_0}\sum_{i,t} F(\rho_{it}, B_i), \qquad -\nabla_\theta \mathcal{L}_{\mathrm{Dr}} = \frac{1}{N L_0}\sum_{i,t} B_i\,\rho_{it}\,m(\rho_{it}, B_i; l, u)\,g_{it}.$$
+        $$\mathcal{L}_{\mathrm{Dr}} = -\frac{1}{N L_0}\sum_{i,t} J^{\mathrm{clip}}(\rho_{it}, \tilde{A}_i), \qquad -\nabla_\theta \mathcal{L}_{\mathrm{Dr}} = \frac{1}{N L_0}\sum_{i,t} \tilde{A}_i\,\rho_{it}\,m(\rho_{it}, \tilde{A}_i; l, u)\,g_{it}.$$
 
-        <p>DAPO (Decoupled Clip and Dynamic Sampling Policy Optimization)<a class="cite" href="#ref-10">[10]</a> replaces the outer denominator with total active tokens $D = \sum_i T_i$ in the batch so long wrong answers pay a total penalty proportional to length, and raises the upper clip bound independently to $1 + \epsilon_+ = 1.28$ (<code>Clip-Higher</code>, written $F^+, m^+$, adopted in GLM-5 and later reasoning recipes) so rare reflection tokens (such as <code>Wait</code> rising from $0.01$ to $0.013$) can grow further before hitting the ceiling:</p>
+        <p>DAPO (Decoupled Clip and Dynamic Sampling Policy Optimization)<a class="cite" href="#ref-10">[10]</a> replaces the outer denominator with total active tokens $T_{\mathrm{tot}} = \sum_i T_i$ in the batch so long wrong answers pay a total penalty proportional to length, and raises the upper clip bound independently to $1 + \epsilon_+ = 1.28$ (<code>Clip-Higher</code>, written $J^{\mathrm{clip}+}, m^+$, adopted in GLM-5 and later reasoning recipes) so rare reflection tokens (such as <code>Wait</code> rising from $0.01$ to $0.013$) can grow further before hitting the ceiling:</p>
 
-        $$\mathcal{L}_{\mathrm{DAPO}} = -\frac{1}{D}\sum_{i,t} F^+(\rho_{it}, A_i), \qquad -\nabla_\theta \mathcal{L}_{\mathrm{DAPO}} = \frac{1}{D}\sum_{i,t} A_i\,\rho_{it}\,m^+(\rho_{it}, A_i)\,g_{it}.$$
+        $$\mathcal{L}_{\mathrm{DAPO}} = -\frac{1}{T_{\mathrm{tot}}}\sum_{i,t} J^{\mathrm{clip}+}(\rho_{it}, A_i), \qquad -\nabla_\theta \mathcal{L}_{\mathrm{DAPO}} = \frac{1}{T_{\mathrm{tot}}}\sum_{i,t} A_i\,\rho_{it}\,m^+(\rho_{it}, A_i)\,g_{it}.$$
 
         <details class="fold fold-derive">
             <summary>Example 4 · Short correct (2 tokens) vs. long wrong (8 tokens): how much weight does each token get?</summary>
-                <p>Suppose one prompt produces a 2-token correct answer ($R_1 = 1$) and an 8-token wrong answer ($R_2 = 0$), so $\bar{R} = 0.5$ and population $\sigma_R = 0.5$ (ignoring $\eta$). At initial ratios $\rho_{it} = 1$ with $L_0 = 8$ and $D = 10$:</p>
+                <p>Suppose one prompt produces a 2-token correct answer ($R_1 = 1$) and an 8-token wrong answer ($R_2 = 0$), so $\bar{R} = 0.5$ and population $\sigma_R = 0.5$ (ignoring $\eta$). At initial ratios $\rho_{it} = 1$ with $L_0 = 8$ and $T_{\mathrm{tot}} = 10$:</p>
                 <div class="table-wrap">
                 <table>
                     <thead>
@@ -454,7 +454,7 @@ def gae(reward, value, terminated, boundary, gamma=1.0, lam=0.95):
         $$\begin{aligned}
         q_i &= \big(\rho_i^{\mathrm{full}}\big)^{1/T_i} = \exp\!\left(\frac{1}{T_i}\sum_{t=0}^{T_i - 1} \big(\ell_{it} - \ell_{it}^{\mathrm{old}}\big)\right), \\[5pt]
         \nabla_\theta q_i &= \frac{q_i}{T_i}\sum_{t=0}^{T_i - 1} g_{it}, \\[5pt]
-        \mathcal{L}_{\mathrm{GSPO}} &= -\frac{1}{N}\sum_{i=1}^{N} F(q_i, A_i), \\[5pt]
+        \mathcal{L}_{\mathrm{GSPO}} &= -\frac{1}{N}\sum_{i=1}^{N} J^{\mathrm{clip}}(q_i, A_i), \\[5pt]
         -\nabla_\theta \mathcal{L}_{\mathrm{GSPO}} &= \frac{1}{N}\sum_{i=1}^{N} \frac{A_i\,q_i\,m(q_i, A_i; l, u)}{T_i}\sum_{t=0}^{T_i - 1} g_{it}.
         \end{aligned}$$
 
@@ -549,7 +549,7 @@ for mode, expected in [("grpo", [0., 0.25]), ("gspo", [0.5, 0.5])]:
 
         $$\begin{aligned}
         \mathcal{L}_{\mathrm{TIS/MIS/CISPO}} &= -A \operatorname{sg}[w_a]\,\ell_a, & -\nabla_\theta \mathcal{L} &= A w_a\, g_a, \\[5pt]
-        \mathcal{L}_{\mathrm{PPO}} &= -F(\rho_a, A), & -\nabla_\theta \mathcal{L}_{\mathrm{PPO}} &= A \rho_a\, m(\rho_a, A; l, u)\, g_a.
+        \mathcal{L}_{\mathrm{PPO}} &= -J^{\mathrm{clip}}(\rho_a, A), & -\nabla_\theta \mathcal{L}_{\mathrm{PPO}} &= A \rho_a\, m(\rho_a, A; l, u)\, g_a.
         \end{aligned}$$
 
         <p>Both call <code>clamp</code>, yet placing it outside versus inside <code>detach</code> splits out-of-range behavior in two: PPO differentiates through the clamped objective and gets zero derivative on the plateau (<code>drop</code>, one-sided by $\operatorname{sign}(A)$); TIS and CISPO treat the capped ratio as a frozen multiplier on $\ell_a$ and keep pushing at $\pm C A$ (<code>clip</code>, symmetric on both signs). Related choices include TOPR<a class="cite" href="#ref-16">[16]</a>, which caps only negative-advantage trajectories on $[0, 1]$ to absorb failed rollouts without KL penalties, and DPPO<a class="cite" href="#ref-17">[17]</a>, which replaces volatile token probability ratios with vocabulary TV or KL divergence trust regions.</p>
@@ -582,15 +582,15 @@ for mode, expected in [("grpo", [0., 0.25]), ("gspo", [0.5, 0.5])]:
         <p>TIS and CISPO preserve gradients on capped tokens, but capping quietly breaks the zero-mean score identity underneath every baseline in the post. Fix a prefix $s$ and write $w_v = f(\pi_v / \mu_v)$ to cover uncorrected updates ($w_v = 1$), Exact IS ($w_v = \pi_v / \mu_v$), TIS ($w_v = \min(\pi_v / \mu_v, C)$), and MIS. With weighted score $h_v = w_v g_v$ and sampler expectation $\bar{h}_\mu = \sum_{v \in \mathcal{V}} \mu_v w_v g_v$, shifting scalar signal $A$ by $+b$ yields<a class="cite" href="#ref-19">[19]</a><a class="cite" href="#ref-20">[20]</a>:</p>
 
         $$\begin{aligned}
-        U(A) &= \mathbb{E}_\mu[A h_a \mid s] = \operatorname{Cov}_\mu(A, h_a \mid s) + \underbrace{\mathbb{E}_\mu[A \mid s]\,\bar{h}_\mu}_{\text{drift}}, \\[5pt]
-        U(A + b) - U(A) &= b\,\bar{h}_\mu.
+        \Phi(A) &= \mathbb{E}_\mu[A h_a \mid s] = \operatorname{Cov}_\mu(A, h_a \mid s) + \underbrace{\mathbb{E}_\mu[A \mid s]\,\bar{h}_\mu}_{\text{drift}}, \\[5pt]
+        \Phi(A + b) - \Phi(A) &= b\,\bar{h}_\mu.
         \end{aligned}$$
 
-        <p>An update is invariant to constant reward shifts if and only if $\bar{h}_\mu = 0$. Exact IS gives $\mu_v w_v = \pi_v \implies \bar{h}_\mu = \sum_v \pi_v g_v = 0$. Uncorrected off-policy updates ($w_v = 1$) leave $\bar{h}_\mu = \mu - \pi$ on logits, pulling $\pi$ back toward stale $\mu$ whenever mean reward is positive. Under TIS, letting $E = \{v \in \mathcal{V} : \pi_v &gt; C\mu_v\}$ mark vocabulary candidates above the cap:</p>
+        <p>An update is invariant to constant reward shifts if and only if $\bar{h}_\mu = 0$. Exact IS gives $\mu_v w_v = \pi_v \implies \bar{h}_\mu = \sum_v \pi_v g_v = 0$. Uncorrected off-policy updates ($w_v = 1$) leave $\bar{h}_\mu = \mu - \pi$ on logits, pulling $\pi$ back toward stale $\mu$ whenever mean reward is positive. Under TIS, letting $\mathcal{E} = \{v \in \mathcal{V} : \pi_v &gt; C\mu_v\}$ mark vocabulary candidates above the cap:</p>
 
-        $$\bar{h}_\mu^{\mathrm{TIS}} = \sum_{v \in \mathcal{V}} \min(\pi_v, C\mu_v)\,g_v = \underbrace{\sum_{v \in \mathcal{V}} \pi_v g_v}_{0} - \sum_{v \in E} (\pi_v - C\mu_v)\,g_v \ne 0.$$
+        $$\bar{h}_\mu^{\mathrm{TIS}} = \sum_{v \in \mathcal{V}} \min(\pi_v, C\mu_v)\,g_v = \underbrace{\sum_{v \in \mathcal{V}} \pi_v g_v}_{0} - \sum_{v \in \mathcal{E}} (\pi_v - C\mu_v)\,g_v \ne 0.$$
 
-        <p>That is why looking only at the sampled token misses the bug: <strong>even if the sampled token $a$ had a mild ratio well below $C$, any unsampled token sitting in $E$ breaks vocabulary cancellation and leaves $\bar{h}_\mu \ne 0$.</strong></p>
+        <p>That is why looking only at the sampled token misses the bug: <strong>even if the sampled token $a$ had a mild ratio well below $C$, any unsampled token sitting in $\mathcal{E}$ breaks vocabulary cancellation and leaves $\bar{h}_\mu \ne 0$.</strong></p>
 
         <p>Isolating pure covariance $\operatorname{Cov}_\mu(A, h_a \mid s)$ offers two algebraically equivalent centering paths:</p>
 
@@ -605,7 +605,7 @@ for mode, expected in [("grpo", [0., 0.25]), ("gspo", [0.5, 0.5])]:
 
         <p>At $w_v = 1$ on logits, $-\nabla_z \mathcal{L}_{\mathrm{SC}} = A\big[(e_a - \pi) - (\mu - \pi)\big] = A(e_a - \mu)$: instead of scaling $e_a - \pi$, SC swaps the subtracted baseline distribution from trainer $\pi$ to sampler $\mu$.</p>
 
-        <p>Doesn’t GRPO’s within-group mean subtraction ($B_i = R_i - \bar{R}$, $\sum_i B_i = 0$) already cancel this drift? No<a class="cite" href="#ref-20">[20]</a>: group centering cancels only a prompt-shared vector $d(x)$. Different completions traverse distinct intermediate prefixes $s_{it}$ and accumulate different drift totals $D_i = \sum_{t=0}^{T_i-1} \bar{h}_\mu(s_{it})$; even for $N = 2$, $\frac{1}{2}\sum_{i=1}^2 B_i D_i = \frac{1}{4}(R_1 - R_2)(D_1 - D_2)$ is nonzero whenever rewards and prefix drifts co-vary.</p>
+        <p>Doesn’t GRPO’s within-group mean subtraction ($\tilde{A}_i = R_i - \bar{R}$, $\sum_i \tilde{A}_i = 0$) already cancel this drift? No<a class="cite" href="#ref-20">[20]</a>: group centering cancels only a prompt-shared vector $d(x)$. Different completions traverse distinct intermediate prefixes $s_{it}$ and accumulate different drift totals $D_i = \sum_{t=0}^{T_i-1} \bar{h}_\mu(s_{it})$; even for $N = 2$, $\frac{1}{2}\sum_{i=1}^2 \tilde{A}_i D_i = \frac{1}{4}(R_1 - R_2)(D_1 - D_2)$ is nonzero whenever rewards and prefix drifts co-vary.</p>
 
         <details class="fold fold-derive">
             <summary>Example 8 · Two-action test: how much differs between removing drift (SC) and recovering target scale (IS)?</summary>
@@ -628,32 +628,32 @@ for mode, expected in [("grpo", [0., 0.25]), ("gspo", [0.5, 0.5])]:
 
         <p>Naively summing over $|\mathcal{V}| = 152{,}000$ tokens hits a storage wall: shipping FP32 rollout probabilities $\mu_v$ for $1{,}024$ completions of length $32{,}768$ takes roughly <strong>$20.4\text{ TB}$ per batch</strong>, and the trainer cannot reconstruct historical $\mu_v$ from updated weights.</p>
 
-        <p>Marek et al.<a class="cite" href="#ref-19">[19]</a> log only the top-$K$ tokens $H$ of $\mu$ at each step (raw probabilities and token IDs without renormalizing—a logging compression that leaves decoding untouched), calling the remaining $152\text{k} - K$ tokens the tail $U = \mathcal{V} \setminus H$. Define residual tail masses and their ratio:</p>
+        <p>Marek et al.<a class="cite" href="#ref-19">[19]</a> log only the top-$K$ tokens $\mathcal{K}$ of $\mu$ at each step (raw probabilities and token IDs without renormalizing—a logging compression that leaves decoding untouched), calling the remaining $152\text{k} - K$ tokens the tail $\mathcal{K}^{c} = \mathcal{V} \setminus \mathcal{K}$. Define residual tail masses and their ratio:</p>
 
-        $$m_\mu = 1 - \sum_{v \in H} \mu_v, \qquad m_\pi = 1 - \sum_{v \in H} \pi_v, \qquad \kappa = \frac{m_\mu}{m_\pi}.$$
+        $$m_\mu = 1 - \sum_{v \in \mathcal{K}} \mu_v, \qquad m_\pi = 1 - \sum_{v \in \mathcal{K}} \pi_v, \qquad \kappa = \frac{m_\mu}{m_\pi}.$$
 
-        <p>The sole approximation sits inside $U$: keep exact $\hat{\mu}_v = \mu_v$ on $H$, and split remaining mass $m_\mu$ across $U$ using the trainer’s conditional proportions $\hat{\mu}_v = m_\mu \pi(v \mid U) = \kappa \pi_v\ (v \in U)$. Every tail token now shares the exact same reconstructed ratio $\pi_v / \hat{\mu}_v = 1/\kappa$ and tail weight $\hat{w}_v = f(1/\kappa)$. Setting $\alpha = \kappa f(1/\kappa)$ and applying $\sum_{v \in U} \pi_v g_v = -\sum_{v \in H} \pi_v g_v$ folds the entire tail sum <strong>with zero further approximation onto the $K$ head tokens</strong>:</p>
+        <p>The sole approximation sits inside $\mathcal{K}^{c}$: keep exact $\hat{\mu}_v = \mu_v$ on $\mathcal{K}$, and split remaining mass $m_\mu$ across $\mathcal{K}^{c}$ using the trainer’s conditional proportions $\hat{\mu}_v = m_\mu \pi(v \mid \mathcal{K}^{c}) = \kappa \pi_v\ (v \in \mathcal{K}^{c})$. Every tail token now shares the exact same reconstructed ratio $\pi_v / \hat{\mu}_v = 1/\kappa$ and tail weight $\hat{w}_v = f(1/\kappa)$. Setting $\alpha = \kappa f(1/\kappa)$ and applying $\sum_{v \in \mathcal{K}^{c}} \pi_v g_v = -\sum_{v \in \mathcal{K}} \pi_v g_v$ folds the entire tail sum <strong>with zero further approximation onto the $K$ head tokens</strong>:</p>
 
         $$\begin{aligned}
-        \sum_{v \in \mathcal{V}} \hat{\mu}_v \hat{w}_v g_v &= \sum_{v \in H} \mu_v w_v g_v + \alpha \sum_{v \in U} \pi_v g_v
-        = \sum_{v \in H} \underbrace{(\mu_v w_v - \alpha \pi_v)}_{d_v}\,g_v.
+        \sum_{v \in \mathcal{V}} \hat{\mu}_v \hat{w}_v g_v &= \sum_{v \in \mathcal{K}} \mu_v w_v g_v + \alpha \sum_{v \in \mathcal{K}^{c}} \pi_v g_v
+        = \sum_{v \in \mathcal{K}} \underbrace{(\mu_v w_v - \alpha \pi_v)}_{d_v}\,g_v.
         \end{aligned}$$
 
         <div class="thm" id="thm-topk-sc">
             <p class="thm-head"><span class="thm-label">Proposition 2</span>Exact tail folding in Top-K Score Centering</p>
-            <p>Under proportional tail reconstruction $\hat{\mu}_v = \kappa \pi_v\ (v \in U)$ with $\alpha = \kappa f(1/\kappa)$ and $d_v = \mu_v w_v - \alpha \pi_v$, the full-vocabulary centering correction under $\hat{\mu}$ folds onto the $K$ head tokens with no further approximation:</p>
+            <p>Under proportional tail reconstruction $\hat{\mu}_v = \kappa \pi_v\ (v \in \mathcal{K}^{c})$ with $\alpha = \kappa f(1/\kappa)$ and $d_v = \mu_v w_v - \alpha \pi_v$, the full-vocabulary centering correction under $\hat{\mu}$ folds onto the $K$ head tokens with no further approximation:</p>
             $$\begin{aligned}
-            \mathcal{L}_{\mathrm{TopK\text{-}SC}} &= -\operatorname{sg}[A]\!\left(\operatorname{sg}[w_a]\,\ell_a - \sum_{v \in H} \operatorname{sg}[d_v]\,\ell_v\right), \\[5pt]
-            -\nabla_\theta \mathcal{L}_{\mathrm{TopK\text{-}SC}} &= A\!\left(w_a g_a - \sum_{v \in H} d_v g_v\right).
+            \mathcal{L}_{\mathrm{TopK\text{-}SC}} &= -\operatorname{sg}[A]\!\left(\operatorname{sg}[w_a]\,\ell_a - \sum_{v \in \mathcal{K}} \operatorname{sg}[d_v]\,\ell_v\right), \\[5pt]
+            -\nabla_\theta \mathcal{L}_{\mathrm{TopK\text{-}SC}} &= A\!\left(w_a g_a - \sum_{v \in \mathcal{K}} d_v g_v\right).
             \end{aligned}$$
         </div>
 
-        <p>Approximation error is isolated to $m_\mu\big(\mathbb{E}_{\mu(\cdot\mid U)}[g_v] - \mathbb{E}_{\pi(\cdot\mid U)}[g_v]\big)$, vanishing as head mass $1 - m_\mu \to 1$:</p>
+        <p>Approximation error is isolated to $m_\mu\big(\mathbb{E}_{\mu(\cdot\mid \mathcal{K}^{c})}[g_v] - \mathbb{E}_{\pi(\cdot\mid \mathcal{K}^{c})}[g_v]\big)$, vanishing as head mass $1 - m_\mu \to 1$:</p>
 
         <div class="table-wrap">
         <table>
             <thead>
-                <tr><th>Variant</th><th>$f(u)$</th><th>Tail factor $\alpha = \kappa f(1/\kappa)$</th><th>Head coefficient $d_v$ ($v \in H$)</th></tr>
+                <tr><th>Variant</th><th>$f(u)$</th><th>Tail factor $\alpha = \kappa f(1/\kappa)$</th><th>Head coefficient $d_v$ ($v \in \mathcal{K}$)</th></tr>
             </thead>
             <tbody>
                 <tr><th scope="row">Plain Top-K SC</th><td>$1$</td><td>$\kappa$</td><td>$\mu_v - \kappa \pi_v$</td></tr>
@@ -680,7 +680,7 @@ for mode, expected in [("grpo", [0., 0.25]), ("gspo", [0.5, 0.5])]:
                 </div>
         </details>
 
-        <p>In PyTorch, only <code>coef</code> and <code>weight</code> sit inside <code>torch.no_grad()</code>, and <code>mu_action_logp</code> records the sampled token’s true rollout logprob even when it lands in $U$:</p>
+        <p>In PyTorch, only <code>coef</code> and <code>weight</code> sit inside <code>torch.no_grad()</code>, and <code>mu_action_logp</code> records the sampled token’s true rollout logprob even when it lands in $\mathcal{K}^{c}$:</p>
 
         <pre><code class="language-python">import math
 import torch
@@ -720,7 +720,7 @@ def sc_loss(logp, action, ids, mu_logp, mu_action_logp, adv, cap=None):
 
         <p>Each backward gradient sample multiplies a <strong>scalar signal from the Reward side</strong> by a <strong>vector direction from the Score side</strong>, separating unbiased variance reduction from deliberate bias on both ends:</p>
 
-        <p><strong>Signals from the Reward / Advantage side (how hard to push, and with what sign).</strong> Under on-policy, untruncated sampling, subtracting any prefix-only baseline—state value $V(s_t)$, $\|g_a\|^2$-weighted optimal baseline $b^\star(s_t)$, leave-one-out RLOO, or fixed-budget ($L_0$) group centering at $\rho = 1$ (Dr. GRPO)—is annihilated by $\mathbb{E}_\pi[g_t \mid s_t] = 0$, <strong>cutting variance with zero bias</strong>. Bias enters through three deliberate tradeoffs: TD / GAE ($\lambda &lt; 1$) bootstraps from $V_{t+1}$ to damp long-horizon noise, letting action-dependent Critic error $\gamma e(s_{t+1})$ leak into the Actor gradient; GRPO divides by $\sigma_R$ (amplifying nearly solved or nearly impossible prompts) and by $T_i$ (creating short-correct / long-wrong length bias, which DAPO removes within groups via batch active-token count $D$); and RFT or DPO trade online exploration and Critics for static offline distributions.</p>
+        <p><strong>Signals from the Reward / Advantage side (how hard to push, and with what sign).</strong> Under on-policy, untruncated sampling, subtracting any prefix-only baseline—state value $V(s_t)$, $\|g_a\|^2$-weighted optimal baseline $b^\star(s_t)$, leave-one-out RLOO, or fixed-budget ($L_0$) group centering at $\rho = 1$ (Dr. GRPO)—is annihilated by $\mathbb{E}_\pi[g_t \mid s_t] = 0$, <strong>cutting variance with zero bias</strong>. Bias enters through three deliberate tradeoffs: TD / GAE ($\lambda &lt; 1$) bootstraps from $V_{t+1}$ to damp long-horizon noise, letting action-dependent Critic error $\gamma e(s_{t+1})$ leak into the Actor gradient; GRPO divides by $\sigma_R$ (amplifying nearly solved or nearly impossible prompts) and by $T_i$ (creating short-correct / long-wrong length bias, which DAPO removes within groups via batch active-token count $T_{\mathrm{tot}}$); and RFT or DPO trade online exploration and Critics for static offline distributions.</p>
 
         <p><strong>Signals from the Score / Ratio side (which vector direction to push, and how to bound mismatch).</strong> When rollout distribution $\mu$ diverges from trainer $\pi$, Exact IS ($\omega_t g_t$) preserves $\bar{h}_\mu = \mathbb{E}_\mu[\omega_t g_t \mid s_t] = 0$ at the price of unbounded variance under small denominators. PPO, DAPO, GSPO, and MIS (IcePop) bound updates by zeroing gradients outside a trust band (<code>drop</code>, with GSPO lifting the ratio and gate to the sequence geometric mean $q_i$); TIS and CISPO wrap capped ratios inside <code>stop-gradient</code> multiplying $\ell_t$ (<code>clip</code>), preserving out-of-range learning signals at the cost of breaking vocabulary zero-mean cancellation ($\bar{h}_\mu \ne 0$) and turning constant reward offsets into drift. Score Centering (and Top-K TIS + SC via zero-mean tail folding) subtracts $\bar{h}_\mu(s_t)$ on the vector side ($e_a - \pi \to e_a - \mu$ on logits), eliminating constant-shift drift without a prefix Critic while leaving only bounded distribution-scale differences.</p>
 
@@ -744,16 +744,16 @@ def sc_loss(logp, action, ids, mu_logp, mu_action_logp, adv, cap=None):
                 <tr><th scope="row">REINFORCE</th><td>$-\operatorname{sg}[R]\,\ell_t$</td><td>$c = R$</td><td>Unbiased on-policy; sensitive to constant reward offsets, high variance</td></tr>
                 <tr><th scope="row">MC / TD / GAE</th><td>$-\operatorname{sg}[\hat{A}_t]\,\ell_t$ ($\gamma=1$)</td><td>$c = \hat{A}_t$</td><td>Unbiased at $\lambda=1$ (MC); $\lambda&lt;1$ carries action-dependent bootstrap error $\gamma e(s_{t+1})$</td></tr>
                 <tr><th scope="row">DPO</th><td>$-\log\sigma(\Delta_\theta)$</td><td>$\beta\sigma(-\Delta_\theta)\big(S(y_w)-S(y_l)\big)$</td><td>Closed-form offline pairwise contrast of KL-RL; no Critic/RM, fixed offline pairs</td></tr>
-                <tr><th scope="row">RLOO</th><td>$-\frac{1}{N}\operatorname{sg}[A_i^{\mathrm{loo}}]\sum_t \ell_{it}$</td><td>$c_{it} = A_i^{\mathrm{loo}} / N$</td><td>Strictly unbiased on-policy; inclusive group mean $B_i$ differs only by $\frac{N-1}{N}$</td></tr>
-                <tr><th scope="row">PPO</th><td>$-F(\rho_t, \hat{A}_t)$</td><td>$c_t = \hat{A}_t \rho_t m_t$</td><td>Biased trust region; one-sided gate drops gradient ($m_t = 0$) along $\operatorname{sign}(\hat{A}_t)$</td></tr>
-                <tr><th scope="row">GRPO</th><td>$-\frac{1}{N}\sum_i \frac{1}{T_i}\sum_t F(\rho_{it}, A_i)$</td><td>$c_{it} = \frac{A_i}{N T_i}\rho_{it} m_{it}$</td><td>Critic-free; introduces $\sigma_R$ difficulty scaling and $1/T_i$ length bias</td></tr>
-                <tr><th scope="row">Dr. GRPO</th><td>$-\frac{1}{N L_0}\sum_{i,t} F(\rho_{it}, B_i)$</td><td>$c_{it} = \frac{B_i}{N L_0}\rho_{it} m_{it}$</td><td>Constant denominator $N L_0$ removes length bias at $\rho_{it}=1$</td></tr>
-                <tr><th scope="row">DAPO</th><td>$-\frac{1}{D}\sum_{i,t} F^+(\rho_{it}, A_i)$</td><td>$c_{it} = \frac{A_i}{D}\rho_{it} m^+_{it}$</td><td>Batch active-token mean $D$ plus asymmetric <code>Clip-Higher</code> upper bound</td></tr>
-                <tr><th scope="row">GSPO</th><td>$-\frac{1}{N}\sum_i F(q_i, A_i)$</td><td>$c_{it} = \frac{A_i}{N T_i} q_i m_i$</td><td>Sequence geometric-mean ratio $q_i = (\prod_t \rho_{it})^{1/T_i}$; shared sequence gate</td></tr>
+                <tr><th scope="row">RLOO</th><td>$-\frac{1}{N}\operatorname{sg}[A_i^{\mathrm{loo}}]\sum_t \ell_{it}$</td><td>$c_{it} = A_i^{\mathrm{loo}} / N$</td><td>Strictly unbiased on-policy; inclusive group mean $\tilde{A}_i$ differs only by $\frac{N-1}{N}$</td></tr>
+                <tr><th scope="row">PPO</th><td>$-J^{\mathrm{clip}}(\rho_t, \hat{A}_t)$</td><td>$c_t = \hat{A}_t \rho_t m_t$</td><td>Biased trust region; one-sided gate drops gradient ($m_t = 0$) along $\operatorname{sign}(\hat{A}_t)$</td></tr>
+                <tr><th scope="row">GRPO</th><td>$-\frac{1}{N}\sum_i \frac{1}{T_i}\sum_t J^{\mathrm{clip}}(\rho_{it}, A_i)$</td><td>$c_{it} = \frac{A_i}{N T_i}\rho_{it} m_{it}$</td><td>Critic-free; introduces $\sigma_R$ difficulty scaling and $1/T_i$ length bias</td></tr>
+                <tr><th scope="row">Dr. GRPO</th><td>$-\frac{1}{N L_0}\sum_{i,t} J^{\mathrm{clip}}(\rho_{it}, \tilde{A}_i)$</td><td>$c_{it} = \frac{\tilde{A}_i}{N L_0}\rho_{it} m_{it}$</td><td>Constant denominator $N L_0$ removes length bias at $\rho_{it}=1$</td></tr>
+                <tr><th scope="row">DAPO</th><td>$-\frac{1}{T_{\mathrm{tot}}}\sum_{i,t} J^{\mathrm{clip}+}(\rho_{it}, A_i)$</td><td>$c_{it} = \frac{A_i}{T_{\mathrm{tot}}}\rho_{it} m^+_{it}$</td><td>Batch active-token mean $T_{\mathrm{tot}}$ plus asymmetric <code>Clip-Higher</code> upper bound</td></tr>
+                <tr><th scope="row">GSPO</th><td>$-\frac{1}{N}\sum_i J^{\mathrm{clip}}(q_i, A_i)$</td><td>$c_{it} = \frac{A_i}{N T_i} q_i m_i$</td><td>Sequence geometric-mean ratio $q_i = (\prod_t \rho_{it})^{1/T_i}$; shared sequence gate</td></tr>
                 <tr><th scope="row">Exact IS</th><td>$-\operatorname{sg}[A\omega_a]\,\ell_a$ (or $-A\omega_a$)</td><td>$c_a = A\omega_a$</td><td>Locally unbiased ($\bar{h}_\mu = 0$); missing <code>sg</code> flips sign when $\pi_a &lt; e^{-1}$</td></tr>
                 <tr><th scope="row">TIS / MIS / CISPO</th><td>$-\operatorname{sg}[A w_a]\,\ell_a$</td><td>$c_a = A w_a$</td><td>TIS/CISPO keep capped gradient but break $\bar{h}_\mu = 0$; MIS drops outliers</td></tr>
                 <tr><th scope="row">SC</th><td>$-\operatorname{sg}[A]\big(\ell_a - \sum_v \operatorname{sg}[\mu_v]\ell_v\big)$</td><td>$A\big(g_a - \sum_v \mu_v g_v\big)$</td><td>$A(e_a - \mu)$ on logits; strictly eliminates constant reward-shift drift</td></tr>
-                <tr><th scope="row">Top-K TIS + SC</th><td>$-\operatorname{sg}[A]\big(\operatorname{sg}[w_a]\ell_a - \sum_{v \in H}\operatorname{sg}[d_v]\ell_v\big)$</td><td>$A\big(w_a g_a - \sum_{v \in H} d_v g_v\big)$</td><td>Logs top-$K$ sampler head with exact zero-mean tail folding; bounded &amp; shift-invariant</td></tr>
+                <tr><th scope="row">Top-K TIS + SC</th><td>$-\operatorname{sg}[A]\big(\operatorname{sg}[w_a]\ell_a - \sum_{v \in \mathcal{K}}\operatorname{sg}[d_v]\ell_v\big)$</td><td>$A\big(w_a g_a - \sum_{v \in \mathcal{K}} d_v g_v\big)$</td><td>Logs top-$K$ sampler head with exact zero-mean tail folding; bounded &amp; shift-invariant</td></tr>
             </tbody>
         </table>
         </div>
@@ -863,7 +863,7 @@ def sc_loss(logp, action, ids, mu_logp, mu_action_logp, adv, cap=None):
                     <td class="tax-high">2.0</td>
                     <td class="tax-out-clip">clip</td>
                     <td class="tax-sign-both">both</td>
-                    <td>Keeps capped updates while subtracting head correction $\sum_{v \in H} d_v g_v$ to restore shift invariance.</td>
+                    <td>Keeps capped updates while subtracting head correction $\sum_{v \in \mathcal{K}} d_v g_v$ to restore shift invariance.</td>
                 </tr>
             </tbody>
         </table>

@@ -126,7 +126,7 @@
 
         <h2 id="notation">记号与一次更新的骨架<a class="anchor" href="#notation" aria-hidden="true">#</a></h2>
 
-        <p>这里只固定贯穿全文的四个基础记号；单个算法特有的符号（如 GAE 的 $\gamma, \lambda$、PPO 的旧策略比率 $\rho_t$、推理引擎的实际采样分布 $\mu$ 以及 Top-K 的头部集合 $H$）全部留到各自出场的章节再定义。</p>
+        <p>这里只固定贯穿全文的四个基础记号；单个算法特有的符号（如 GAE 的 $\gamma, \lambda$、PPO 的旧策略比率 $\rho_t$、推理引擎的实际采样分布 $\mu$ 以及 Top-K 的头部集合 $\mathcal{K}$）全部留到各自出场的章节再定义。</p>
 
         <div class="table-wrap">
         <table>
@@ -170,14 +170,14 @@
 
         <p>注意 $\mathbb{E}_{\pi_\theta}[-\nabla_\theta \mathcal{L}_{\mathrm{RF}}] = \nabla_\theta J$ 只在梯度层面成立，前向算出来的 $\mathcal{L}_{\mathrm{RF}}$ 数值本身并不是 $-J(\theta)$。</p>
 
-        <p>这个式子顺手解释了为什么“拿模型自己采出的正确轨迹做 SFT”会有效——也就是 STaR、Yuan et al. 的拒绝采样微调（Rejection Sampling Fine-Tuning, RFT），或者 DeepSeek-R1 从第一轮 RL 模型筛出 60 万条正确推理样本做冷启动微调的做法。给正确回答赋 $R_i = 1$、错误回答赋 $R_i = 0$，在一批 $M$ 条采样里若有 $K_+ &gt; 0$ 条答对（暂不按长度平均），所有错题被 $R_i = 0$ 直接抹零<a class="cite" href="#ref-2">[2]</a>：</p>
+        <p>这个式子顺手解释了为什么“拿模型自己采出的正确轨迹做 SFT”会有效——也就是 STaR、Yuan et al. 的拒绝采样微调（Rejection Sampling Fine-Tuning, RFT），或者 DeepSeek-R1 从第一轮 RL 模型筛出 60 万条正确推理样本做冷启动微调的做法。给正确回答赋 $R_i = 1$、错误回答赋 $R_i = 0$，在一批 $M$ 条采样里若有 $M_+ &gt; 0$ 条答对（暂不按长度平均），所有错题被 $R_i = 0$ 直接抹零<a class="cite" href="#ref-2">[2]</a>：</p>
 
         $$\begin{aligned}
-        \mathcal{L}_{\mathrm{RFT}} &= -\frac{1}{K_+}\sum_{i : R_i = 1}\sum_t \ell_{it}, \\[5pt]
-        \nabla_\theta \mathcal{L}_{\mathrm{RF}}^{\mathrm{batch}} &= -\frac{1}{M}\sum_{i=1}^{M} R_i S_i = \frac{K_+}{M}\,\nabla_\theta \mathcal{L}_{\mathrm{RFT}}.
+        \mathcal{L}_{\mathrm{RFT}} &= -\frac{1}{M_+}\sum_{i : R_i = 1}\sum_t \ell_{it}, \\[5pt]
+        \nabla_\theta \mathcal{L}_{\mathrm{RF}}^{\mathrm{batch}} &= -\frac{1}{M}\sum_{i=1}^{M} R_i S_i = \frac{M_+}{M}\,\nabla_\theta \mathcal{L}_{\mathrm{RFT}}.
         \end{aligned}$$
 
-        <p>在 $\{0, 1\}$ 奖励下，只挑正确样本做 SFT 的梯度与不减 baseline 的单批 REINFORCE 只差一个批次通过率系数 $K_+/M$。它的短板也写在同一行式子里：第一，无论题目多简单（8 条对 7 条）还是多难（8 条对 1 条），每条正确回答都被同样往上推，而错误回答权重恒为 $0$，模型永远收不到“避开某条错误推理支路”的负梯度；第二，它对奖励的零点极其脆弱——只要把奖励编码从 $\{0, 1\}$ 平移成 $\{+1, +2\}$，单次采样里连做错的回答也会被一个劲往上推。</p>
+        <p>在 $\{0, 1\}$ 奖励下，只挑正确样本做 SFT 的梯度与不减 baseline 的单批 REINFORCE 只差一个批次通过率系数 $M_+/M$。它的短板也写在同一行式子里：第一，无论题目多简单（8 条对 7 条）还是多难（8 条对 1 条），每条正确回答都被同样往上推，而错误回答权重恒为 $0$，模型永远收不到“避开某条错误推理支路”的负梯度；第二，它对奖励的零点极其脆弱——只要把奖励编码从 $\{0, 1\}$ 平移成 $\{+1, +2\}$，单次采样里连做错的回答也会被一个劲往上推。</p>
 
         <h3 id="baseline-and-covariance">为什么可以减去 baseline<a class="anchor" href="#baseline-and-covariance" aria-hidden="true">#</a></h3>
 
@@ -186,26 +186,26 @@
         <div class="thm" id="thm-baseline">
             <p class="thm-head"><span class="thm-label">命题 1</span>同策略 score 零均值与状态基线无偏性</p>
             <p>对任意固定前缀 $s$（词表记为 $\mathcal{V}$）与不依赖当前采样动作 $a$ 的状态函数 $b(s)$，score 在自身策略分布下均值为零，减去 $b(s)$ 不改变期望策略梯度：</p>
-            $$\mathbb{E}_{a \sim \pi}[g_a \mid s] = 0, \qquad \mathbb{E}_{a \sim \pi}\big[(Y - b(s))\,g_a \mid s\big] = \mathbb{E}_{a \sim \pi}[Y g_a \mid s].$$
+            $$\mathbb{E}_{a \sim \pi}[g_a \mid s] = 0, \qquad \mathbb{E}_{a \sim \pi}\big[(G - b(s))\,g_a \mid s\big] = \mathbb{E}_{a \sim \pi}[G g_a \mid s].$$
         </div>
         <div class="proof">
             <p>所有候选概率之和恒为 $1$，交换求和与求导即得 $\sum_{v \in \mathcal{V}} \pi_v \nabla_\theta \log \pi_v = \nabla_\theta \sum_{v \in \mathcal{V}} \pi_v = \nabla_\theta 1 = 0$，把某个候选推高的梯度总是被其余候选压低的梯度精确抵消。放到最后一层 logits 向量 $z$（$\pi = \operatorname{softmax}(z)$）上同样直观：设 $e_a$ 是采中 token $a$ 的 one-hot 向量，则 $\nabla_z \ell_a = e_a - \pi$，按采样概率加权平均正是 $\sum_a \pi_a (e_a - \pi) = \pi - \pi = 0$。</p>
         </div>
 
-        <p>因此，只要基线 $b(s)$ 只看前缀 $s$、不偷看当前步实际采出了哪个动作 $a$，把它从当前步回报 $Y$ 里减掉就不改变期望梯度：</p>
+        <p>因此，只要基线 $b(s)$ 只看前缀 $s$、不偷看当前步实际采出了哪个动作 $a$，把它从当前步回报 $G$ 里减掉就不改变期望梯度：</p>
 
         $$\begin{aligned}
-        \mathcal{L}_b &= -\operatorname{sg}[Y - b(s)]\,\ell_a, \\[4pt]
-        \mathbb{E}_\pi[-\nabla_\theta \mathcal{L}_b \mid s] &= \mathbb{E}_\pi[Y g_a \mid s] - b(s)\underbrace{\mathbb{E}_\pi[g_a \mid s]}_{0} = \operatorname{Cov}_\pi(Y, g_a \mid s).
+        \mathcal{L}_b &= -\operatorname{sg}[G - b(s)]\,\ell_a, \\[4pt]
+        \mathbb{E}_\pi[-\nabla_\theta \mathcal{L}_b \mid s] &= \mathbb{E}_\pi[G g_a \mid s] - b(s)\underbrace{\mathbb{E}_\pi[g_a \mid s]}_{0} = \operatorname{Cov}_\pi(G, g_a \mid s).
         \end{aligned}$$
 
-        <p>策略梯度真正关心的从来不是奖励的绝对大小，而是<strong>回报 $Y$ 与动作 score $g_a$ 之间的协方差</strong>。同策略下给所有动作的回报同时加 $10$ 分，期望梯度纹丝不动，但单次采样的梯度里会凭空多出一项均值为零、方差很大的随机噪声 $10 g_a$。减去均值 baseline，就是把这层与动作好坏无关的偏移噪声剥掉。</p>
+        <p>策略梯度真正关心的从来不是奖励的绝对大小，而是<strong>回报 $G$ 与动作 score $g_a$ 之间的协方差</strong>。同策略下给所有动作的回报同时加 $10$ 分，期望梯度纹丝不动，但单次采样的梯度里会凭空多出一项均值为零、方差很大的随机噪声 $10 g_a$。减去均值 baseline，就是把这层与动作好坏无关的偏移噪声剥掉。</p>
 
         <h3 id="minimum-variance-baseline">最小方差基线为什么不等于 V(s)<a class="anchor" href="#minimum-variance-baseline" aria-hidden="true">#</a></h3>
 
-        <p>一个紧跟着的小问题是：状态期望回报 $V(s) = \mathbb{E}_\pi[Y \mid s]$ 是不是能让单步梯度 $(Y - b)g_a$ 方差最小的那个常数？直接对二阶矩 $F(b) = \mathbb{E}_\pi[(Y - b)^2 \|g_a\|^2]$ 关于 $b$ 求导令其为零，算出来的最优基线其实是按<strong>梯度模长平方 $\|g_a\|^2$ 加权</strong>的平均回报：</p>
+        <p>一个紧跟着的小问题是：状态期望回报 $V(s) = \mathbb{E}_\pi[G \mid s]$ 是不是能让单步梯度 $(G - b)g_a$ 方差最小的那个常数？直接对二阶矩 $\mathbb{E}_\pi[(G - b)^2 \|g_a\|^2]$ 关于 $b$ 求导令其为零，算出来的最优基线其实是按<strong>梯度模长平方 $\|g_a\|^2$ 加权</strong>的平均回报：</p>
 
-        $$b^\star(s) = \frac{\mathbb{E}_\pi\!\left[Y \|g_a\|^2\right]}{\mathbb{E}_\pi\!\left[\|g_a\|^2\right]} = V(s) + \frac{\operatorname{Cov}_\pi\!\left(Y, \|g_a\|^2\right)}{\mathbb{E}_\pi\!\left[\|g_a\|^2\right]}.$$
+        $$b^\star(s) = \frac{\mathbb{E}_\pi\!\left[G \|g_a\|^2\right]}{\mathbb{E}_\pi\!\left[\|g_a\|^2\right]} = V(s) + \frac{\operatorname{Cov}_\pi\!\left(G, \|g_a\|^2\right)}{\mathbb{E}_\pi\!\left[\|g_a\|^2\right]}.$$
 
         <p>道理很简单：在 softmax 下 $\|e_a - \pi\|^2 = (1 - \pi_a)^2 + \sum_{v \ne a}\pi_v^2$，小概率 token 一旦被采出来，它的 score 模长比高概率 token 大得多。$V(s)$ 只按出现频率 $\pi_a$ 平均，而最小方差基线 $b^\star(s)$ 会主动迁就那些一旦采中就会打出大梯度脉冲的稀有动作。</p>
 
@@ -252,7 +252,7 @@
 
         <p>Critic 自身的更新则把固定住的 bootstrap 值当作回归标签做一步半梯度回归（记 $v = V_\psi(s_t)$）：</p>
 
-        $$Y_t^{\mathrm{TD}} = \operatorname{sg}\!\left[r_t + \gamma (1 - d_t) V_{t+1}\right], \qquad \mathcal{L}_V = \tfrac{1}{2}\big(v - Y_t^{\mathrm{TD}}\big)^2, \qquad \nabla_\psi \mathcal{L}_V = \big(v - Y_t^{\mathrm{TD}}\big)\nabla_\psi v.$$
+        $$\hat{G}_t^{\mathrm{TD}} = \operatorname{sg}\!\left[r_t + \gamma (1 - d_t) V_{t+1}\right], \qquad \mathcal{L}_V = \tfrac{1}{2}\big(v - \hat{G}_t^{\mathrm{TD}}\big)^2, \qquad \nabla_\psi \mathcal{L}_V = \big(v - \hat{G}_t^{\mathrm{TD}}\big)\nabla_\psi v.$$
 
         <h3 id="gae-geometric-weighting">GAE 的多步几何加权<a class="anchor" href="#gae-geometric-weighting" aria-hidden="true">#</a></h3>
 
@@ -317,7 +317,7 @@ def gae(reward, value, terminated, boundary, gamma=1.0, lam=0.95):
         <p>PPO（Proximal Policy Optimization）<a class="cite" href="#ref-5">[5]</a>设下界 $l = 1 - \epsilon_-$、上界 $u = 1 + \epsilon_+$（标准取法为对称 $\epsilon = 0.2$），在未裁剪项与裁剪项之间取悲观下界 $\min$：</p>
 
         $$\begin{aligned}
-        F(\rho, A) &= \min\!\big\{\rho A,\; \operatorname{clip}(\rho, l, u)\,A\big\} = \begin{cases}
+        J^{\mathrm{clip}}(\rho, A) &= \min\!\big\{\rho A,\; \operatorname{clip}(\rho, l, u)\,A\big\} = \begin{cases}
         A \min(\rho, u), & A \ge 0, \\
         A \max(\rho, l), & A &lt; 0,
         \end{cases} \\[6pt]
@@ -328,7 +328,7 @@ def gae(reward, value, terminated, boundary, gamma=1.0, lam=0.95):
         \end{aligned}$$
 
         $$\begin{aligned}
-        \mathcal{L}_{\mathrm{PPO}}^{\mathrm{actor}} &= -F(\rho, A), \\[4pt]
+        \mathcal{L}_{\mathrm{PPO}}^{\mathrm{actor}} &= -J^{\mathrm{clip}}(\rho, A), \\[4pt]
         -\nabla_\theta \mathcal{L}_{\mathrm{PPO}}^{\mathrm{actor}} &= A \rho\, m(\rho, A; l, u)\, g_a.
         \end{aligned}$$
 
@@ -353,19 +353,19 @@ def gae(reward, value, terminated, boundary, gamma=1.0, lam=0.95):
                 <p>在 $\rho = 3.0, A = +1$ 处，PPO 的系数直接归零（彻底停学），而 TIS 仍以封顶权重 $+2.0$ 持续推动该 token。</p>
         </details>
 
-        <p>在完整的 RLHF 训练里，为防止模型钻奖励模型的漏洞，还要加上相对参考策略 $\pi_{\mathrm{ref}}$（通常是 SFT 模型）的 KL 惩罚与熵项 $H$。固定前缀下对全词表 KL 与熵求导，展开出的常数项同样被 $\sum_v \pi_v g_v = 0$ 消掉：</p>
+        <p>在完整的 RLHF 训练里，为防止模型钻奖励模型的漏洞，还要加上相对参考策略 $\pi_{\mathrm{ref}}$（通常是 SFT 模型）的 KL 惩罚与熵项 $\mathcal{H}$。固定前缀下对全词表 KL 与熵求导，展开出的常数项同样被 $\sum_v \pi_v g_v = 0$ 消掉：</p>
 
         $$\begin{gathered}
         \begin{aligned}
-        K &= \sum_{v \in \mathcal{V}} \pi_v \log \frac{\pi_v}{\pi_{\mathrm{ref},v}}, &
-        \nabla_\theta K &= \sum_{v \in \mathcal{V}} \pi_v \log \frac{\pi_v}{\pi_{\mathrm{ref},v}}\, g_v, \\[6pt]
-        H &= -\sum_{v \in \mathcal{V}} \pi_v \log \pi_v, &
-        \nabla_\theta H &= -\sum_{v \in \mathcal{V}} \pi_v \log \pi_v\, g_v,
+        D_{\mathrm{KL}} &= \sum_{v \in \mathcal{V}} \pi_v \log \frac{\pi_v}{\pi_{\mathrm{ref},v}}, &
+        \nabla_\theta D_{\mathrm{KL}} &= \sum_{v \in \mathcal{V}} \pi_v \log \frac{\pi_v}{\pi_{\mathrm{ref},v}}\, g_v, \\[6pt]
+        \mathcal{H} &= -\sum_{v \in \mathcal{V}} \pi_v \log \pi_v, &
+        \nabla_\theta \mathcal{H} &= -\sum_{v \in \mathcal{V}} \pi_v \log \pi_v\, g_v,
         \end{aligned} \\[6pt]
-        \mathcal{L}_{\mathrm{RLHF}} = \big\langle -F + c_V \mathcal{L}_V - c_H H + \beta K \big\rangle.
+        \mathcal{L}_{\mathrm{RLHF}} = \big\langle -J^{\mathrm{clip}} + c_V \mathcal{L}_V - c_{\mathcal{H}} \mathcal{H} + \beta D_{\mathrm{KL}} \big\rangle.
         \end{gathered}$$
 
-        <p>注意这里有两种常见写法：像 InstructGPT 那样把采样 token 的 $-\beta \log(\pi_{\mathrm{old}}/\pi_{\mathrm{ref}})$ 当成即时奖励扣在每一步上再进 GAE，或者像 DeepSeek-Math / GRPO 那样把 $\beta K$ 直接放在损失函数里对 $\pi_\theta$ 求导——前者把后续所有步的 KL 账单折进了当前动作的标量优势，后者只把当前位置的分布往 $\pi_{\mathrm{ref}}$ 拉。</p>
+        <p>注意这里有两种常见写法：像 InstructGPT 那样把采样 token 的 $-\beta \log(\pi_{\mathrm{old}}/\pi_{\mathrm{ref}})$ 当成即时奖励扣在每一步上再进 GAE，或者像 DeepSeek-Math / GRPO 那样把 $\beta D_{\mathrm{KL}}$ 直接放在损失函数里对 $\pi_\theta$ 求导——前者把后续所有步的 KL 账单折进了当前动作的标量优势，后者只把当前位置的分布往 $\pi_{\mathrm{ref}}$ 拉。</p>
 
         <h3 id="dpo-closed-form">DPO：不用采样循环的同一个目标<a class="anchor" href="#dpo-closed-form" aria-hidden="true">#</a></h3>
 
@@ -400,18 +400,18 @@ def gae(reward, value, terminated, boundary, gamma=1.0, lam=0.95):
         -\nabla_\theta \mathcal{L}_{\mathrm{RLOO}} = \frac{1}{N}\sum_{i=1}^{N} A_i^{\mathrm{loo}} S_i.
         \end{gathered}$$
 
-        <p>因为同组其余 $N - 1$ 条回答是独立采出来的，给定它们之后 $b_{-i}$ 对第 $i$ 条回答就是常数，由 $\mathbb{E}_\pi[S_i \mid x] = 0$ 立知 RLOO 在任意 $N \ge 2$ 下严格无偏。如果把第 $i$ 条自己也算进整组均值 $\bar{R} = \frac{1}{N}\sum_{j=1}^N R_j$，记 $B_i = R_i - \bar{R}$，展开会发现它和 RLOO 只差一个固定比例：</p>
+        <p>因为同组其余 $N - 1$ 条回答是独立采出来的，给定它们之后 $b_{-i}$ 对第 $i$ 条回答就是常数，由 $\mathbb{E}_\pi[S_i \mid x] = 0$ 立知 RLOO 在任意 $N \ge 2$ 下严格无偏。如果把第 $i$ 条自己也算进整组均值 $\bar{R} = \frac{1}{N}\sum_{j=1}^N R_j$，记 $\tilde{A}_i = R_i - \bar{R}$，展开会发现它和 RLOO 只差一个固定比例：</p>
 
-        $$B_i = R_i - \frac{R_i + (N - 1)b_{-i}}{N} = \frac{N - 1}{N}\,A_i^{\mathrm{loo}}, \qquad \nabla_\theta \mathcal{L}_{\mathrm{group}} = \frac{N - 1}{N}\,\nabla_\theta \mathcal{L}_{\mathrm{RLOO}}.$$
+        $$\tilde{A}_i = R_i - \frac{R_i + (N - 1)b_{-i}}{N} = \frac{N - 1}{N}\,A_i^{\mathrm{loo}}, \qquad \nabla_\theta \mathcal{L}_{\mathrm{group}} = \frac{N - 1}{N}\,\nabla_\theta \mathcal{L}_{\mathrm{RLOO}}.$$
 
         <p>只要组大小 $N$ 固定（比如 $N = 8$ 时系数为 $7/8$），包含自身的组均值并不会把期望梯度拉偏。真正引入偏差的是下一步除上去的两个分母。</p>
 
         <h3 id="grpo-drgrpo-dapo">三个分母：GRPO、Dr. GRPO 与 DAPO<a class="anchor" href="#grpo-drgrpo-dapo" aria-hidden="true">#</a></h3>
 
-        <p>DeepSeek-Math 提出的 GRPO（Group Relative Policy Optimization）<a class="cite" href="#ref-8">[8]</a>在 $B_i = R_i - \bar{R}$ 基础上同时除以组内标准差 $\sigma_R$（记 $A_i = \frac{B_i}{\sigma_R + \eta}$），把得到的标量优势广播给这条回答的全部 token 做 PPO 裁剪，最后<strong>先按每条回答自身的长度 $T_i$ 取平均、再对组内 $N$ 条回答取平均</strong>：</p>
+        <p>DeepSeek-Math 提出的 GRPO（Group Relative Policy Optimization）<a class="cite" href="#ref-8">[8]</a>在 $\tilde{A}_i = R_i - \bar{R}$ 基础上同时除以组内标准差 $\sigma_R$（记 $A_i = \frac{\tilde{A}_i}{\sigma_R + \eta}$），把得到的标量优势广播给这条回答的全部 token 做 PPO 裁剪，最后<strong>先按每条回答自身的长度 $T_i$ 取平均、再对组内 $N$ 条回答取平均</strong>：</p>
 
         $$\begin{aligned}
-        \mathcal{L}_{\mathrm{GRPO}} &= -\frac{1}{N}\sum_{i=1}^{N} \frac{1}{T_i}\sum_{t=0}^{T_i - 1} F(\rho_{it}, A_i), \\[6pt]
+        \mathcal{L}_{\mathrm{GRPO}} &= -\frac{1}{N}\sum_{i=1}^{N} \frac{1}{T_i}\sum_{t=0}^{T_i - 1} J^{\mathrm{clip}}(\rho_{it}, A_i), \\[6pt]
         -\nabla_\theta \mathcal{L}_{\mathrm{GRPO}} &= \frac{1}{N}\sum_{i=1}^{N} \sum_{t=0}^{T_i - 1}
         \underbrace{\frac{R_i - \bar{R}}{(\sigma_R + \eta)\,T_i}}_{\text{难度与长度缩放}}
         \;\cdot\;\underbrace{\rho_{it}\,m(\rho_{it}, A_i; l, u)}_{\text{比率与门控}}\;g_{it}.
@@ -421,15 +421,15 @@ def gae(reward, value, terminated, boundary, gamma=1.0, lam=0.95):
 
         <p>两条后续修法分别改掉了这两个分母。Dr. GRPO（<em>GRPO Done Right</em>）<a class="cite" href="#ref-9">[9]</a>干脆删掉 $\sigma_R$，并把每条样本自己的 $T_i$ 换成与实际长度无关的常数预算 $L_0$，在 $\rho_{it} = 1$ 处直接恢复无偏的组中心化梯度：</p>
 
-        $$\mathcal{L}_{\mathrm{Dr}} = -\frac{1}{N L_0}\sum_{i,t} F(\rho_{it}, B_i), \qquad -\nabla_\theta \mathcal{L}_{\mathrm{Dr}} = \frac{1}{N L_0}\sum_{i,t} B_i\,\rho_{it}\,m(\rho_{it}, B_i; l, u)\,g_{it}.$$
+        $$\mathcal{L}_{\mathrm{Dr}} = -\frac{1}{N L_0}\sum_{i,t} J^{\mathrm{clip}}(\rho_{it}, \tilde{A}_i), \qquad -\nabla_\theta \mathcal{L}_{\mathrm{Dr}} = \frac{1}{N L_0}\sum_{i,t} \tilde{A}_i\,\rho_{it}\,m(\rho_{it}, \tilde{A}_i; l, u)\,g_{it}.$$
 
-        <p>DAPO（Decoupled Clip and Dynamic Sampling Policy Optimization）<a class="cite" href="#ref-10">[10]</a>则把外层分母改成整个批次所有有效 token 的总和 $D = \sum_i T_i$，让长错回答承受与其长度成正比的总惩罚；同时针对对称裁剪容易掐死低频推理转折词（例如从 $0.01$ 刚涨到 $0.013$ 就撞上 $1.2$ 停学）的问题，把上界单独放宽到 $1 + \epsilon_+ = 1.28$（<code>Clip-Higher</code>，记作 $F^+, m^+$，后续被 GLM-5 等推理配方直接沿用）：</p>
+        <p>DAPO（Decoupled Clip and Dynamic Sampling Policy Optimization）<a class="cite" href="#ref-10">[10]</a>则把外层分母改成整个批次所有有效 token 的总和 $T_{\mathrm{tot}} = \sum_i T_i$，让长错回答承受与其长度成正比的总惩罚；同时针对对称裁剪容易掐死低频推理转折词（例如从 $0.01$ 刚涨到 $0.013$ 就撞上 $1.2$ 停学）的问题，把上界单独放宽到 $1 + \epsilon_+ = 1.28$（<code>Clip-Higher</code>，记作 $J^{\mathrm{clip}+}, m^+$，后续被 GLM-5 等推理配方直接沿用）：</p>
 
-        $$\mathcal{L}_{\mathrm{DAPO}} = -\frac{1}{D}\sum_{i,t} F^+(\rho_{it}, A_i), \qquad -\nabla_\theta \mathcal{L}_{\mathrm{DAPO}} = \frac{1}{D}\sum_{i,t} A_i\,\rho_{it}\,m^+(\rho_{it}, A_i)\,g_{it}.$$
+        $$\mathcal{L}_{\mathrm{DAPO}} = -\frac{1}{T_{\mathrm{tot}}}\sum_{i,t} J^{\mathrm{clip}+}(\rho_{it}, A_i), \qquad -\nabla_\theta \mathcal{L}_{\mathrm{DAPO}} = \frac{1}{T_{\mathrm{tot}}}\sum_{i,t} A_i\,\rho_{it}\,m^+(\rho_{it}, A_i)\,g_{it}.$$
 
         <details class="fold fold-derive">
             <summary>算例 4 · 短对（2 tokens）与长错（8 tokens）：三种分母给每个 token 分了多少权重？</summary>
-                <p>设同一题目采出两条回答：短回答长 $T_1 = 2$ 且答对（$R_1 = 1$），长回答长 $T_2 = 8$ 且答错（$R_2 = 0$）。此时 $\bar{R} = 0.5$，总体标准差 $\sigma_R = 0.5$（忽略 $\eta$），取第一步 $\rho_{it} = 1$、固定预算 $L_0 = 8$、总有效长度 $D = 10$：</p>
+                <p>设同一题目采出两条回答：短回答长 $T_1 = 2$ 且答对（$R_1 = 1$），长回答长 $T_2 = 8$ 且答错（$R_2 = 0$）。此时 $\bar{R} = 0.5$，总体标准差 $\sigma_R = 0.5$（忽略 $\eta$），取第一步 $\rho_{it} = 1$、固定预算 $L_0 = 8$、总有效长度 $T_{\mathrm{tot}} = 10$：</p>
                 <div class="table-wrap">
                 <table>
                     <thead>
@@ -454,7 +454,7 @@ def gae(reward, value, terminated, boundary, gamma=1.0, lam=0.95):
         $$\begin{aligned}
         q_i &= \big(\rho_i^{\mathrm{full}}\big)^{1/T_i} = \exp\!\left(\frac{1}{T_i}\sum_{t=0}^{T_i - 1} \big(\ell_{it} - \ell_{it}^{\mathrm{old}}\big)\right), \\[5pt]
         \nabla_\theta q_i &= \frac{q_i}{T_i}\sum_{t=0}^{T_i - 1} g_{it}, \\[5pt]
-        \mathcal{L}_{\mathrm{GSPO}} &= -\frac{1}{N}\sum_{i=1}^{N} F(q_i, A_i), \\[5pt]
+        \mathcal{L}_{\mathrm{GSPO}} &= -\frac{1}{N}\sum_{i=1}^{N} J^{\mathrm{clip}}(q_i, A_i), \\[5pt]
         -\nabla_\theta \mathcal{L}_{\mathrm{GSPO}} &= \frac{1}{N}\sum_{i=1}^{N} \frac{A_i\,q_i\,m(q_i, A_i; l, u)}{T_i}\sum_{t=0}^{T_i - 1} g_{it}.
         \end{aligned}$$
 
@@ -549,7 +549,7 @@ for mode, expected in [("grpo", [0., 0.25]), ("gspo", [0.5, 0.5])]:
 
         $$\begin{aligned}
         \mathcal{L}_{\mathrm{TIS/MIS/CISPO}} &= -A \operatorname{sg}[w_a]\,\ell_a, & -\nabla_\theta \mathcal{L} &= A w_a\, g_a, \\[5pt]
-        \mathcal{L}_{\mathrm{PPO}} &= -F(\rho_a, A), & -\nabla_\theta \mathcal{L}_{\mathrm{PPO}} &= A \rho_a\, m(\rho_a, A; l, u)\, g_a.
+        \mathcal{L}_{\mathrm{PPO}} &= -J^{\mathrm{clip}}(\rho_a, A), & -\nabla_\theta \mathcal{L}_{\mathrm{PPO}} &= A \rho_a\, m(\rho_a, A; l, u)\, g_a.
         \end{aligned}$$
 
         <p>同样是调一次 <code>clamp</code>，放在 <code>detach</code> 外面还是里面决定了越界后的命运：PPO 对裁剪后的比率直接求导，上了平台区导数就归零（<code>drop</code>，单侧按 $\operatorname{sign}(A)$ 触发）；TIS 和 CISPO 把截断比率当冻结常数乘在 $\ell_a$ 上，越界后仍以恒定幅度 $\pm C A$ 继续推（<code>clip</code>，正负对称）。此外，TOPR<a class="cite" href="#ref-16">[16]</a> 采取非对称截断，只把负优势轨迹的权重封在 $[0, 1]$ 来安全吸收失败样本；DPPO<a class="cite" href="#ref-17">[17]</a> 则干脆放弃单 token 概率比（它对低概率词过于敏感、对高概率词又约束太松），改用词表分布的 TV 或 KL 散度来开关信任域门控。</p>
@@ -582,15 +582,15 @@ for mode, expected in [("grpo", [0., 0.25]), ("gspo", [0.5, 0.5])]:
         <p>TIS 和 CISPO 保住了越界 token 的学习信号，却悄悄弄坏了整篇文章最底层的那根支柱——score 的零均值恒等式。在固定前缀 $s$ 下，用 $w_v = f(\pi_v / \mu_v)$ 统一前面的未校正更新（$w_v = 1$）、精确 IS（$w_v = \pi_v / \mu_v$）、TIS（$w_v = \min(\pi_v / \mu_v, C)$）与 MIS。记加权 score 为 $h_v = w_v g_v$，它在采样分布 $\mu$ 下的条件均值为 $\bar{h}_\mu = \sum_{v \in \mathcal{V}} \mu_v w_v g_v$。把传给损失的标量信号 $A$ 整体平移常数 $b$<a class="cite" href="#ref-19">[19]</a><a class="cite" href="#ref-20">[20]</a>：</p>
 
         $$\begin{aligned}
-        U(A) &= \mathbb{E}_\mu[A h_a \mid s] = \operatorname{Cov}_\mu(A, h_a \mid s) + \underbrace{\mathbb{E}_\mu[A \mid s]\,\bar{h}_\mu}_{\text{漂移项 (Drift)}}, \\[5pt]
-        U(A + b) - U(A) &= b\,\bar{h}_\mu.
+        \Phi(A) &= \mathbb{E}_\mu[A h_a \mid s] = \operatorname{Cov}_\mu(A, h_a \mid s) + \underbrace{\mathbb{E}_\mu[A \mid s]\,\bar{h}_\mu}_{\text{漂移项 (Drift)}}, \\[5pt]
+        \Phi(A + b) - \Phi(A) &= b\,\bar{h}_\mu.
         \end{aligned}$$
 
-        <p>只有在 $\bar{h}_\mu = 0$ 时，更新才对奖励常数平移免疫。精确 IS 满足 $\mu_v w_v = \pi_v$，所以 $\bar{h}_\mu = \sum_v \pi_v g_v = 0$；未校正的 off-policy 更新（$w_v = 1$）在 logits 上给出 $\bar{h}_\mu = \mu - \pi$，只要平均奖励为正就会把训练策略往过时的采样分布 $\mu$ 回拉；而换成 TIS 后，记词表里超过截断上限的候选集合为 $E = \{v \in \mathcal{V} : \pi_v &gt; C\mu_v\}$，加权均值就变成了：</p>
+        <p>只有在 $\bar{h}_\mu = 0$ 时，更新才对奖励常数平移免疫。精确 IS 满足 $\mu_v w_v = \pi_v$，所以 $\bar{h}_\mu = \sum_v \pi_v g_v = 0$；未校正的 off-policy 更新（$w_v = 1$）在 logits 上给出 $\bar{h}_\mu = \mu - \pi$，只要平均奖励为正就会把训练策略往过时的采样分布 $\mu$ 回拉；而换成 TIS 后，记词表里超过截断上限的候选集合为 $\mathcal{E} = \{v \in \mathcal{V} : \pi_v &gt; C\mu_v\}$，加权均值就变成了：</p>
 
-        $$\bar{h}_\mu^{\mathrm{TIS}} = \sum_{v \in \mathcal{V}} \min(\pi_v, C\mu_v)\,g_v = \underbrace{\sum_{v \in \mathcal{V}} \pi_v g_v}_{0} - \sum_{v \in E} (\pi_v - C\mu_v)\,g_v \ne 0.$$
+        $$\bar{h}_\mu^{\mathrm{TIS}} = \sum_{v \in \mathcal{V}} \min(\pi_v, C\mu_v)\,g_v = \underbrace{\sum_{v \in \mathcal{V}} \pi_v g_v}_{0} - \sum_{v \in \mathcal{E}} (\pi_v - C\mu_v)\,g_v \ne 0.$$
 
-        <p>这就是只看已采 token 看不出问题的原因：<strong>哪怕这一步实际采出来的 token $a$ 比率很温和、根本没撞上 $C$，只要词表里存在别的未采中候选落入 $E$，正负抵消就已经缺了一角，$\bar{h}_\mu$ 就不再是零。</strong></p>
+        <p>这就是只看已采 token 看不出问题的原因：<strong>哪怕这一步实际采出来的 token $a$ 比率很温和、根本没撞上 $C$，只要词表里存在别的未采中候选落入 $\mathcal{E}$，正负抵消就已经缺了一角，$\bar{h}_\mu$ 就不再是零。</strong></p>
 
         <p>想只留下纯协方差 $\operatorname{Cov}_\mu(A, h_a \mid s)$，代数上有两条等价的去均值路径：</p>
 
@@ -605,7 +605,7 @@ for mode, expected in [("grpo", [0., 0.25]), ("gspo", [0.5, 0.5])]:
 
         <p>令 $w_v = 1$ 看 logits 上的负梯度：$-\nabla_z \mathcal{L}_{\mathrm{SC}} = A\big[(e_a - \pi) - (\mu - \pi)\big] = A(e_a - \mu)$。IS 和 TIS 都只是给原来的方向向量 $e_a - \pi$ 乘一个标量，而 SC 直接把减掉的基准分布从当前训练器 $\pi$ 换成了实际采样器 $\mu$。</p>
 
-        <p>既然 GRPO 已经在同一 prompt 组内减去了平均分（$B_i = R_i - \bar{R}$，满足 $\sum_{i=1}^N B_i = 0$），这层漂移会不会已经自己抵消了？并不会<a class="cite" href="#ref-20">[20]</a>。组内中心化只能消掉同组共享的、只依赖 prompt $x$ 的偏移 $d(x)$；不同回答生成的中间 token 不同，走过的前缀轨迹不同，各自攒下的漂移和 $D_i = \sum_{t=0}^{T_i-1} \bar{h}_\mu(s_{it})$ 也不同。哪怕只有两条回答（$N = 2$），$\frac{1}{2}\sum_{i=1}^2 B_i D_i = \frac{1}{4}(R_1 - R_2)(D_1 - D_2)$ 只要在奖励和前缀漂移同时不等时就不为零，所以 prompt 组均值与逐 token 的 SC 管的是两码事。</p>
+        <p>既然 GRPO 已经在同一 prompt 组内减去了平均分（$\tilde{A}_i = R_i - \bar{R}$，满足 $\sum_{i=1}^N \tilde{A}_i = 0$），这层漂移会不会已经自己抵消了？并不会<a class="cite" href="#ref-20">[20]</a>。组内中心化只能消掉同组共享的、只依赖 prompt $x$ 的偏移 $d(x)$；不同回答生成的中间 token 不同，走过的前缀轨迹不同，各自攒下的漂移和 $D_i = \sum_{t=0}^{T_i-1} \bar{h}_\mu(s_{it})$ 也不同。哪怕只有两条回答（$N = 2$），$\frac{1}{2}\sum_{i=1}^2 \tilde{A}_i D_i = \frac{1}{4}(R_1 - R_2)(D_1 - D_2)$ 只要在奖励和前缀漂移同时不等时就不为零，所以 prompt 组均值与逐 token 的 SC 管的是两码事。</p>
 
         <details class="fold fold-derive">
             <summary>算例 8 · 两动作检验：消除常数漂移（SC）和恢复目标幅度（IS）差了多少？</summary>
@@ -628,32 +628,32 @@ for mode, expected in [("grpo", [0., 0.25]), ("gspo", [0.5, 0.5])]:
 
         <p>直接算全词表 SC 会撞上一堵存储墙：词表大小 $|\mathcal{V}| = 152{,}000$、FP32 存储时，$1{,}024$ 条长度为 $32{,}768$ 的回答要把每一步的采样分布 $\mu_v$ 从推理引擎传给训练引擎，一个 batch 就要存约 <strong>$20.4\text{ TB}$</strong>。训练端随时能重算当前的 $\pi_v$，却没法凭新权重倒推出当时的 $\mu_v$。</p>
 
-        <p>Marek et al.<a class="cite" href="#ref-19">[19]</a> 给出的办法是：推理端每一步只记下 $\mu$ 概率最高的前 $K$ 个候选组成头部 $H$（原样存 token ID 与原始概率 $\mu_v$，不做重归一化；这只是日志压缩，不改变解码采样分布），把剩下十多万个候选记作长尾 $U = \mathcal{V} \setminus H$。算出两边的尾部剩余总质量与比例系数：</p>
+        <p>Marek et al.<a class="cite" href="#ref-19">[19]</a> 给出的办法是：推理端每一步只记下 $\mu$ 概率最高的前 $K$ 个候选组成头部 $\mathcal{K}$（原样存 token ID 与原始概率 $\mu_v$，不做重归一化；这只是日志压缩，不改变解码采样分布），把剩下十多万个候选记作长尾 $\mathcal{K}^{c} = \mathcal{V} \setminus \mathcal{K}$。算出两边的尾部剩余总质量与比例系数：</p>
 
-        $$m_\mu = 1 - \sum_{v \in H} \mu_v, \qquad m_\pi = 1 - \sum_{v \in H} \pi_v, \qquad \kappa = \frac{m_\mu}{m_\pi}.$$
+        $$m_\mu = 1 - \sum_{v \in \mathcal{K}} \mu_v, \qquad m_\pi = 1 - \sum_{v \in \mathcal{K}} \pi_v, \qquad \kappa = \frac{m_\mu}{m_\pi}.$$
 
-        <p>唯一的近似只发生在长尾内部：令重建分布 $\hat{\mu}$ 在头部 $H$ 保持精确原值 $\mu_v$，在尾部 $U$ 借用当前训练器 $\pi$ 的相对比例来瓜分剩余质量 $m_\mu$，即 $\hat{\mu}_v = m_\mu \pi(v \mid U) = \kappa \pi_v\ (v \in U)$。这样一来，长尾里所有十多万个 token 的重建概率比全都等于同一个常数 $\pi_v / \hat{\mu}_v = 1/\kappa$，权重也全都等于同一个常数 $\hat{w}_v = f(1/\kappa)$！令 $\alpha = \kappa f(1/\kappa)$，再调一次全词表零均值恒等式 $\sum_{v \in U} \pi_v g_v = -\sum_{v \in H} \pi_v g_v$，整个长尾求和就<strong>不带任何额外近似地折叠回了头部这 $K$ 个 token</strong>：</p>
+        <p>唯一的近似只发生在长尾内部：令重建分布 $\hat{\mu}$ 在头部 $\mathcal{K}$ 保持精确原值 $\mu_v$，在尾部 $\mathcal{K}^{c}$ 借用当前训练器 $\pi$ 的相对比例来瓜分剩余质量 $m_\mu$，即 $\hat{\mu}_v = m_\mu \pi(v \mid \mathcal{K}^{c}) = \kappa \pi_v\ (v \in \mathcal{K}^{c})$。这样一来，长尾里所有十多万个 token 的重建概率比全都等于同一个常数 $\pi_v / \hat{\mu}_v = 1/\kappa$，权重也全都等于同一个常数 $\hat{w}_v = f(1/\kappa)$！令 $\alpha = \kappa f(1/\kappa)$，再调一次全词表零均值恒等式 $\sum_{v \in \mathcal{K}^{c}} \pi_v g_v = -\sum_{v \in \mathcal{K}} \pi_v g_v$，整个长尾求和就<strong>不带任何额外近似地折叠回了头部这 $K$ 个 token</strong>：</p>
 
         $$\begin{aligned}
-        \sum_{v \in \mathcal{V}} \hat{\mu}_v \hat{w}_v g_v &= \sum_{v \in H} \mu_v w_v g_v + \alpha \sum_{v \in U} \pi_v g_v
-        = \sum_{v \in H} \underbrace{(\mu_v w_v - \alpha \pi_v)}_{d_v}\,g_v.
+        \sum_{v \in \mathcal{V}} \hat{\mu}_v \hat{w}_v g_v &= \sum_{v \in \mathcal{K}} \mu_v w_v g_v + \alpha \sum_{v \in \mathcal{K}^{c}} \pi_v g_v
+        = \sum_{v \in \mathcal{K}} \underbrace{(\mu_v w_v - \alpha \pi_v)}_{d_v}\,g_v.
         \end{aligned}$$
 
         <div class="thm" id="thm-topk-sc">
             <p class="thm-head"><span class="thm-label">命题 2</span>Top-K Score Centering 尾部精确折叠</p>
-            <p>在尾部比例重建 $\hat{\mu}_v = \kappa \pi_v\ (v \in U)$ 下，令 $\alpha = \kappa f(1/\kappa)$、$d_v = \mu_v w_v - \alpha \pi_v$，全词表中心化修正项在 $\hat{\mu}$ 下无额外近似地折叠为头部 $K$ 个候选上的加权和：</p>
+            <p>在尾部比例重建 $\hat{\mu}_v = \kappa \pi_v\ (v \in \mathcal{K}^{c})$ 下，令 $\alpha = \kappa f(1/\kappa)$、$d_v = \mu_v w_v - \alpha \pi_v$，全词表中心化修正项在 $\hat{\mu}$ 下无额外近似地折叠为头部 $K$ 个候选上的加权和：</p>
             $$\begin{aligned}
-            \mathcal{L}_{\mathrm{TopK\text{-}SC}} &= -\operatorname{sg}[A]\!\left(\operatorname{sg}[w_a]\,\ell_a - \sum_{v \in H} \operatorname{sg}[d_v]\,\ell_v\right), \\[5pt]
-            -\nabla_\theta \mathcal{L}_{\mathrm{TopK\text{-}SC}} &= A\!\left(w_a g_a - \sum_{v \in H} d_v g_v\right).
+            \mathcal{L}_{\mathrm{TopK\text{-}SC}} &= -\operatorname{sg}[A]\!\left(\operatorname{sg}[w_a]\,\ell_a - \sum_{v \in \mathcal{K}} \operatorname{sg}[d_v]\,\ell_v\right), \\[5pt]
+            -\nabla_\theta \mathcal{L}_{\mathrm{TopK\text{-}SC}} &= A\!\left(w_a g_a - \sum_{v \in \mathcal{K}} d_v g_v\right).
             \end{aligned}$$
         </div>
 
-        <p>重建误差被干净地隔离在 $m_\mu\big(\mathbb{E}_{\mu(\cdot\mid U)}[g_v] - \mathbb{E}_{\pi(\cdot\mid U)}[g_v]\big)$ 一项里，随头部概率覆盖率 $1 - m_\mu$ 逼近 $1$ 而消失。把三种权重函数代进去：</p>
+        <p>重建误差被干净地隔离在 $m_\mu\big(\mathbb{E}_{\mu(\cdot\mid \mathcal{K}^{c})}[g_v] - \mathbb{E}_{\pi(\cdot\mid \mathcal{K}^{c})}[g_v]\big)$ 一项里，随头部概率覆盖率 $1 - m_\mu$ 逼近 $1$ 而消失。把三种权重函数代进去：</p>
 
         <div class="table-wrap">
         <table>
             <thead>
-                <tr><th>方法</th><th>$f(u)$</th><th>尾部系数 $\alpha = \kappa f(1/\kappa)$</th><th>头部系数 $d_v$（$v \in H$）</th></tr>
+                <tr><th>方法</th><th>$f(u)$</th><th>尾部系数 $\alpha = \kappa f(1/\kappa)$</th><th>头部系数 $d_v$（$v \in \mathcal{K}$）</th></tr>
             </thead>
             <tbody>
                 <tr><th scope="row">普通 Top-K SC</th><td>$1$</td><td>$\kappa$</td><td>$\mu_v - \kappa \pi_v$</td></tr>
@@ -680,7 +680,7 @@ for mode, expected in [("grpo", [0., 0.25]), ("gspo", [0.5, 0.5])]:
                 </div>
         </details>
 
-        <p>PyTorch 实现里只需注意两点：只有系数 <code>coef</code> 与 <code>weight</code> 放在 <code>torch.no_grad()</code> 内；实际采到的 token 万一落在长尾 $U$ 里，使用单独记下的真实采样对数概率 <code>mu_action_logp</code>：</p>
+        <p>PyTorch 实现里只需注意两点：只有系数 <code>coef</code> 与 <code>weight</code> 放在 <code>torch.no_grad()</code> 内；实际采到的 token 万一落在长尾 $\mathcal{K}^{c}$ 里，使用单独记下的真实采样对数概率 <code>mu_action_logp</code>：</p>
 
         <pre><code class="language-python">import math
 import torch
@@ -720,7 +720,7 @@ def sc_loss(logp, action, ids, mu_logp, mu_action_logp, adv, cap=None):
 
         <p>每一步反向传播的梯度样本都由<strong>前面的标量奖励信号</strong>与<strong>后面的向量 score 信号</strong>相乘而成，有偏还是无偏也清清楚楚地分在这两头：</p>
 
-        <p><strong>来自 Reward / Advantage 侧的信号（决定推多大步、往正还是往负推）。</strong> 在 on-policy 且未截断的前提下，凡是减掉只依赖前缀、不依赖当前采样动作的基线——包括状态价值 $V(s_t)$、按 $\|g_a\|^2$ 加权的最小方差基线 $b^\star(s_t)$、留一法组均值 RLOO，以及 $\rho = 1$ 处用固定长度预算 $L_0$ 归一化的组中心化（Dr. GRPO）——全都会被 $\mathbb{E}_\pi[g_t \mid s_t] = 0$ 精确抹零，<strong>只降方差，不引偏差</strong>。偏差来自三类主动取舍：TD / GAE（$\lambda &lt; 1$）用 $V_{t+1}$ 做 bootstrap 压住远期噪声，但下一状态 $s_{t+1}$ 依赖当前动作 $a_t$，Critic 误差 $\gamma e(s_{t+1})$ 会与 $g_t$ 耦合留进梯度；GRPO 除以组标准差 $\sigma_R$ 放大了近乎全对/全错题目的步长，除以单条长度 $T_i$ 造成了“短对重奖、长错轻罚”的长度偏置（DAPO 改按全批有效 token 数 $D$ 平均消除了同组长短失衡）；而 RFT 和 DPO 则用静态离线分布换掉了在线探索与 Critic。</p>
+        <p><strong>来自 Reward / Advantage 侧的信号（决定推多大步、往正还是往负推）。</strong> 在 on-policy 且未截断的前提下，凡是减掉只依赖前缀、不依赖当前采样动作的基线——包括状态价值 $V(s_t)$、按 $\|g_a\|^2$ 加权的最小方差基线 $b^\star(s_t)$、留一法组均值 RLOO，以及 $\rho = 1$ 处用固定长度预算 $L_0$ 归一化的组中心化（Dr. GRPO）——全都会被 $\mathbb{E}_\pi[g_t \mid s_t] = 0$ 精确抹零，<strong>只降方差，不引偏差</strong>。偏差来自三类主动取舍：TD / GAE（$\lambda &lt; 1$）用 $V_{t+1}$ 做 bootstrap 压住远期噪声，但下一状态 $s_{t+1}$ 依赖当前动作 $a_t$，Critic 误差 $\gamma e(s_{t+1})$ 会与 $g_t$ 耦合留进梯度；GRPO 除以组标准差 $\sigma_R$ 放大了近乎全对/全错题目的步长，除以单条长度 $T_i$ 造成了“短对重奖、长错轻罚”的长度偏置（DAPO 改按全批有效 token 数 $T_{\mathrm{tot}}$ 平均消除了同组长短失衡）；而 RFT 和 DPO 则用静态离线分布换掉了在线探索与 Critic。</p>
 
         <p><strong>来自 Score / Ratio 侧的信号（决定往哪个方向推、分布跑偏了怎么拦）。</strong> 当推理引擎分布 $\mu$ 偏离当前训练策略 $\pi$ 时，精确 IS 乘上 $\omega_t$ 满足 $\bar{h}_\mu = \mathbb{E}_\mu[\omega_t g_t \mid s_t] = 0$ 无偏，但极易被小分母撑爆方差。为了限幅，PPO、DAPO、GSPO 和 MIS（IcePop）在比率越出信任带时直接把梯度归零（<code>drop</code>，其中 GSPO 把比率与门控从单 token 挪到整句几何平均 $q_i$）；TIS 和 CISPO 把截断后的比率包进 <code>stop-gradient</code> 乘在 $\ell_t$ 上（<code>clip</code>），保住了越界 token 的持续更新，却打破了词表零均值（$\bar{h}_\mu \ne 0$），使奖励的常数偏移泄漏成拉向旧分布的漂移。Score Centering（以及用零均值消尾的 Top-K TIS + SC）改在向量侧直接减去 $\bar{h}_\mu(s_t)$（logits 上从 $e_a - \pi$ 变为 $e_a - \mu$），无需前缀 Critic 就把常数平移漂移清零，只留下有界的分布尺度差异。</p>
 
@@ -744,16 +744,16 @@ def sc_loss(logp, action, ids, mu_logp, mu_action_logp, adv, cap=None):
                 <tr><th scope="row">REINFORCE</th><td>$-\operatorname{sg}[R]\,\ell_t$</td><td>$c = R$</td><td>on-policy 无偏；对奖励常数零点敏感，方差随序列长度增长</td></tr>
                 <tr><th scope="row">MC / TD / GAE</th><td>$-\operatorname{sg}[\hat{A}_t]\,\ell_t$（$\gamma=1$）</td><td>$c = \hat{A}_t$</td><td>$\lambda=1$（MC）无偏；$\lambda&lt;1$ 含依赖动作的下一状态 bootstrap 误差 $\gamma e(s_{t+1})$</td></tr>
                 <tr><th scope="row">DPO</th><td>$-\log\sigma(\Delta_\theta)$</td><td>$\beta\sigma(-\Delta_\theta)\big(S(y_w)-S(y_l)\big)$</td><td>KL 目标闭式解的离线成对对比梯度；无 Critic/RM，受限于静态离线对</td></tr>
-                <tr><th scope="row">RLOO</th><td>$-\frac{1}{N}\operatorname{sg}[A_i^{\mathrm{loo}}]\sum_t \ell_{it}$</td><td>$c_{it} = A_i^{\mathrm{loo}} / N$</td><td>on-policy 严格无偏；含自身的组均值 $B_i$ 仅差固定因子 $\frac{N-1}{N}$</td></tr>
-                <tr><th scope="row">PPO</th><td>$-F(\rho_t, \hat{A}_t)$</td><td>$c_t = \hat{A}_t \rho_t m_t$</td><td>有偏信任域；顺优势方向越界后单侧断梯度（$m_t = 0$）</td></tr>
-                <tr><th scope="row">GRPO</th><td>$-\frac{1}{N}\sum_i \frac{1}{T_i}\sum_t F(\rho_{it}, A_i)$</td><td>$c_{it} = \frac{A_i}{N T_i}\rho_{it} m_{it}$</td><td>去 Critic；含 $\sigma_R$ 题目难度重加权与 $1/T_i$ 长度偏置</td></tr>
-                <tr><th scope="row">Dr. GRPO</th><td>$-\frac{1}{N L_0}\sum_{i,t} F(\rho_{it}, B_i)$</td><td>$c_{it} = \frac{B_i}{N L_0}\rho_{it} m_{it}$</td><td>固定常数分母 $N L_0$，在 $\rho_{it}=1$ 处消除长度偏置</td></tr>
-                <tr><th scope="row">DAPO</th><td>$-\frac{1}{D}\sum_{i,t} F^+(\rho_{it}, A_i)$</td><td>$c_{it} = \frac{A_i}{D}\rho_{it} m^+_{it}$</td><td>按 batch 有效 token 总数 $D$ 平均，配合 <code>Clip-Higher</code> 放宽上界</td></tr>
-                <tr><th scope="row">GSPO</th><td>$-\frac{1}{N}\sum_i F(q_i, A_i)$</td><td>$c_{it} = \frac{A_i}{N T_i} q_i m_i$</td><td>序列几何平均比率 $q_i = (\prod_t \rho_{it})^{1/T_i}$，整条回答共享门控</td></tr>
+                <tr><th scope="row">RLOO</th><td>$-\frac{1}{N}\operatorname{sg}[A_i^{\mathrm{loo}}]\sum_t \ell_{it}$</td><td>$c_{it} = A_i^{\mathrm{loo}} / N$</td><td>on-policy 严格无偏；含自身的组均值 $\tilde{A}_i$ 仅差固定因子 $\frac{N-1}{N}$</td></tr>
+                <tr><th scope="row">PPO</th><td>$-J^{\mathrm{clip}}(\rho_t, \hat{A}_t)$</td><td>$c_t = \hat{A}_t \rho_t m_t$</td><td>有偏信任域；顺优势方向越界后单侧断梯度（$m_t = 0$）</td></tr>
+                <tr><th scope="row">GRPO</th><td>$-\frac{1}{N}\sum_i \frac{1}{T_i}\sum_t J^{\mathrm{clip}}(\rho_{it}, A_i)$</td><td>$c_{it} = \frac{A_i}{N T_i}\rho_{it} m_{it}$</td><td>去 Critic；含 $\sigma_R$ 题目难度重加权与 $1/T_i$ 长度偏置</td></tr>
+                <tr><th scope="row">Dr. GRPO</th><td>$-\frac{1}{N L_0}\sum_{i,t} J^{\mathrm{clip}}(\rho_{it}, \tilde{A}_i)$</td><td>$c_{it} = \frac{\tilde{A}_i}{N L_0}\rho_{it} m_{it}$</td><td>固定常数分母 $N L_0$，在 $\rho_{it}=1$ 处消除长度偏置</td></tr>
+                <tr><th scope="row">DAPO</th><td>$-\frac{1}{T_{\mathrm{tot}}}\sum_{i,t} J^{\mathrm{clip}+}(\rho_{it}, A_i)$</td><td>$c_{it} = \frac{A_i}{T_{\mathrm{tot}}}\rho_{it} m^+_{it}$</td><td>按 batch 有效 token 总数 $T_{\mathrm{tot}}$ 平均，配合 <code>Clip-Higher</code> 放宽上界</td></tr>
+                <tr><th scope="row">GSPO</th><td>$-\frac{1}{N}\sum_i J^{\mathrm{clip}}(q_i, A_i)$</td><td>$c_{it} = \frac{A_i}{N T_i} q_i m_i$</td><td>序列几何平均比率 $q_i = (\prod_t \rho_{it})^{1/T_i}$，整条回答共享门控</td></tr>
                 <tr><th scope="row">精确 IS</th><td>$-\operatorname{sg}[A\omega_a]\,\ell_a$（或 $-A\omega_a$）</td><td>$c_a = A\omega_a$</td><td>满足 $\bar{h}_\mu = 0$ 局部无偏；漏写 <code>sg</code> 会在 $\pi_a &lt; e^{-1}$ 时翻转梯度符号</td></tr>
                 <tr><th scope="row">TIS / MIS / CISPO</th><td>$-\operatorname{sg}[A w_a]\,\ell_a$</td><td>$c_a = A w_a$</td><td>TIS/CISPO 越界封顶保梯度但破坏 $\bar{h}_\mu = 0$；MIS 越界双向丢弃</td></tr>
                 <tr><th scope="row">SC</th><td>$-\operatorname{sg}[A]\big(\ell_a - \sum_v \operatorname{sg}[\mu_v]\ell_v\big)$</td><td>$A\big(g_a - \sum_v \mu_v g_v\big)$</td><td>logits 上变为 $A(e_a - \mu)$；严格消除常数奖励平移漂移</td></tr>
-                <tr><th scope="row">Top-K TIS + SC</th><td>$-\operatorname{sg}[A]\big(\operatorname{sg}[w_a]\ell_a - \sum_{v \in H}\operatorname{sg}[d_v]\ell_v\big)$</td><td>$A\big(w_a g_a - \sum_{v \in H} d_v g_v\big)$</td><td>仅存采样器前 $K$ 头部并用零均值精确消尾，兼顾有界方差与零平移漂移</td></tr>
+                <tr><th scope="row">Top-K TIS + SC</th><td>$-\operatorname{sg}[A]\big(\operatorname{sg}[w_a]\ell_a - \sum_{v \in \mathcal{K}}\operatorname{sg}[d_v]\ell_v\big)$</td><td>$A\big(w_a g_a - \sum_{v \in \mathcal{K}} d_v g_v\big)$</td><td>仅存采样器前 $K$ 头部并用零均值精确消尾，兼顾有界方差与零平移漂移</td></tr>
             </tbody>
         </table>
         </div>
@@ -863,7 +863,7 @@ def sc_loss(logp, action, ids, mu_logp, mu_action_logp, adv, cap=None):
                     <td class="tax-high">2.0</td>
                     <td class="tax-out-clip">clip</td>
                     <td class="tax-sign-both">both</td>
-                    <td>保留越界封顶梯度的同时减去头部修正项 $\sum_{v \in H} d_v g_v$，恢复奖励平移不变性。</td>
+                    <td>保留越界封顶梯度的同时减去头部修正项 $\sum_{v \in \mathcal{K}} d_v g_v$，恢复奖励平移不变性。</td>
                 </tr>
             </tbody>
         </table>
