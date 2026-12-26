@@ -6,8 +6,8 @@
     "path": "zh/",
     "ogLocale": "zh_CN",
     "dateTimeLocale": "zh-CN",
-    "englishHref": "./index.html",
-    "chineseHref": "./zh/index.html"
+    "englishHref": "./",
+    "chineseHref": "./zh/"
   },
   "meta": {
     "title": "冯超然｜学术主页",
@@ -23,6 +23,14 @@
     "github": "GitHub",
     "cv": "简历",
     "blog": "博客",
+    "nav": {
+      "papers": "论文",
+      "projects": "项目",
+      "experience": "经历"
+    },
+    "sectionNavLabel": "页内导航",
+    "backToTop": "回到顶部",
+    "localTimeLabel": "当地时间",
     "allPosts": "全部文章 →",
     "socialLabels": {
       "x": "X（Twitter）",
@@ -61,6 +69,7 @@
     "paperFilterAll": "全部",
     "paperFilterSelected": "精选",
     "paperFilterResults": "篇论文已显示",
+    "paperShowAll": "查看全部 {count} 篇论文",
     "equalContribution": "* 共同一作",
     "projectLead": "# 项目负责人",
     "resourceLabels": {

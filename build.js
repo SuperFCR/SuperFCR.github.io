@@ -170,6 +170,13 @@ const BLOG_TYPE_LABELS = {
     'paper-notes': 'Paper Notes',
     'tool': 'Tool'
 };
+// The Chinese homepage shows a post's own Chinese title and type, when it has a Chinese version.
+const readChinesePost = (slug) => {
+    const file = fromRoot('blogs', slug, 'zh', 'index.html');
+    if (!fs.existsSync(file)) return null;
+    const $ = cheerio.load(fs.readFileSync(file, 'utf8'));
+    return { title: $('.post-title').text().trim(), typeLabel: $('.post-type').first().text().trim() };
+};
 const latestPosts = (() => {
     const indexPath = fromRoot('blogs', 'index.html');
     if (!fs.existsSync(indexPath)) return [];
@@ -190,7 +197,7 @@ const latestPosts = (() => {
             typeKey,
             typeLabel: entry.find('.post-type').first().text().trim() || BLOG_TYPE_LABELS[typeKey] || typeKey,
             date,
-            hasChinese: fs.existsSync(fromRoot('blogs', slug, 'zh', 'index.html'))
+            chinese: readChinesePost(slug)
         };
     }).get();
 })();
@@ -293,9 +300,12 @@ const preparePageData = (localeConfig, profileImageSize) => {
     data.paperCount = data.projectGroups.reduce((count, group) => count + group.items.length, 0);
     data.selectedPaperCount = selectedIds.length;
     data.defaultPaperFilter = selectedIds.length ? 'selected' : 'all';
+    data.paperShowAll = data.ui.paperShowAll.replace('{count}', data.paperCount);
+    const localized = (post) => (localeConfig.locale.isChinese ? post.chinese : null);
     data.latestPosts = latestPosts.map((post) => ({
         ...post,
-        url: `blogs/${post.slug}/${localeConfig.locale.isChinese && post.hasChinese ? 'zh/' : ''}`,
+        ...localized(post),
+        url: `blogs/${post.slug}/${localized(post) ? 'zh/' : ''}`,
         isoDate: post.date.toISOString().slice(0, 10),
         dateLabel: new Intl.DateTimeFormat(localeConfig.locale.dateTimeLocale, {
             year: 'numeric', month: 'short', day: 'numeric', timeZone: 'UTC'
@@ -315,6 +325,12 @@ Handlebars.registerHelper('breaklines', function breaklines(text) {
     const escapedText = Handlebars.Utils.escapeExpression(text);
     return new Handlebars.SafeString(escapedText.replace(/(\r\n|\n|\r)/gm, '<br>'));
 });
+
+// Links in config text that leave the site open in a new tab, like the resource links.
+Handlebars.registerHelper('external', (html) => String(html || '').replace(
+    /<a (?![^>]*\btarget=)(?=[^>]*\bhref="https?:)/g,
+    '<a target="_blank" rel="noopener noreferrer" '
+));
 
 const main = async () => {
     console.log('🖼️ Preparing image thumbnails...');

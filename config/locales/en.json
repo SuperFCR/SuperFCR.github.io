@@ -5,8 +5,8 @@
     "path": "",
     "ogLocale": "en_US",
     "dateTimeLocale": "en-GB",
-    "englishHref": "./index.html",
-    "chineseHref": "./zh/index.html"
+    "englishHref": "./",
+    "chineseHref": "./zh/"
   },
   "meta": {
     "title": "Chaoran Feng | Academic Homepage",
@@ -22,6 +22,14 @@
     "github": "GitHub",
     "cv": "CV",
     "blog": "Blog",
+    "nav": {
+      "papers": "Papers",
+      "projects": "Projects",
+      "experience": "Experience"
+    },
+    "sectionNavLabel": "Sections",
+    "backToTop": "Back to top",
+    "localTimeLabel": "Local time",
     "allPosts": "All posts →",
     "socialLabels": {
       "x": "X (Twitter)",
@@ -60,6 +68,7 @@
     "paperFilterAll": "All",
     "paperFilterSelected": "Selected",
     "paperFilterResults": "papers shown",
+    "paperShowAll": "Show all {count} papers",
     "equalContribution": "* Equal contribution",
     "projectLead": "# Project lead",
     "resourceLabels": {

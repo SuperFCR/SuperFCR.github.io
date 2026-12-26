@@ -77,6 +77,7 @@
             --text-main: #333;
             --text-sec: #666;
 
+            --nav-h: 60px;
             --radius: 12px;
             --shadow-card: 0 4px 12px rgba(0,0,0,0.05);
             --shadow-hover: 0 12px 24px -6px rgba(32, 84, 136, 0.15), 0 0 0 1px rgba(32, 84, 136, 0.1);
@@ -106,11 +107,9 @@
             box-sizing: border-box;
         }
 
-        html,
-        body {
-            max-width: 100%;
-            overflow-x: hidden;
-        }
+        /* clip, not hidden: a scroll container here would stop the top bar from sticking. */
+        html { overflow-x: clip; }
+        section[id] { scroll-margin-top: calc(var(--nav-h) + 20px); }
 
         body {
             font-family: Georgia, 'Times New Roman', serif;
@@ -122,7 +121,7 @@
             background-attachment: fixed;
             color: var(--text-main);
             margin: 0;
-            padding: 40px 0;
+            padding: 0 0 40px;
             line-height: 1.6;
         }
 
@@ -147,7 +146,7 @@
             position: relative;
             width: min(1020px, calc(100% - 32px));
             max-width: 1020px;
-            margin: 0 auto;
+            margin: 6px auto 0;
             background: var(--bg-paper);
             padding: 44px 60px;
             border-radius: 8px; 
@@ -155,14 +154,78 @@
             border: 1px solid #e1e4e8;
         }
 
-        .page-topbar {
-            position: absolute;
-            top: 14px;
-            right: 18px;
-            z-index: 20;
+        /* Top bar: same height, width and frosted look as the blog header. */
+        .site-nav {
+            position: sticky;
+            top: 0;
+            z-index: 40;
+            border-bottom: 1px solid transparent;
+            transition: background-color 0.2s ease, border-color 0.2s ease, box-shadow 0.2s ease;
+        }
+        .site-nav.is-scrolled {
+            border-bottom-color: rgba(20, 25, 35, 0.08);
+            background: rgba(255, 255, 255, 0.8);
+            -webkit-backdrop-filter: saturate(180%) blur(18px);
+            backdrop-filter: saturate(180%) blur(18px);
+            box-shadow: 0 4px 20px rgba(20, 25, 35, 0.05);
+        }
+        .site-nav-inner {
+            display: flex;
+            align-items: center;
+            gap: 24px;
+            width: min(1020px, calc(100% - 32px));
+            height: var(--nav-h);
+            margin: 0 auto;
+        }
+        .site-nav a:not(.language-option) {
+            border-bottom: 0;
+            background: none;
+        }
+        .site-brand {
+            display: inline-flex;
+            align-items: center;
+            gap: 9px;
+            margin-right: auto;
+            color: var(--accent);
+            font-size: 1.1rem;
+            white-space: nowrap;
+        }
+        .site-brand img { display: block; border-radius: 4px; }
+        /* The name joins the logo once the large heading has scrolled away. */
+        .site-brand-name {
+            opacity: 0;
+            transform: translateY(4px);
+            transition: opacity 0.2s ease, transform 0.2s ease;
+        }
+        .site-nav.shows-name .site-brand-name { opacity: 1; transform: none; }
+        .site-links {
+            display: flex;
+            align-items: center;
+            gap: 22px;
+            font-family: 'Inter', 'PingFang SC', 'Microsoft YaHei', sans-serif;
+            font-size: 0.9rem;
+            font-weight: 500;
+        }
+        .site-links a {
+            padding: 6px 0;
+            color: #475569;
+            white-space: nowrap;
+        }
+        .site-links a:hover { color: var(--primary); }
+        .site-links a[aria-current] {
+            color: var(--accent);
+            box-shadow: inset 0 -1.5px 0 currentColor;
+        }
+        .site-tools {
             display: flex;
             align-items: center;
             gap: 8px;
+        }
+        a:focus-visible,
+        button:focus-visible {
+            outline: 2px solid var(--primary);
+            outline-offset: 3px;
+            border-radius: 4px;
         }
         .theme-toggle {
             display: inline-grid;
@@ -247,7 +310,7 @@
             font-size: 2.8rem;
             font-weight: normal;
             color: var(--accent);
-            margin-bottom: 10px;
+            margin: 0 0 10px;
             letter-spacing: -0.5px;
             line-height: 1.1;
         }
@@ -416,12 +479,7 @@
             letter-spacing: normal;
             text-align: left;
             text-wrap: pretty;
-            transition: all 0.3s;
             margin-top: 10px;
-        }
-        .bio-text-box:hover {
-            border-color: #dbeafe;
-            box-shadow: 0 4px 12px rgba(0,0,0,0.03);
         }
         .bio-email {
             font-family: inherit;
@@ -471,8 +529,9 @@
             border-radius: 7px;
             background: #fff;
             color: var(--primary);
-            font-family: inherit;
-            font-size: 0.92rem;
+            font-family: 'Inter', sans-serif;
+            font-size: 0.86rem;
+            font-weight: 500;
             line-height: 1.4;
             cursor: pointer;
             transition: color 0.2s ease, background-color 0.2s ease, border-color 0.2s ease;
@@ -522,16 +581,9 @@
             border: 1px solid #eaecf0;
             border-radius: var(--radius);
             position: relative;
-            transition: border-color 0.38s ease, box-shadow 0.38s ease, background-color 0.38s ease, transform 0.38s ease;
             align-items: stretch; 
         }
 
-        .paper-card:hover {
-            border-color: rgba(32, 84, 136, 0.32); 
-            transform: translateY(-1px);  
-            box-shadow: 0 10px 22px -12px rgba(32, 84, 136, 0.24), 0 0 0 1px rgba(32, 84, 136, 0.05);
-            background: #fbfdff; 
-        }
 
         .paper-img {
             width: 220px;
@@ -540,13 +592,16 @@
             background: #fff;
             border-radius: 6px;
             border: 1px solid #f0f0f0;
-            flex-shrink: 0;
-            transition: border-color 0.38s ease, filter 0.38s ease;
+            transition: border-color 0.2s ease;
         }
-        .paper-card:hover .paper-img {
-            border-color: #dbe3ef;
-            filter: saturate(1.02);
+        .paper-figure {
+            flex: 0 0 auto;
+            align-self: flex-start;
+            border-bottom: 0 !important;
+            line-height: 0;
         }
+        .paper-figure:hover { background: none; }
+        a.paper-figure:hover .paper-img { border-color: var(--primary); }
 
         .paper-content { 
             flex: 1; 
@@ -569,10 +624,11 @@
             border-bottom: none !important;
             transition: color 0.2s;
         }
-        .paper-card:hover .paper-title { color: var(--primary); }
+        a.paper-title:hover,
+        .paper-card:has(a.paper-figure:hover) .paper-title { background: none; color: var(--primary); }
 
         .paper-authors { font-size: 0.95rem; color: var(--text-sec); margin-bottom: 6px; }
-        .paper-desc { font-size: 0.9rem; color: #b91c1c; font-style: italic; margin-bottom: 12px; text-wrap: pretty; }
+        .paper-desc { font-size: 0.93rem; color: #374151; margin-bottom: 12px; line-height: 1.55; text-wrap: pretty; }
 
         .tag-row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
         .badge {
@@ -641,7 +697,7 @@
         .blog-type.type-tutorial    { --type: #146c50; }
         .blog-type.type-paper-notes { --type: #6237a0; }
         .blog-type.type-tool        { --type: #0e6b74; }
-        .blog-date { color: #94a3b8; font-size: 0.75rem; white-space: nowrap; }
+        .blog-date { color: #64748b; font-size: 0.75rem; white-space: nowrap; }
         .blog-card-title {
             display: -webkit-box;
             -webkit-box-orient: vertical;
@@ -654,6 +710,7 @@
             text-wrap: pretty;
         }
         .blog-card:hover .blog-card-title { color: var(--primary); }
+        .paper-more { margin: 16px 0 0; text-align: center; }
         .blog-more {
             margin: 10px 0 0;
             font-family: 'Inter', sans-serif;
@@ -666,11 +723,8 @@
             margin-bottom: 8px;
             font-size: 1rem;
             align-items: baseline;
-            transition: transform 0.2s;
         }
         .news-item:last-child { margin-bottom: 0; }
-        .news-item:hover { transform: translateX(4px); }
-        
         .news-date {
             font-family: 'Inter', monospace;
             background: #f1f5f9;
@@ -723,23 +777,6 @@
             background: var(--primary);
             box-shadow: 0 0 0 4px rgba(32, 84, 136, 0.09);
             flex: 0 0 auto;
-            transform-origin: center;
-            animation: research-pulse 2.8s ease-in-out infinite;
-        }
-        .research-topic:nth-child(2)::before { animation-delay: 0.45s; }
-        .research-topic:nth-child(3)::before { animation-delay: 0.9s; }
-
-        @keyframes research-pulse {
-            0%, 100% {
-                opacity: 0.72;
-                transform: scale(0.92);
-                box-shadow: 0 0 0 3px rgba(32, 84, 136, 0.09);
-            }
-            50% {
-                opacity: 1;
-                transform: scale(1.12);
-                box-shadow: 0 0 0 7px rgba(32, 84, 136, 0);
-            }
         }
 
         .education-list {
@@ -762,7 +799,6 @@
             border-radius: 10px;
             background: linear-gradient(110deg, #f7faff 0%, #ffffff 62%);
             box-shadow: 0 1px 2px rgba(15, 23, 42, 0.025);
-            transition: transform 0.2s ease, border-color 0.2s ease, box-shadow 0.2s ease;
         }
         .education-item::before {
             content: '';
@@ -770,11 +806,6 @@
             inset: 0 auto 0 0;
             width: 4px;
             background: linear-gradient(180deg, var(--primary), #6b8fb5);
-        }
-        .education-item:hover {
-            transform: translateX(3px);
-            border-color: #cfdeed;
-            box-shadow: 0 5px 14px rgba(32, 84, 136, 0.07);
         }
         .education-period {
             display: inline-flex;
@@ -836,7 +867,6 @@
             border-radius: 10px;
             background: linear-gradient(110deg, #fffaf1 0%, #ffffff 58%);
             box-shadow: 0 1px 2px rgba(15, 23, 42, 0.025);
-            transition: transform 0.2s ease, border-color 0.2s ease, box-shadow 0.2s ease;
         }
         .award-item::before {
             content: '';
@@ -844,11 +874,6 @@
             inset: 0 auto 0 0;
             width: 4px;
             background: linear-gradient(180deg, #d49a2f, #efc66d);
-        }
-        .award-item:hover {
-            transform: translateX(3px);
-            border-color: #e5d5b5;
-            box-shadow: 0 5px 14px rgba(142, 102, 30, 0.07);
         }
         .award-date {
             display: inline-flex;
@@ -887,15 +912,8 @@
             border: 1px solid #eaecf0;
             border-radius: var(--radius);
             padding: 12px 14px;
-            transition: all 0.25s ease;
         }
 
-        .experience-card:hover {
-            border-color: var(--primary);
-            transform: translateY(-2px);
-            box-shadow: var(--shadow-card);
-            background: #fafcff;
-        }
 
         .experience-logo {
             width: 54px;
@@ -951,7 +969,7 @@
 
         .section-note {
             margin: 0 0 10px;
-            color: #777;
+            color: #64748b;
             font-family: 'Inter', sans-serif;
             font-size: 0.9rem;
             line-height: 1.35;
@@ -1011,6 +1029,14 @@
             border-color: #262932;
             box-shadow: 0 10px 40px rgba(0, 0, 0, 0.45);
         }
+        :root[data-theme="dark"] .site-nav.is-scrolled {
+            border-bottom-color: rgba(255, 255, 255, 0.09);
+            background: rgba(19, 20, 24, 0.78);
+            box-shadow: 0 6px 24px rgba(0, 0, 0, 0.34);
+        }
+        :root[data-theme="dark"] .site-links a { color: #a7adb8; }
+        :root[data-theme="dark"] .site-links a:hover { color: var(--primary); }
+        :root[data-theme="dark"] .site-links a[aria-current] { color: var(--accent); }
         :root[data-theme="dark"] .theme-toggle,
         :root[data-theme="dark"] .language-switcher {
             border-color: #2c313c;
@@ -1097,10 +1123,6 @@
             border-color: #2a2e38;
             color: #d4d2cc;
         }
-        :root[data-theme="dark"] .bio-text-box:hover {
-            border-color: rgba(130, 173, 217, 0.35);
-            box-shadow: 0 6px 16px rgba(0, 0, 0, 0.28);
-        }
         :root[data-theme="dark"] h2 {
             border-bottom-color: #262932;
         }
@@ -1122,10 +1144,6 @@
         }
         :root[data-theme="dark"] .education-item::before {
             background: linear-gradient(180deg, #82add9, #4a6f96);
-        }
-        :root[data-theme="dark"] .education-item:hover {
-            border-color: #3a475c;
-            box-shadow: 0 6px 16px rgba(0, 0, 0, 0.34);
         }
         :root[data-theme="dark"] .education-period {
             border-color: #313d4f;
@@ -1165,23 +1183,15 @@
             background: #1b1d22;
             border-color: #272a33;
         }
-        :root[data-theme="dark"] .paper-card:hover {
-            border-color: rgba(130, 173, 217, 0.38);
-            background: #20232a;
-            box-shadow: 0 12px 24px -12px rgba(0, 0, 0, 0.6), 0 0 0 1px rgba(130, 173, 217, 0.10);
-        }
         :root[data-theme="dark"] .paper-img {
             background: #f4f3ef;
             border-color: #2f333e;
-        }
-        :root[data-theme="dark"] .paper-card:hover .paper-img {
-            border-color: #475569;
         }
         :root[data-theme="dark"] .paper-title {
             color: #efede8;
         }
         :root[data-theme="dark"] .paper-desc {
-            color: #f08a8a;
+            color: #c3c7cf;
         }
         :root[data-theme="dark"] .badge-venue {
             background: #273447;
@@ -1219,10 +1229,6 @@
             background: #1b1d22;
             border-color: #272a33;
         }
-        :root[data-theme="dark"] .experience-card:hover {
-            border-color: var(--primary);
-            background: #20232a;
-        }
         :root[data-theme="dark"] .experience-logo {
             border-color: #2f333e;
             background: #f4f3ef;
@@ -1245,10 +1251,6 @@
         }
         :root[data-theme="dark"] .award-item::before {
             background: linear-gradient(180deg, #d49a2f, #9c7222);
-        }
-        :root[data-theme="dark"] .award-item:hover {
-            border-color: #54472c;
-            box-shadow: 0 6px 16px rgba(0, 0, 0, 0.34);
         }
         :root[data-theme="dark"] .award-date {
             border-color: #4f4228;
@@ -1275,8 +1277,7 @@
             border-radius: 6px;
         }
 
-        html[lang="zh-CN"] .role-info,
-        html[lang="zh-CN"] .paper-desc {
+        html[lang="zh-CN"] .role-info {
             font-style: normal;
         }
         html[lang="zh-CN"] .bio-text-box,
@@ -1305,18 +1306,15 @@
                 max-width: 100%;
                 min-height: 100vh;
                 margin: 0;
-                padding: 28px 18px;
+                padding: 14px 18px 28px;
                 border: 0;
                 border-radius: 0;
             }
-            .page-topbar {
-                position: static;
-                display: flex;
-                justify-content: flex-end;
-                align-items: center;
-                gap: 8px;
-                margin: -10px 0 8px;
-            }
+            :root { --nav-h: 54px; }
+            .site-nav { background: var(--bg-paper); }
+            .site-nav-inner { gap: 14px; width: calc(100% - 36px); }
+            .site-brand-name, .site-links .is-wide-only { display: none; }
+            .site-links { gap: 16px; font-size: 0.88rem; }
             .header-top {
                 flex-direction: column-reverse;
                 align-items: flex-start;
@@ -1387,6 +1385,7 @@
             .blog-grid { grid-template-columns: 1fr; gap: 12px; }
             .social-icon svg { width: 16px; height: 16px; }
             .paper-card { flex-direction: column-reverse; }
+            .paper-figure { width: 100%; }
             .paper-img { width: 100%; height: auto; }
             .education-item {
                 grid-template-columns: 1fr;
@@ -1490,6 +1489,20 @@
             }
         }
 
+        @media (max-width: 379px) {
+            .site-nav-inner { gap: 10px; }
+            .site-links { gap: 12px; }
+            .site-tools { gap: 6px; }
+        }
+        @media (max-width: 339px) {
+            .site-brand { display: none; }
+            .site-links { margin-right: auto; }
+        }
+
+        @media (prefers-reduced-motion: no-preference) {
+            html { scroll-behavior: smooth; }
+        }
+
         @media (prefers-reduced-motion: reduce) {
             *, *::before, *::after {
                 animation-duration: 0.001ms !important;
@@ -1498,12 +1511,9 @@
                 transition-duration: 0.001ms !important;
             }
 
-            .paper-card:hover,
-            .paper-card:hover .paper-img,
-            .news-item:hover,
             .social-icon:hover,
             .social-icon[aria-expanded="true"],
-            .experience-card:hover {
+            .blog-card:hover {
                 transform: none !important;
             }
         }
@@ -1512,30 +1522,42 @@
 
 <body>
 
-<div class="container">
-
-    <div class="page-topbar">
-        <button id="theme-toggle" class="theme-toggle" type="button" title="{{ui.themeToggleLabel}}" aria-label="{{ui.themeToggleLabel}}" aria-pressed="false">
-            <svg class="moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
-            <svg class="sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="5"/><path d="M12 1v2M12 21v2M4.22 4.22l1.42 1.42M18.36 18.36l1.42 1.42M1 12h2M21 12h2M4.22 19.78l1.42-1.42M18.36 5.64l1.42-1.42"/></svg>
-        </button>
-        <nav class="language-switcher" aria-label="{{ui.languageSwitcherLabel}}">
-            <a href="{{locale.englishHref}}" hreflang="en" lang="en" class="language-option{{#unless locale.isChinese}} is-active{{/unless}}"{{#unless locale.isChinese}} aria-current="page"{{/unless}} data-analytics-event="language_switch" data-analytics-channel="en">{{ui.englishLabel}}</a>
-            <a href="{{locale.chineseHref}}" hreflang="zh-CN" lang="zh-CN" class="language-option{{#if locale.isChinese}} is-active{{/if}}"{{#if locale.isChinese}} aria-current="page"{{/if}} data-analytics-event="language_switch" data-analytics-channel="zh-CN">{{ui.chineseLabel}}</a>
+<header class="site-nav">
+    <div class="site-nav-inner">
+        <a class="site-brand" href="{{locale.path}}#top" data-page-link aria-label="{{ui.backToTop}}"><img src="assets/imgs/logo.svg?v=20261121.4" width="22" height="22" alt=""><span class="site-brand-name">{{personal.name}}</span></a>
+        <nav class="site-links" aria-label="{{ui.sectionNavLabel}}">
+            <a href="{{locale.path}}#research-papers" data-page-link>{{ui.nav.papers}}</a>
+            <a href="{{locale.path}}#projects" data-page-link>{{ui.nav.projects}}</a>
+            <a href="{{locale.path}}#experience" data-page-link class="is-wide-only">{{ui.nav.experience}}</a>
+            <a href="{{personal.blog}}" data-analytics-event="profile_link_click" data-analytics-channel="blog">{{ui.blog}}</a>
         </nav>
+        <div class="site-tools">
+            <button id="theme-toggle" class="theme-toggle" type="button" title="{{ui.themeToggleLabel}}" aria-label="{{ui.themeToggleLabel}}" aria-pressed="false">
+                <svg class="moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
+                <svg class="sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="5"/><path d="M12 1v2M12 21v2M4.22 4.22l1.42 1.42M18.36 18.36l1.42 1.42M1 12h2M21 12h2M4.22 19.78l1.42-1.42M18.36 5.64l1.42-1.42"/></svg>
+            </button>
+            <nav class="language-switcher" aria-label="{{ui.languageSwitcherLabel}}">
+                <a href="{{locale.englishHref}}" hreflang="en" lang="en" class="language-option{{#unless locale.isChinese}} is-active{{/unless}}"{{#unless locale.isChinese}} aria-current="page"{{/unless}} data-analytics-event="language_switch" data-analytics-channel="en">{{ui.englishLabel}}</a>
+                <a href="{{locale.chineseHref}}" hreflang="zh-CN" lang="zh-CN" class="language-option{{#if locale.isChinese}} is-active{{/if}}"{{#if locale.isChinese}} aria-current="page"{{/if}} data-analytics-event="language_switch" data-analytics-channel="zh-CN">{{ui.chineseLabel}}</a>
+            </nav>
+        </div>
     </div>
+</header>
+
+<div class="container">
+<main>
 
     <!-- Header -->
     <header>
         <div class="header-top">
             <div class="header-info">
-                <div class="name-title">
+                <h1 class="name-title">
                     {{#if locale.isChinese}}
                     <span class="name-chinese name-chinese-primary">{{personal.nameChinese}}</span><span class="name-english-secondary" lang="en">（{{personal.name}}）</span>
                     {{else}}
                     {{personal.name}}{{#if personal.nameChinese}}<span class="name-chinese" lang="zh-CN">（{{personal.nameChinese}}）</span>{{/if}}
                     {{/if}}
-                </div>
+                </h1>
                 <div class="role-info">
                     <span class="role-title">{{personal.title}}</span><span class="role-divider" aria-hidden="true">|</span><span class="role-school">{{personal.school}}</span><span class="role-university">{{personal.university}}</span>
                 </div>
@@ -1549,7 +1571,8 @@
                         {{personal.location}}
                     </span>
                     <span class="location-time-divider" aria-hidden="true">•</span>
-                    <span class="location-time-item">
+                    <span class="location-time-item" title="{{ui.localTimeLabel}}">
+                        <span class="social-label">{{ui.localTimeLabel}}</span>
                         <svg class="location-time-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
                             <circle cx="12" cy="12" r="9"></circle>
                             <path d="M12 7v5l3 2"></path>
@@ -1596,7 +1619,7 @@
     <!-- Research Interests -->
     <section class="research-section">
         <h2 data-section-id="research">🔬 {{ui.sections.research}}</h2>
-        <p class="research-intro">{{{research.intro}}}</p>
+        <p class="research-intro">{{{external research.intro}}}</p>
         <ul class="research-topics">
             {{#each research.topics}}
             <li class="research-topic">{{this}}</li>
@@ -1613,8 +1636,8 @@
             <li class="education-item">
                 <span class="education-period">{{period}}</span>
                 <span class="education-detail">
-                    <span class="education-main">{{{description}}}</span>{{#if note}}
-                    <span class="education-note">{{{note}}}</span>{{/if}}
+                    <span class="education-main">{{{external description}}}</span>{{#if note}}
+                    <span class="education-note">{{{external note}}}</span>{{/if}}
                 </span>
             </li>
             {{/each}}
@@ -1631,7 +1654,7 @@
                 <span class="news-date">{{date}}</span>
                 <span>
                     {{#if emoji}}{{emoji}} {{/if}}
-                    {{{content}}}
+                    {{{external content}}}
                 </span>
             </li>
             {{/each}}
@@ -1672,6 +1695,7 @@
             </div>
             {{/each}}
         </div>
+        <p class="paper-more" hidden><button class="paper-filter" type="button">{{paperShowAll}}</button></p>
 
     </section>
 
@@ -1758,6 +1782,8 @@
         </ul>
     </section>
 
+</main>
+
     <footer id="footer" class="page-footer">
         <div class="footer-copy">
             &copy; {{footer.copyrightYear}} <strong>{{personal.name}}</strong>{{ui.copyrightJoiner}}{{ui.allRightsReserved}}
@@ -1774,7 +1800,7 @@
 
 </div>
 
-<script src="assets/js/analytics.js?v=20261025-selected"></script>
+<script src="assets/js/analytics.js?v=20261224"></script>
 <script>
 (() => {
     const localTime = document.getElementById('local-time');
@@ -1797,6 +1823,45 @@
             console.warn('Unable to display local time:', error);
         }
     }
+
+    // Links within the page. <base> on the Chinese page would resolve a bare "#id" to the English
+    // one, so give each link the address of the page that is actually open.
+    const nav = document.querySelector('.site-nav');
+    const pageLinks = Array.from(nav.querySelectorAll('[data-page-link]'));
+    for (const link of pageLinks) link.href = `${location.pathname}${location.search}${new URL(link.href).hash}`;
+    const heading = document.querySelector('.name-title');
+    const sections = Array.from(document.querySelectorAll('main > section'));
+    let currentSection = '';
+    const updateNav = () => {
+        const edge = nav.offsetHeight;
+        nav.classList.toggle('shows-name', heading.getBoundingClientRect().bottom < edge);
+        const reached = sections.filter((section) => section.getClientRects().length
+            && section.getBoundingClientRect().top <= edge + 80).pop();
+        currentSection = reached?.id || '';
+        for (const link of pageLinks) {
+            if (currentSection && link.hash === `#${currentSection}`) link.setAttribute('aria-current', 'true');
+            else link.removeAttribute('aria-current');
+        }
+    };
+    let navFrame = 0;
+    const queueNav = () => { navFrame ||= requestAnimationFrame(() => { navFrame = 0; updateNav(); }); };
+    window.addEventListener('scroll', queueNav, { passive: true });
+    window.addEventListener('resize', queueNav, { passive: true });
+    updateNav();
+    // Smooth scrolling helps across a few screens. Past that, go straight there, as in the blog.
+    const skipSmoothIfFar = (distance) => {
+        if (Math.abs(distance) <= window.innerHeight * 3) return;
+        document.documentElement.style.scrollBehavior = 'auto';
+        window.setTimeout(() => { document.documentElement.style.scrollBehavior = ''; }, 200);
+    };
+    for (const link of pageLinks) link.addEventListener('click', () => {
+        const target = document.getElementById(link.hash.slice(1));
+        skipSmoothIfFar(target ? target.getBoundingClientRect().top : window.scrollY);
+    });
+    // Switching language keeps the reader in the same section.
+    nav.querySelectorAll('.language-option').forEach((option) => option.addEventListener('click', () => {
+        option.hash = currentSection;
+    }));
 
     // Hide the visitor tracker cleanly if the external service is unreachable or blocked.
     document.querySelectorAll('img[data-visitor-map]').forEach((img) => {
@@ -1848,6 +1913,7 @@
     const cards = Array.from(results.querySelectorAll('.paper-card'));
     const groups = Array.from(results.querySelectorAll('.project-group'));
     const status = document.querySelector('.filter-status');
+    const more = document.querySelector('.paper-more');
     const filterBar = filters.closest('.paper-filter-bar');
     const mobileFilters = window.matchMedia('(max-width: 768px)');
     const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
@@ -1892,6 +1958,7 @@
         });
         buttons.forEach((item) => item.setAttribute('aria-pressed', String(item === button)));
         if (status) status.textContent = `${count} ${status.dataset.resultLabel}`;
+        more.hidden = area !== 'selected' || count === cards.length;
 
         if (trackSelection) window.homepageAnalytics?.track('select_content', {
             content_type: 'research_area',
@@ -1903,6 +1970,14 @@
     buttons.forEach((button) => {
         button.addEventListener('click', () => selectFilter(button));
         button.addEventListener('focus', () => revealFilter(button, false));
+    });
+    more.addEventListener('click', () => {
+        const all = buttons.find((button) => button.dataset.paperFilter === 'all');
+        selectFilter(all);
+        const section = document.getElementById('research-papers');
+        skipSmoothIfFar(section.getBoundingClientRect().top);
+        section.scrollIntoView();
+        all.focus({ preventScroll: true });
     });
     filters.addEventListener('scroll', updateFilterEdges, { passive: true });
     window.addEventListener('resize', () => {
